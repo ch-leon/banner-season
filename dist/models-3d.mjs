@@ -1,0 +1,194 @@
+import * as THREE from './vendor/three.module.js';
+
+// Original miniature assets. Every factory owns its geometry and materials;
+// assets can be disposed independently of another map or vignette instance.
+export const palette = Object.freeze({
+  grass:0x8fa866, grassLight:0xa8bb79, grassDark:0x748b51, dirt:0x8b7553,
+  earthSide:0x9c8965, water:0x65a6ab, waterLight:0x9bc9c5,
+  jade:0x2e7065, jadeLight:0x4e9582, rust:0xa6513d, ochre:0xab8849,
+  cream:0xe9dfbf, stone:0xb6b09a, stoneDark:0x888c7a, gold:0xe2bd65,
+  wood:0x795b3a, dark:0x35483d, skin:0xd2a77e, steel:0x9aafaa,
+  forest:0x3e6850, forestLight:0x648056, ink:0x263a34
+});
+const colourFor = faction => faction==='you'?palette.jade:faction==='neutral'?palette.ochre:palette.rust;
+const hash = (seed,n=0) => {let x=(Number(seed)*1664525+1013904223+n*374761393)|0;x^=x>>>13;return (x>>>0)/4294967295;};
+function kit(name){
+  const group=new THREE.Group();group.name=name;
+  const materials=new Map();
+  const mat=(name,color,options={})=>{if(!materials.has(name))materials.set(name,new THREE.MeshStandardMaterial({color,roughness:.94,flatShading:true,...options}));return materials.get(name);};
+  const mesh=(geometry,material,x=0,y=0,z=0,parent=group)=>{const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
+  const box=(w,h,d,m,x=0,y=0,z=0,parent=group)=>mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,parent);
+  const cylinder=(rt,rb,h,m,x=0,y=0,z=0,segments=6,parent=group)=>mesh(new THREE.CylinderGeometry(rt,rb,h,segments),m,x,y,z,parent);
+  return {group,mat,mesh,box,cylinder};
+}
+// Bake static parts into one draw call per local material, without merging rigs.
+function bake(group){
+  group.updateMatrixWorld(true);
+  const batches=new Map(),oldGeometry=new Set();
+  group.traverse(o=>{if(!o.isMesh)return;const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(o.matrixWorld);const batch=batches.get(o.material)||{p:[],n:[],material:o.material};batch.p.push(g.attributes.position.array);batch.n.push(g.attributes.normal.array);batches.set(o.material,batch);oldGeometry.add(o.geometry);g.dispose();});
+  group.clear();
+  for(const batch of batches.values()){
+    const length=batch.p.reduce((n,a)=>n+a.length,0),p=new Float32Array(length),n=new Float32Array(length);let offset=0;
+    for(let i=0;i<batch.p.length;i++){p.set(batch.p[i],offset);n.set(batch.n[i],offset);offset+=batch.p[i].length;}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('normal',new THREE.BufferAttribute(n,3));g.computeBoundingSphere();
+    const mesh=new THREE.Mesh(g,batch.material);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
+  }
+  for(const g of oldGeometry)g.dispose();
+  return group;
+}
+function roofGeometry(w,h,d){
+  const x=w/2,z=d/2;
+  const vertices=[
+    -x,0,-z, x,0,-z, 0,h,-z,
+    x,0,z, -x,0,z, 0,h,z,
+    -x,0,z, -x,0,-z, 0,h,-z, -x,0,z, 0,h,-z, 0,h,z,
+    x,0,-z, x,0,z, 0,h,z, x,0,-z, 0,h,z, 0,h,-z,
+    -x,0,z, x,0,z, x,0,-z, -x,0,z, x,0,-z, -x,0,-z
+  ];
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.computeVertexNormals();return g;
+}
+export function makeTile(terrain,{road=false,seed=0}={}){
+  const {group,mat,mesh,box}=kit(`tile-${terrain}`);
+  const shade=hash(seed),top=new THREE.Color(terrain==='mountain'?palette.stone:terrain==='forest'?palette.grassDark:palette.grass);
+  top.multiplyScalar(.94+shade*.12);
+  box(.962,.20,.962,mat('earth',palette.earthSide),0,-.12,0);
+  if(terrain==='water'){
+    box(.965,.075,.965,mat('water',palette.water,{roughness:.32,metalness:.08}),0,-.055,0);
+    const ripple=mat('ripple',palette.waterLight,{transparent:true,opacity:.30});
+    for(let i=0;i<2;i++){const r=box(.16+hash(seed,i+2)*.20,.003,.012,ripple,(hash(seed,i+4)-.5)*.55,-.015,(i-.5)*.29);r.rotation.y=-.13;}
+  }else{
+    box(.956,.04,.956,mat('grass',top),0,-.02,0);
+    if(road){box(.27,.007,.958,mat('path',0xb8a47a),0,.004,0);box(.958,.006,.22,mat('path',0xb8a47a),0,.004,0);}
+    else if(terrain==='plain'&&shade>.55){
+      const flower=mat('grass-mark',0xb4c387);
+      for(let i=0;i<2;i++)box(.045,.014,.04,flower,(hash(seed,i+5)-.5)*.6,.006,(hash(seed,i+9)-.5)*.6);
+    }
+  }
+  return bake(group);
+}
+export function makeTree(seed=0){
+  const {group,mat,mesh,cylinder}=kit('tree');const n=hash(seed),h=.7+n*.34;
+  cylinder(.035,.055,h*.53,mat('trunk',palette.wood),0,h*.265,0,5);
+  if(n<.52){
+    const green=mat('needles',new THREE.Color(palette.forest).multiplyScalar(.9+n*.3));
+    for(let i=0;i<3;i++){const c=mesh(new THREE.ConeGeometry((.31-i*.065)*(h/.85),h*.48,5),green,0,h*(.47+i*.18),0);c.rotation.y=i*.45+seed;}
+  }else{
+    const green=mat('leaves',new THREE.Color(palette.forestLight).multiplyScalar(.9+n*.15));
+    const light=mat('leaf-light',0x829858);
+    const crown=mesh(new THREE.IcosahedronGeometry(h*.33,0),green,0,h*.72,0);crown.scale.set(1,1.12,.90);crown.rotation.y=n*2;
+    const side=mesh(new THREE.IcosahedronGeometry(h*.23,0),light,h*.18,h*.66,h*.08);side.rotation.z=.4;
+  }
+  return bake(group);
+}
+export function makeRocks(seed=0){
+  const {group,mat,mesh}=kit('rocks');
+  const rock=mat('rock',palette.stoneDark),light=mat('rock-light',palette.stone);
+  for(let i=0;i<3;i++){
+    const r=.18+hash(seed,i+2)*.18;const m=mesh(new THREE.DodecahedronGeometry(r,0),i===0?light:rock,(i-1)*.19,r*.68,(hash(seed,i+4)-.5)*.20);m.scale.set(.85,.8+hash(seed,i+8)*.70,1);m.rotation.set(.1,hash(seed,i+10)*3,.15);
+  }
+  return bake(group);
+}
+export function makeTown({faction='you',kind='town'}={}){
+  const k=kit(`town-${faction}`),{group,mat,mesh,box,cylinder}=k;
+  const accent=mat('faction',colourFor(faction)),wall=mat('plaster',palette.cream),stone=mat('stone',palette.stone),dark=mat('doors',palette.ink),wood=mat('timber',palette.wood),gold=mat('gold',palette.gold);
+  group.userData.faction=faction;group.userData.factionMaterials=[accent];
+  cylinder(.57,.62,.07,mat('foundation',0xb8ac87),0,.025,0,8);
+  const house=(x,z,w,d,h,turn=0)=>{
+    const b=new THREE.Group();b.position.set(x,.055,z);b.rotation.y=turn;group.add(b);
+    box(w,h,d,wall,0,h/2,0,b);mesh(roofGeometry(w+.07,.19,d+.09),accent,0,h,0,b);
+    box(.075,.13,.014,dark,0,.066,d/2+.008,b);box(.065,.065,.013,dark,w*.26,h*.65,d/2+.008,b);
+    box(w+.014,.027,d+.014,wood,0,h*.60,0,b);
+  };
+  house(-.23,.25,.28,.29,.30);house(.24,.26,.26,.26,.28);house(-.23,-.24,.28,.29,.39,Math.PI/2);
+  house(.16,-.21,.33,.35,kind==='keep'?.49:.43);
+  const tower=(x,z,h)=>{
+    box(.24,h,.24,wall,x,h/2+.05,z);box(.275,.075,.275,stone,x,h+.04,z);
+    for(const dx of [-.10,.10])for(const dz of [-.10,.10])box(.065,.10,.065,wall,x+dx,h+.11,z+dz);
+    box(.055,.12,.012,dark,x,h*.65,z+.126);
+    if(kind!=='keep')mesh(new THREE.ConeGeometry(.205,.23,4),accent,x,h+.21,z).rotation.y=Math.PI/4;
+  };
+  tower(.34,-.34,kind==='keep'?.88:.70);
+  if(kind==='keep')tower(-.37,-.36,.69);
+  for(const x of [-.49,.49])box(.065,.20,.88,stone,x,.15,0);
+  box(.92,.20,.065,stone,0,.15,-.49);
+  for(const x of [-.35,.35])box(.27,.18,.07,stone,x,.14,.49);
+  for(const x of [-.48,.48])for(let i=0;i<5;i++)box(.08,.07,.065,wall,x,.285,-.40+i*.20);
+  box(.15,.24,.11,wall,-.15,.16,.49);box(.15,.24,.11,wall,.15,.16,.49);
+  box(.40,.065,.13,stone,0,.315,.49);
+  box(.14,.02,.18,wood,0,.065,.57);
+  const poleX=kind==='keep'?-.33:-.08,poleZ=kind==='keep'?-.32:.13,poleH=kind==='keep'?1.36:1.16;
+  cylinder(.012,.015,poleH-.20,wood,poleX,(poleH+.20)/2,poleZ,5);
+  cylinder(.026,.026,.045,gold,poleX,poleH+.02,poleZ,5);
+  box(.25,.32,.015,accent,poleX+.13,poleH-.18,poleZ);
+  const crest=mesh(new THREE.CircleGeometry(.046,4),gold,poleX+.13,poleH-.17,poleZ+.009);crest.rotation.z=Math.PI/4;
+  box(.018,.18,.018,gold,poleX+.13,poleH-.20,poleZ+.012);
+  return bake(group);
+}
+export function makeBridge(){
+  const {group,mat,mesh,box}=kit('bridge');const stone=mat('stone',palette.stone),top=mat('top',0xd4ccb0),shade=mat('mortar',0x8a8d7e);
+  // A raised stone crossing; stepped supports leave an open channel below.
+  for(const x of [-.48,.48])box(.26,.25,.69,stone,x,-.015,0);
+  box(1.26,.12,.67,top,0,.16,0);
+  for(const z of [-.31,.31]){
+    box(1.28,.09,.06,stone,0,.27,z);
+    for(const x of [-.57,-.29,0,.29,.57])box(.07,.18,.09,top,x,.30,z);
+  }
+  for(let i=0;i<6;i++)box(.012,.003,.55,shade,-.52+i*.21,.222,0);
+  for(const x of [-.66,.66]){const ramp=box(.20,.07,.64,stone,x,.09,0);ramp.rotation.z=x>0?.30:-.30;}
+  return bake(group);
+}
+export function makeHero({faction='you',child=false}={}){
+  const {group,mat,mesh,box,cylinder}=kit(child?'child':'hero');
+  const accent=mat('faction',colourFor(faction)),dark=mat('boots',palette.dark),skin=mat('skin',palette.skin),steel=mat('steel',palette.steel),gold=mat('gold',palette.gold),cream=mat('shirt',palette.cream),hair=mat('hair',0x5a4432),wood=mat('wood',palette.wood);
+  const rig={};group.userData.rig=rig;group.userData.faction=faction;group.userData.factionMaterials=[accent];
+  const pivot=(name,x,y,z)=>{const g=new THREE.Group();g.name=name;g.position.set(x,y,z);group.add(g);rig[name]=g;return g;};
+  rig.leftLeg=pivot('leftLeg',-.075,.33,0);rig.rightLeg=pivot('rightLeg',.075,.33,0);
+  for(const leg of [rig.leftLeg,rig.rightLeg]){box(.105,.25,.12,dark,0,-.115,0,leg);box(.115,.075,.18,dark,0,-.265,.025,leg);}
+  rig.body=pivot('body',0,.48,0);
+  cylinder(.145,.18,.30,accent,0,0,0,6,rig.body);box(.29,.045,.23,wood,0,-.10,0,rig.body);box(.06,.055,.018,gold,0,-.10,.12,rig.body);
+  const cape=mesh(new THREE.ConeGeometry(.22,.35,4,1,true),accent,0,-.005,-.075,rig.body);cape.rotation.y=Math.PI/4;cape.scale.set(.85,1,.30);rig.cape=cape;
+  rig.head=pivot('head',0,.745,0);
+  mesh(new THREE.IcosahedronGeometry(.13,0),skin,0,0,.015,rig.head);
+  if(child){const cap=mesh(new THREE.SphereGeometry(.132,6,3,0,Math.PI*2,0,Math.PI*.56),hair,0,.025,0,rig.head);cap.scale.y=.8;}
+  else{
+    mesh(new THREE.SphereGeometry(.143,6,3,0,Math.PI*2,0,Math.PI*.58),steel,0,.018,0,rig.head);
+    box(.025,.055,.15,gold,0,.14,0,rig.head);
+  }
+  // A small nose makes facing and head turns visible at map scale.
+  box(.044,.045,.055,skin,0,-.005,.127,rig.head);
+  rig.leftArm=pivot('leftArm',-.195,.58,0);rig.rightArm=pivot('rightArm',.195,.58,0);
+  for(const arm of [rig.leftArm,rig.rightArm]){cylinder(.058,.048,.21,child?cream:steel,0,-.07,0,5,arm);mesh(new THREE.IcosahedronGeometry(.055,0),skin,0,-.20,0,arm);}
+  if(!child){
+    const shield=mesh(new THREE.CylinderGeometry(.145,.13,.035,6),accent,-.055,-.10,.045,rig.leftArm);shield.rotation.z=Math.PI/2;shield.rotation.x=.12;
+    const boss=mesh(new THREE.IcosahedronGeometry(.04,0),gold,-.083,-.10,.045,rig.leftArm);
+    box(.035,.34,.035,steel,0,-.05,.09,rig.rightArm);box(.13,.03,.045,gold,0,-.18,.09,rig.rightArm);
+    const flag=new THREE.Group();flag.position.set(-.12,.05,-.17);group.add(flag);rig.banner=flag;
+    cylinder(.012,.012,1.05,wood,0,.525,0,5,flag);mesh(new THREE.IcosahedronGeometry(.025,0),gold,0,1.06,0,flag);
+    const cloth=box(.23,.28,.012,accent,.12,.87,0,flag);rig.cloth=cloth;
+    const emblem=mesh(new THREE.CircleGeometry(.041,4),gold,.12,.88,.007,flag);emblem.rotation.z=Math.PI/4;
+  }
+  if(child)group.scale.setScalar(.65);
+  group.userData.base={bodyY:.48,headY:.745};
+  return group;
+}
+export function animateHero(group,t,{walking=false,attacking=false,learning=false,reducedMotion=false}={}){
+  const r=group?.userData?.rig;if(!r)return;
+  const time=Number.isFinite(t)?t:0;
+  // Always write every animated transform, so switching actions resets the pose.
+  const stride=!reducedMotion&&walking?Math.sin(time*12)*.55:0;
+  r.leftLeg.rotation.x=stride;r.rightLeg.rotation.x=-stride;
+  r.leftArm.rotation.set(-stride*.7,0,.06);r.rightArm.rotation.set(stride*.7,0,-.06);
+  r.body.position.y=.48+(!reducedMotion?(walking?Math.abs(Math.sin(time*12))*.018:Math.sin(time*2)*.006):0);
+  r.head.position.y=.745;r.head.rotation.set(0,!reducedMotion&&!walking?Math.sin(time*.75)*.06:0,0);
+  if(attacking&&!reducedMotion){r.rightArm.rotation.x=-1.1+Math.sin(time*9)*.7;r.leftArm.rotation.x=-.35;r.body.rotation.y=Math.sin(time*9)*.10;}
+  else r.body.rotation.y=0;
+  if(learning){r.leftArm.rotation.x=-.85;r.rightArm.rotation.x=-.85;r.head.rotation.x=.18;if(!reducedMotion)r.head.position.y+=Math.sin(time*2)*.01;}
+  if(r.banner)r.banner.rotation.z=!reducedMotion?Math.sin(time*2.1)*.018:0;
+  if(r.cloth)r.cloth.rotation.y=!reducedMotion?Math.sin(time*3)*.08:0;
+  if(r.cape)r.cape.rotation.x=!reducedMotion&&walking?Math.sin(time*12)*.08:0;
+}
+export function disposeModels(root){
+  const geometries=new Set(),materials=new Set(),textures=new Set();
+  root?.traverse?.(obj=>{if(obj.geometry)geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:obj.material?[obj.material]:[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
+  for(const t of textures)t.dispose();for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
+}

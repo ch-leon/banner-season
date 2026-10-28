@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#edf0e3">
+  <meta name="description" content="Step into Willow Valley: a small, playable 3D art study for Banner Season.">
+  <title>Willow Valley · Banner Season 3D Preview</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23234c40'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-size='45' fill='%23e6c88e'%3E✣%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="preview-3d.css">
+</head>
+<body>
+  <div class="preview-shell">
+    <header class="preview-header">
+      <a class="preview-brand" href="./index.html" aria-label="Banner Season — return to your campaign"><span class="brand-seal" aria-hidden="true">✣</span><span>Banner Season<small>A REALM ACROSS GENERATIONS</small></span></a>
+      <div class="header-actions"><span class="preview-tag">3D ART STUDY <i></i> 01</span><a class="back-link" href="./index.html">← Your campaign</a><button id="open-menu" class="menu-button" aria-haspopup="dialog" aria-controls="menu-dialog"><span class="menu-icon" aria-hidden="true">☷</span> Moments & settings</button></div>
+    </header>
+    <main class="preview-stage" aria-label="Playable 3D realm">
+      <div id="scene-host" class="scene-host" aria-label="3D map of Willow Valley. Tap a tile to inspect it; drag to turn the map."></div>
+      <div class="scene-intro"><div class="eyebrow">A FIRST LOOK AT</div><h1>Willow Valley.</h1><p>A little realm, with room for a longer story.</p></div>
+      <div class="calendar-hud" aria-label="Campaign calendar and treasury"><div><span class="eyebrow">YEAR</span><strong id="year-value">01</strong></div><div class="calendar-details"><span id="generation-value">Generation 1</span><span class="gold-line"><i aria-hidden="true">◈</i> <span id="gold-value">60</span> gold</span></div></div>
+      <div class="camera-controls" role="group" aria-label="Camera controls">
+        <button id="rotate-left" title="Rotate left" aria-label="Rotate camera left">↶</button>
+        <button id="rotate-right" title="Rotate right" aria-label="Rotate camera right">↷</button>
+        <span class="control-divider"></span>
+        <button id="zoom-in" title="Zoom in" aria-label="Zoom camera in">＋</button>
+        <button id="zoom-out" title="Zoom out" aria-label="Zoom camera out">−</button>
+        <span class="control-divider"></span>
+        <button id="reset-camera" title="Reset camera" aria-label="Reset camera view">⌖</button>
+      </div>
+      <div class="scene-guide"><span class="guide-dot" aria-hidden="true"></span><span>Tap a tile to plan <i>·</i> Drag to turn <i>·</i> Scroll to zoom</span></div>
+      <div class="map-caption"><span class="banner-dot jade"></span>Your household <span class="banner-dot rust"></span>Rival banner</div>
+      <div id="scene-loading" class="scene-loading" role="status"><div class="loading-emblem" aria-hidden="true">✣</div><strong>Opening the valley…</strong><p>Gathering the landscape and its little inhabitants.</p></div>
+      <div id="scene-fallback" class="scene-fallback" role="alert" hidden><div class="fallback-card"><span class="fallback-emblem" aria-hidden="true">✣</span><div class="eyebrow">THE VALLEY IS STILL HERE</div><h2>Let’s return to the map.</h2><p id="fallback-message">This device could not open the 3D view. Your campaign is safe and ready in the original prototype.</p><a class="button primary" href="./index.html">Open your campaign →</a></div></div>
+    </main>
+    <section class="control-dock" aria-label="Army and movement controls">
+      <div class="army-overview"><div class="commander-mark" aria-hidden="true"><span>⚑</span></div><div class="commander-identity"><span class="eyebrow">THE WILLOW BANNER</span><h2 id="leader-name">Hana</h2><small>Age <span id="leader-age">42</span> <span class="identity-dot">·</span> Commander</small></div></div>
+      <div class="army-readiness"><div class="strength-stat"><div class="stat-label"><span>STRENGTH</span><strong id="strength-value">100 / 100</strong></div><div class="strength-track"><span id="strength-fill" style="width:100%"></span></div></div><div class="actions-stat"><div class="stat-label"><span>ACTIONS</span><strong id="ap-value">8 / 8</strong></div><div id="ap-pips" class="ap-pips" aria-label="Remaining action points"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+      <div class="route-overview"><span class="eyebrow">YOUR NEXT MOVE</span><h3 id="tile-preview-title">Choose a tile.</h3><p id="tile-preview-detail">Move, meet a rival, or approach a settlement.</p><div id="attack-forecast" class="attack-forecast" hidden></div></div>
+      <div class="turn-actions"><button id="confirm-action" class="primary" disabled>Choose a destination <span aria-hidden="true">→</span></button><div class="secondary-actions"><button id="rest-action" title="Recover near a friendly town">Rest</button><button id="end-year-action">End year <span aria-hidden="true">↗</span></button></div></div>
+    </section>
+    <footer class="preview-footer"><p id="status-message" role="status" aria-live="polite">Tap a highlighted tile to begin. Time advances only when you end the year.</p><span class="session-note"><i aria-hidden="true"></i> Preview only · campaign unchanged</span></footer>
+  </div>
+  <dialog id="menu-dialog" class="preview-dialog menu-dialog" aria-labelledby="menu-title">
+    <div class="dialog-heading"><div><span class="eyebrow">EXPLORE THE ART STUDY</span><h2 id="menu-title">Small moments. Lasting stories.</h2></div><button data-close-menu class="close-button" aria-label="Close moments and settings">×</button></div>
+    <div class="dialog-body">
+      <p class="menu-intro">Move an army across a living tabletop. These short scenes explore how battles, victories and childhood lessons could feel.</p>
+      <h3 class="section-title">Preview a moment</h3>
+      <div class="moment-samples">
+        <button data-moment="battle" class="moment-sample battle-sample"><span class="sample-art" aria-hidden="true">⚔</span><span><strong>A clash of banners</strong><small>Battle · about 4 seconds</small></span><i aria-hidden="true">↗</i></button>
+        <button data-moment="capture" class="moment-sample capture-sample"><span class="sample-art" aria-hidden="true">⚑</span><span><strong>A new beginning</strong><small>City capture · about 4 seconds</small></span><i aria-hidden="true">↗</i></button>
+        <button data-moment="learning" class="moment-sample learning-sample"><span class="sample-art" aria-hidden="true">▤</span><span><strong>A lesson passed on</strong><small>Childhood learning · about 4 seconds</small></span><i aria-hidden="true">↗</i></button>
+      </div>
+      <p class="fine">These sample moments do not change the map or your household.</p>
+      <div class="settings-grid"><label class="field-label" for="moment-preference"><span>Moments during play</span><select id="moment-preference"><option value="all">Show every moment</option><option value="important">Important moments only</option><option value="off">Keep me on the map</option></select><small>Important moments means city captures. Samples above are always available.</small></label><label class="motion-setting" for="reduced-motion"><input id="reduced-motion" type="checkbox"><span><strong>Reduce motion</strong><small id="motion-note">Begins with your device preference. Keeps camera and character movement gentle.</small></span></label></div>
+      <details class="keyboard-tools"><summary>Select a tile with the keyboard</summary><p class="fine">Use columns and rows 1–11 to inspect a destination, then confirm it from the control dock.</p><div class="tile-picker"><label for="tile-x">Column<input id="tile-x" type="number" inputmode="numeric" min="1" max="11" step="1" value="4"></label><label for="tile-y">Row<input id="tile-y" type="number" inputmode="numeric" min="1" max="11" step="1" value="8"></label><button id="inspect-tile">Inspect tile →</button></div></details>
+      <div class="preview-reassurance"><span aria-hidden="true">✣</span><p><strong>A fresh little playground.</strong><br>This preview lives only in this tab. It does not read or replace your saved campaign or legacy collection.</p></div>
+      <div class="menu-bottom"><button id="reset-preview" class="reset-button">↺ Reset this preview</button><a class="button primary" href="./index.html">Return to campaign →</a></div>
+    </div>
+  </dialog>
+  <dialog id="moment-dialog" class="preview-dialog moment-dialog" aria-labelledby="moment-title" aria-describedby="moment-description">
+    <div class="dialog-heading"><div><span class="eyebrow">A MOMENT IN THE VALLEY</span><h2 id="moment-title">A clash of banners</h2></div><button id="close-moment" class="close-button" aria-label="Close moment and return to the map">×</button></div>
+    <div id="vignette-host" class="vignette-host" aria-label="Animated 3D scene"></div>
+    <div class="moment-bottom"><div><p id="moment-description">A small story unfolds.</p><span id="moment-completion" class="moment-completion" role="status" aria-live="polite"></span></div><button id="skip-moment" class="primary">Skip moment →</button></div>
+  </dialog>
+  <dialog id="event-dialog" class="preview-dialog event-dialog" aria-labelledby="event-title" aria-describedby="event-description">
+    <div class="dialog-heading"><div><span class="eyebrow">A YEAR IN YOUR HOUSEHOLD</span><h2 id="event-title">The year ahead</h2></div><button id="close-event" class="close-button" aria-label="Close yearly event">×</button></div>
+    <div class="dialog-body"><p id="event-description"></p><div id="event-choices" class="event-choices"></div><p class="fine">Your choice shapes this preview household. The saved campaign remains unchanged.</p></div>
+  </dialog>
+  <script type="module" src="preview-3d.mjs"></script>
+</body>
+</html>

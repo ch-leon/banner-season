@@ -8,6 +8,24 @@ Run `npm run dev`, then open `http://127.0.0.1:4173`. No dependency installation
 
 The new campaign saves under `banner-season-dynasties-v2`. The original `banner-season-generations-v1` save is preserved and can be brought into the expanded map. JSON export/import and a downloadable chronicle are available in the interface. Progress is local to the browser/device, not cloud-synced.
 
+## Playable 3D art preview
+
+Open `preview-3d.html` locally, or use the **3D preview** link in the main prototype. This is a separate, temporary playground for the first low-poly art direction. It uses the existing game rules for tile movement, action points, combat forecasts, rivals and yearly aging. Its map, family and treasury live only in memory: reload/reset starts fresh, and the campaign/card save keys are never read or written. Only presentation preferences use `banner-season-3d-preferences-v1`.
+
+Select a tile, review the route or damage, then confirm. The nearby raiders provide an immediate battle. Drag to rotate, use the camera buttons to zoom, or inspect coordinates from **Moments & settings**. The menu also contains three manually playable event scenes: battle, city capture and a child learning. Actual battles, ownership changes and childhood decisions can trigger those presentations during preview play. Every scene is skippable; **Important moments only** shows captures, and **Keep me on the map** suppresses automatic scenes. Manual samples remain available. Reduced motion uses immediate movement and still scene compositions.
+
+The scene uses original procedural meshes and simple articulated characters rendered through Three.js. Models are shared by the map and vignettes, with independent resource ownership. It is an early art/animation study, not a finished asset library or the full campaign-interface migration. The preview has no family-management, construction or expedition menus; those remain in the main prototype. Rendering requires WebGL2; unsupported devices receive a return-to-campaign fallback.
+
+Runtime assets are local. `dist/vendor/three.module.js` is the unmodified minified ESM build of **Three.js 0.170.0**, obtained from its npm package. Its MIT license is included as `dist/vendor/THREE-LICENSE.txt`. No CDN or font request is required to play.
+
+- `dist/models-3d.mjs`: original geometry, materials and articulated hero animations.
+- `dist/scene-3d.mjs`: map rendering, picking, camera, movement and graphics lifecycle.
+- `dist/vignettes-3d.mjs`: reusable event compositions and animations.
+- `dist/preview-3d.mjs`: isolated preview state, controls and presentation preferences.
+- `dist/preview-3d.html` / `preview-3d.css`: bounded desktop/mobile preview interface.
+
+Run `npm run test:browser:3d` against the local static server for the independent preview checks. Evidence and limits are in `tests/QA-3D.md`; implementation ownership and interfaces are in `THREE_D_CONTRACT.md`.
+
 ## Campaign rules
 
 - One shared year contains several army actions. Movement and battle never age characters. Rivals respond after tactical actions and finish their remaining action points before the year advances.

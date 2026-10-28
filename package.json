@@ -9,6 +9,7 @@
     "test:browser:cards": "node tests/cards-browser.mjs",
     "dev": "python -m http.server 4173 --bind 127.0.0.1 --directory dist",
     "test:realm": "node tests/realm.test.mjs",
-    "test:browser:realm": "node tests/realm-browser.mjs"
+    "test:browser:realm": "node tests/realm-browser.mjs",
+    "test:browser:3d": "node tests/3d-browser.mjs"
   }
 }
