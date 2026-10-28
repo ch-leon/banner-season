@@ -150,7 +150,7 @@ await test('marriage, heir handover and new child form second generation', async
   state=(await saved()).state;
   assert.ok(state.people.some(p=>p.parent==='ren' && p.age===0));
   await clickAction('treeDialog');
-  assert.ok((await page.locator('#dialog-content').innerText()).includes('Heirlooms'));
+  assert.match(await page.locator('#dialog-content').innerText(), /heirlooms/i);
   await closeModal();
 });
 await test('army recruitment, composition and retreat orders', async () => {
@@ -218,6 +218,7 @@ await test('save reload, export/import, malformed import safety', async () => {
   const download=await downloadPromise;assert.match(download.suggestedFilename(),/banner-season.*\.json/);
   const exported=await download.path();assert.ok(exported);
   await page.locator('#import-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"version":2}')});
+  await page.waitForFunction(() => /Could not import/.test(document.querySelector('#dialog-title').textContent));
   assert.match(await page.locator('#dialog-title').innerText(),/Could not import/);
   assert.deepEqual((await saved()).state,before);await closeModal();
   const imported={...before,gold:777};

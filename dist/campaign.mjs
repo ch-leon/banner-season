@@ -155,7 +155,10 @@ function annualEvent(s) {
   if(kids.length&&s.year%3===0){const p=kids[(s.year/3|0)%kids.length];return {id:'childhood',target:p.id,title:`${p.name} finds a calling`,text:`At ${p.age}, ${p.name} is drawn to life beyond the household. Which experience will shape the coming year?`,choices:[eventChoice('martial','Train with the guard','+1 martial; +1 leadership. A martial upbringing.'),eventChoice('stewardship','Help rebuild a town','+2 stewardship; a tradition of care.'),eventChoice('diplomacy','Visit the neighbouring court','+2 diplomacy; better relations with House Reed.')]}}
   if(s.year%5===0&&adults.length>=2){const first=adults.find(p=>p.id!==s.ruler)||adults[0];return {id:'dispute',target:first.id,title:'Words at the family table',text:`${first.name} asks for a greater voice in the realm. A public answer will be remembered.`,choices:[eventChoice('listen','Listen and recognise their work','−15 resentment; a warmer bond with the ruler.'),eventChoice('challenge','Offer a difficult lesson','+2 martial; +8 stress and +8 resentment.'),eventChoice('festival','Bring the household together','12 gold; −12 stress for everyone and closer family bonds.')]}}
   if(s.year%4===0){const p=adults.filter(p=>p.id!==s.ruler)[0]||ruler(s);return {id:'mentor',target:p.id,title:'Lessons worth passing on',text:`${p.name} has a quiet season to learn from the realm’s elders.`,choices:[eventChoice('lead','Study past campaigns','+2 leadership; +1 tradition of valor.'),eventChoice('heal','Learn the art of recovery','Clear one injury year; −15 stress.'),eventChoice('craft','Record the realm’s accounts','+2 stewardship; +8 gold.')]}}
-  if(s.year%2===0)return {id:'harvest',title:'The harvest is in',text:'The granaries are full. Your people look to the household to decide how this good year is shared.',choices:[eventChoice('save','Store the surplus','+18 gold.'),eventChoice('feast','Celebrate with the towns','−10 stress for the family; +1 tradition of care.'),eventChoice('train','Supply the training grounds','+12 strength to each army; +1 tradition of valor.')]};
+  if(s.year%2===0){
+    const difficult=['drought','winter'].includes(s.realm?.condition);
+    return {id:'harvest',title:difficult?'Stores for a difficult year':'The harvest is in',text:difficult?'The household opens its reserve stores. Sell a portion to support the treasury, share a meal to lift spirits, or provision your armies.': 'The harvest reaches your towns. Decide how the household’s share is used.',choices:[eventChoice('save',difficult?'Sell reserve provisions':'Store the surplus','+18 gold.'),eventChoice('feast',difficult?'Share a household meal':'Celebrate with the towns','−10 stress for the family; +1 tradition of care.'),eventChoice('train','Supply the training grounds','+12 strength to each army; +1 tradition of valor.')]};
+  }
   return {id:'crossroads',title:'News from the valley',text:'A travelling envoy brings an opportunity to invest in the year ahead.',choices:[eventChoice('roads','Support the road wardens','10 gold; reveal land around your towns and +1 craft tradition.'),eventChoice('trade','Welcome the merchants','+10 gold; +5 relations with House Reed.'),eventChoice('rest','Keep a quiet household','−12 stress for your ruler and heir.')]};
 }
 
@@ -236,6 +239,19 @@ export function campaignSummary(s) {
   const lines=[`BANNER SEASON — HOUSE OF WILLOW`,`Year ${s.year} · Generation ${s.generation}`,`${r?.name||'No ruler'}, age ${r?.age||'—'}`,`Ambition: ${p.title}`,s.campaign.reason?`Outcome: ${s.campaign.reason}`:p.detail,`Towns: ${ownedCities(s).length} · Treasury: ${Math.floor(s.gold)} gold`,'','THE HOUSEHOLD'];
   for(const member of s.people){const parent=person(s,member.parent);lines.push(`${member.name}, ${member.age} — ${member.role}${parent?`, child of ${parent.name}`:''}${member.deeds.length?'; '+member.deeds.join('; '):''}`)}
   lines.push('','HEIRLOOMS');for(const item of s.heirlooms)lines.push(`${item.name}: ${item.history.map(h=>typeof h==='string'?h:h.text).join(' → ')}`);
+  if(s.realm){
+    const buildingNames={market:'Market',granary:'Granary',infirmary:'Infirmary',watchpost:'Watch post'};
+    lines.push('','THE SETTLEMENTS');
+    for(const city of s.cities){const town=s.realm.towns?.[city.id];if(!town)continue;lines.push(`${city.name} (${city.owner==='you'?'your realm':city.owner}): ${(town.built||[]).map(id=>buildingNames[id]||id).join(', ')||'No completed projects'}${town.project?`; building ${buildingNames[town.project.id]||town.project.id}, ${town.project.remaining} year transition(s) remaining${city.owner!=='you'?' — paused under occupation':''}`:''}`);}
+    lines.push(`Conditions: ${s.realm.condition}. Next year: ${s.realm.forecast}.`);
+  }
+  if(s.stories){
+    lines.push('','STORIES OF THE REALM');
+    for(const story of s.stories.completed)lines.push(`Year ${story.year}: ${story.title}. ${story.summary}`);
+    const active=s.stories.active;
+    if(active){const titles={rebuilding:'The village after the flood',scholars:'Lessons for the next generation',border:'The stones at the border'};lines.push(`${titles[active.id]||active.id}: decision ${active.stage} of 2, ${active.due<=s.year?'ready':`returns in Year ${active.due}`}.`);}
+    else if(!s.stories.completed.length)lines.push('No completed stories yet.');
+  }
   lines.push('','THE CHRONICLE');for(const entry of [...s.log].reverse())lines.push(`Year ${entry.year}: ${entry.text}`);
   return lines.join('\n');
 }

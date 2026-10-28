@@ -5,6 +5,10 @@ import {
 import { initFamily, yearFamily } from './family.mjs';
 import { initCampaign, yearCampaign, checkObjective } from './campaign.mjs';
 import {ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
+import {ensureRealm, applyRealmYear, realmTownEffects, realmYearEffects} from './realm.mjs';
+import {ensureStories, yearStories} from './stories.mjs';
+export * from './realm.mjs';
+export * from './stories.mjs';
 export * from './cards.mjs';
 export * from './family.mjs';
 export * from './campaign.mjs';
@@ -90,7 +94,7 @@ export function fresh(options={}) {
     ],people:[],rivals:[],pois:[],expedition:null,quests:[],log:[],last:'',lastBattle:null,lastNpc:[],yearReport:[],event:null,
     heirlooms:[],traditions:{valor:0,care:0,craft:0},memorials:[],milestones:[],campaign:{won:false,ended:false,continued:false,reason:''}
   };
-  generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);
+  generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);ensureRealm(s);ensureStories(s);
   for(const p of s.pois){const t=tile(s,p.x,p.y);if(t&&isBlocked(s,p.x,p.y)){t.terrain='plain';t.road=false;}}
   if(!s.settings.fog)s.explored=s.map.map(key);else reveal(s,s.armies[0],3);
   for(const c of ownedCities(s))reveal(s,c,2);
@@ -145,7 +149,7 @@ export function reachable(s,armyId=s.selectedArmy) {
 function mix(unit) { const t=unit.troops||MIXES.balanced,total=Object.values(t).reduce((a,b)=>a+b,0)||100;return {spear:(t.spear||0)/total,bow:(t.bow||0)/total,horse:(t.horse||0)/total}; }
 function advantage(a,b) { const u=mix(a),v=mix(b);return u.spear*v.horse+u.horse*v.bow+u.bow*v.spear-u.spear*v.bow-u.horse*v.spear-u.bow*v.horse; }
 function attributes(s,a) { const p=person(s,a.leaderId);return p?{martial:p.attrs?.martial||1,leadership:p.attrs?.leadership||1,injury:p.injury||0}:{martial:3,leadership:3,injury:0}; }
-function defense(s,a,city=null) { return (terrain(s,a.x,a.y)==='forest'?4:0)+(city?4:0)+(city?.specialty==='fortress'?8:0); }
+function defense(s,a,city=null) { const loyal=Boolean(a.leaderId&&s.armies.some(unit=>unit.id===a.id&&unit.leaderId===a.leaderId)&&!['Deceased','Rebel','Exiled'].includes(person(s,a.leaderId)?.role)&&!person(s,a.leaderId)?.exiled);return (terrain(s,a.x,a.y)==='forest'?4:0)+(city?4:0)+(city?.specialty==='fortress'?8:0)+(loyal&&city?.owner==='you'?realmTownEffects(s,city.id).defense:0); }
 function combatNumbers(s,attacker,defender,city=null) {
   const aa=attributes(s,attacker),da=attributes(s,defender);
   const training=ownedCities(s).some(c=>c.specialty==='training'&&distance(c,attacker)<=1)&&Boolean(attacker.leaderId)?2:0;
@@ -199,7 +203,7 @@ export function act(s,x,y,armyId=s.selectedArmy) {
 
 function enemyCapture(s,e) {
   const c=atCity(s,e.x,e.y);if(!c||c.owner!=='you'||ownedAt(s,e.x,e.y))return;
-  if(c.guard>0){const dealt=Math.min(c.guard,20);c.guard-=dealt;e.hp=Math.max(1,e.hp-8);if(c.guard>0){note(s,`${e.name} besieges ${c.name}; ${c.guard} garrison remains.`,'battle');return;}}
+  if(c.guard>0){const dealt=Math.min(c.guard,Math.max(1,20-realmTownEffects(s,c.id).defense));c.guard-=dealt;e.hp=Math.max(1,e.hp-8);if(c.guard>0){note(s,`${e.name} besieges ${c.name}; ${c.guard} garrison remains.`,'battle');return;}}
   c.owner=e.faction;c.guard=25;if(c.governorId){const governor=person(s,c.governorId);if(governor&&governor.role==='Governor')governor.role='Child';c.governorId=null;}
   c.history.push(`Captured by ${e.name} in Year ${s.year}.`);note(s,`${e.name} captures ${c.name}. Its governor escapes to the household.`,'capture');
 }
@@ -288,13 +292,14 @@ export function endYear(s) {
   s.armies=s.armies.filter(a=>{const p=person(s,a.leaderId);return p&&!['Deceased','Rebel','Exiled'].includes(p.role);});
   if(!s.armies.some(a=>a.id===s.selectedArmy))s.selectedArmy=s.armies[0]?.id||null;
   if(!s.campaign.ended){
-    for(const a of s.armies){if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0));a.ap=s.settings.actions;reveal(s,a);}
-    const income=ownedCities(s).reduce((n,c)=>n+8+(c.specialty==='trade'?6:0),0);s.gold+=income;recordCardEvent(s,'income',{amount:income});
-    for(const c of ownedCities(s))c.guard=Math.min(c.specialty==='fortress'?60:40,c.guard+8);
+    applyRealmYear(s);
+    for(const a of s.armies){if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0)+Math.max(0,...ownedCities(s).filter(c=>distance(c,a)<=1).map(c=>realmTownEffects(s,c.id).healing))+realmYearEffects(s).healing);a.ap=s.settings.actions;reveal(s,a);}
+    const income=ownedCities(s).reduce((n,c)=>n+Math.max(0,8+(c.specialty==='trade'?6:0)+realmYearEffects(s,c.id).income),0);s.gold+=income;recordCardEvent(s,'income',{amount:income});
+    for(const c of ownedCities(s)){const effects=realmYearEffects(s,c.id);c.guard=Math.min((c.specialty==='fortress'?60:40)+effects.guardCap,c.guard+8+effects.garrison);}
     for(const e of s.enemies){e.ap=s.settings.actions;e.hp=Math.min(100,e.hp+(s.settings.difficulty==='hard'?10:5));}
     if(!s.armies.some(a=>a.hp>0)&&!ownedCities(s).length){s.campaign.ended=true;s.campaign.reason='Your armies are scattered and no friendly town remains. The realm has fallen.';note(s,s.campaign.reason,'ending');}
     else if(!s.armies.length&&ownedCities(s).length&&ruler(s)?.role!=='Deceased'){const home=ownedCities(s)[0],a=baseArmy(uid(s,'army'),s.ruler,home.x,home.y,50,s.settings.actions);s.armies.push(a);s.selectedArmy=a.id;}
-    if(!s.campaign.ended){applyCardYear(s);yearCampaign(s);}
+    if(!s.campaign.ended){applyCardYear(s);yearCampaign(s);if(!s.campaign.ended)yearStories(s);}
     if(!s.campaign.ended)note(s,`Year ${s.year} begins. Everyone ages one year; armies refresh. Town income: ${income} gold.`,'year');
   }
   s.yearReport=s.log.filter(e=>e.year===s.year||e.year===startingYear&&['battle','capture','injury'].includes(e.type)).slice(0,24).map(e=>e.text);
@@ -328,7 +333,7 @@ export function migrate(old) {
     for(const item of s.heirlooms)if(typeof item.id!=='string'||typeof item.name!=='string'||!Array.isArray(item.history)||!Number.isFinite(item.bonus))throw new Error('Saved heirloom is invalid.');
     if(s.event&&(!Array.isArray(s.event.choices)||s.event.choices.some(c=>typeof c.id!=='string'||typeof c.label!=='string'||typeof c.detail!=='string')||typeof s.event.id!=='string'||typeof s.event.title!=='string'))throw new Error('Saved event is invalid.');
     if(s.expedition&&(!ids.has(s.expedition.armyId)||!Array.isArray(s.expedition.party)||s.expedition.party.some(id=>!peopleIds.has(id))))throw new Error('Saved expedition is invalid.');
-    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);
+    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);
     return s;
   }
   if(old.version!==1||!Array.isArray(old.people)||!old.army)throw new Error('Unsupported save version.');
@@ -336,5 +341,5 @@ export function migrate(old) {
   s.people=old.people.map(p=>{const q={...p,attrs:{leadership:p.skill||3,martial:p.skill||3,stewardship:3,diplomacy:3},spouse:null,stress:0,injury:0,quirks:[],deeds:[],bonds:{},grievances:[],education:'leadership',ambition:p.trait==='Ambitious'?'Rule a town':'Serve the realm',promise:null};normalizePerson(q);return q;});
   if(!s.people.some(p=>p.id===s.ruler))throw new Error('The legacy save has no ruler.');
   s.armies[0].leaderId=s.ruler;s.armies[0].hp=clamp(Number(old.army.hp)||50);s.armies[0].ap=clamp(Number(old.army.ap)||0,0,s.settings.actions);
-  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.legacy;ensureLegacy(s);return s;
+  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.legacy;delete s.realm;delete s.stories;ensureLegacy(s);ensureRealm(s);ensureStories(s);return s;
 }

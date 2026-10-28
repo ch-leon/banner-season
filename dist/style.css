@@ -528,3 +528,133 @@ summary:hover { color: #284f3c; }
   .legacy-seal-panel.is-unsealed { gap:10px; }
   .legacy-seal-panel.is-unsealed p { font-size:10px; }
 }
+
+/* A living realm: forecast, council, enduring town projects and patient stories. */
+.realm-season-strip { display:flex; align-items:center; gap:11px; padding:11px 14px; margin:-5px 0 14px; border:1px solid #d3dbc8; border-radius:8px; background:#edf0e2; }
+.realm-strip-icon { flex-shrink:0; color:#9c8656; font:26px Georgia,serif; }
+.realm-season-strip > div { flex:1; min-width:0; }
+.realm-season-strip strong { display:block; font-size:12px; font-weight:600; line-height:1.5; }
+.realm-season-strip small { display:block; font-size:10px; color:#7b846d; margin-top:2px; line-height:1.5; }
+.realm-season-strip button { flex-shrink:0; padding:8px 10px; font-size:10px; background:#f7f7ed; }
+.realm-season-strip .story-link { border-color:#c9b17f; color:#927846; background:#f7efdb; }
+.realm-outlook { padding:4px 0 17px; border-bottom:1px solid var(--line); margin-bottom:21px; }
+.realm-weather-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.realm-weather { border:1px solid #d5dccc; border-radius:8px; padding:12px 10px; background:#eff1e7; min-width:0; }
+.realm-weather > small { display:block; font-size:7px; letter-spacing:.8px; line-height:1.6; color:#7b8672; }
+.realm-weather > div { display:flex; align-items:center; gap:7px; margin-top:10px; }
+.realm-weather h3 { font:19px/1.2 Georgia,serif; margin:0; }
+.realm-weather > div > span { font:24px Georgia,serif; color:#859778; }
+.realm-weather p { font-size:10px; line-height:1.65; margin:9px 0 0; color:#6e7c64; }
+.realm-weather.is-forecast { background:#f5eedb; border-color:#ccba8d; }
+.realm-weather.is-forecast > div > span { color:#a68b51; }
+.realm-weather.is-forecast > small { color:#927c4c; }
+.realm-weather-winter.is-forecast { background:#e8eeeb; border-color:#b2c5c0; }
+.realm-weather-winter.is-forecast > div > span { color:#6b958f; }
+.realm-weather-drought.is-forecast { background:#f5e9d9; border-color:#c8a675; }
+.realm-weather-harvest.is-forecast { background:#f0efd9; border-color:#b9bb82; }
+.realm-timing { font-size:10px; line-height:1.65; color:#7a846f; margin:10px 0 14px; }
+.realm-applied-edict { padding:10px 12px; border-left:2px solid #b3c5a6; background:#eff2e6; }
+.realm-edict-pending { padding:11px 13px; background:#e6edd9; border:1px solid #bfcea9; border-radius:7px; margin:10px 0; }
+.realm-edict-pending strong { font:16px Georgia,serif; }
+.realm-edict-pending p { font-size:10px; line-height:1.6; color:#718165; margin:5px 0 0; }
+.realm-edicts { display:grid; gap:7px; }
+.realm-edict { display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:start; gap:8px; padding:12px 10px; border:1px solid #d5dccb; border-radius:7px; background:#fafaf2; }
+.realm-edict.is-chosen { border-color:#9eb58e; background:#edf2e3; }
+.realm-edict-icon { font:22px Georgia,serif; color:#9d8a58; margin-top:1px; }
+.realm-edict h4 { font:16px/1.2 Georgia,serif; margin:0; }
+.realm-edict p { font-size:10px; line-height:1.6; color:#6e7a66; margin:5px 0; }
+.realm-edict small { display:block; font-size:9px; line-height:1.6; color:#8b7a58; }
+.realm-edict button { font-size:9px; padding:7px 8px; align-self:center; background:#f4f5e8; }
+.town-development { margin:14px 0; padding:12px 0 0; border-top:1px solid var(--line); }
+.town-development > .section-label { font-size:8px; margin:0 0 9px; }
+.town-building-slots { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.town-building { display:flex; align-items:center; padding:8px; min-height:34px; border:1px solid #bacbaa; border-radius:5px; background:#eaf0dd; font-size:10px; line-height:1.5; color:#59724e; }
+.town-building.is-empty { border-style:dashed; border-color:#d4dac9; color:#969c86; background:transparent; }
+.town-building.is-building { border-color:#cbb483; background:#f5edd8; color:#99814e; }
+.town-project-progress { margin-top:10px; padding:11px; background:#f3eedf; border:1px solid #ded0aa; border-radius:6px; }
+.town-project-progress strong { font:15px Georgia,serif; }
+.town-project-progress .chip { font-size:8px; white-space:nowrap; }
+.town-project-progress .bar { height:5px; margin-top:9px; }
+.town-project-progress .bar span { background:#bba165; }
+.town-project-progress p { font-size:10px; line-height:1.6; margin:8px 0 4px; color:#7e785d; }
+.town-project-progress small { font-size:9px; line-height:1.6; color:#979077; }
+.town-project-progress.is-paused { background:#f0e8df; border-color:#ceb6a1; }
+.town-project-plans { margin-top:12px; padding-bottom:0; }
+.town-project-plans > summary { display:flex; justify-content:space-between; gap:10px; align-items:center; font-size:11px; list-style:none; }
+.town-project-plans > summary::before { content:'+'; color:#8c9a7b; margin-right:1px; }
+.town-project-plans[open] > summary::before { content:'−'; }
+.town-project-plans > summary > span { font-size:9px; font-weight:400; white-space:nowrap; margin-left:auto; }
+.town-project-options { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.town-project-option { display:flex; flex-direction:column; min-width:0; padding:11px 9px; border:1px solid #d5dacb; border-radius:7px; background:#fdfbf2; }
+.town-project-option .card-heading { flex-wrap:wrap; gap:5px; }
+.town-project-option h4 { font:16px/1.25 Georgia,serif; margin:0; }
+.town-project-option h4 > span { color:#a58c54; }
+.town-project-option p { font-size:10px; line-height:1.6; color:#76816b; margin:8px 0 10px; }
+.town-project-option .project-cost { display:block; font-size:9px; line-height:1.6; color:#8d7749; font-weight:600; margin-top:auto; }
+.town-project-option .project-requirement { display:block; font-size:9px; line-height:1.6; margin:6px 0 10px; color:#8f947e; }
+.town-project-option button { width:100%; margin-top:auto; font-size:10px; padding:8px 5px; }
+.town-project-option .chip { font-size:7px; }
+.dialog-content .town-development { margin:18px 0 24px; }
+.dialog-content .town-project-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.dialog-content .town-project-option { padding:15px; }
+.dialog-content .town-project-option p { font-size:11px; }
+.story-panel { position:relative; overflow:hidden; margin:22px 0 0; padding:25px; border:1px solid #cabb90; border-radius:11px; background:linear-gradient(130deg,#f7f2df,#eeecdb); }
+.story-panel[hidden] { display:none; }
+.story-panel::after { content:'✧'; position:absolute; top:45px; right:20px; font:110px Georgia,serif; line-height:1; color:#a98d4c0d; pointer-events:none; }
+.story-panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; }
+.story-panel-head .eyebrow { font-size:9px; color:#9a8553; letter-spacing:1.8px; }
+.story-panel h2 { font:30px/1.15 Georgia,serif; margin:9px 0 0; max-width:650px; color:#536146; }
+.story-stage { border:1px solid #c8b889; color:#a48b50; border-radius:50%; flex-shrink:0; width:43px; height:43px; display:grid; place-items:center; font:16px Georgia,serif; }
+.story-scene { font-size:13px; line-height:1.8; color:#74795d; max-width:750px; margin:16px 0 18px; }
+.story-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; }
+.story-choice { position:relative; z-index:1; display:flex; flex-direction:column; border:1px solid #d7cba9; border-radius:8px; background:#fffdf3c9; padding:16px; }
+.story-choice h3 { font:20px/1.2 Georgia,serif; margin:0; }
+.story-choice p { font-size:11px; line-height:1.7; color:#7a8067; margin:9px 0 15px; }
+.story-choice small { font-size:10px; line-height:1.6; margin-bottom:10px; }
+.story-choice button { margin-top:auto; width:100%; font-size:11px; border-color:#cabc96; background:#f3efdd; }
+.story-choice button:hover:not(:disabled) { background:#e7e6cd; }
+.story-patience { font-size:10px; line-height:1.7; color:#938b6e; margin:14px 0 0; }
+.story-waiting { display:flex; align-items:center; gap:13px; padding:13px 16px; border:1px dashed #cabb90; border-radius:7px; background:#f9f6e8; }
+.story-waiting > span { color:#ac9561; font-size:28px; }
+.story-waiting strong { display:block; font:18px Georgia,serif; }
+.story-waiting small { display:block; margin-top:5px; font-size:10px; line-height:1.6; color:#938b73; }
+.story-decisions { border-color:#d8cfb1; padding-bottom:0; }
+.story-decisions summary { color:#948059; font-size:10px; }
+.story-decisions ul { padding-left:18px; font-size:11px; line-height:1.8; color:#7f846c; }
+.completed-stories { margin:20px 0; }
+.completed-story { display:flex; gap:11px; padding:14px 0; border-bottom:1px solid var(--line); }
+.completed-story-mark { font:28px Georgia,serif; color:#ae9560; }
+.completed-story > div { min-width:0; }
+.completed-story h3 { font:20px/1.2 Georgia,serif; margin:0 0 6px; }
+.completed-story small { font-size:9px; color:#a18a5f; }
+.completed-story p { font-size:11px; line-height:1.7; color:#7e876f; margin:8px 0 0; }
+.year-story-reminder { padding:15px; margin:18px 0; border:1px solid #cdbd8e; border-radius:7px; background:#f4edda; }
+.year-story-reminder > strong { font:19px Georgia,serif; }
+.year-story-reminder p { font-size:11px; color:#8c8162; }
+.year-story-reminder button { font-size:11px; }
+@media(max-width:800px) {
+  .realm-season-strip { flex-wrap:wrap; gap:9px; padding:11px; }
+  .realm-season-strip > div { flex-basis:calc(100% - 43px); }
+  .realm-season-strip button { flex:1; }
+  .realm-weather > small { font-size:8px; }
+  .realm-weather p,.realm-edict p,.town-project-option p { font-size:11px; }
+  .realm-weather-grid { gap:10px; }
+  .realm-edict { grid-template-columns:26px minmax(0,1fr) auto; padding:13px; }
+  .realm-edict button { font-size:10px; min-height:35px; }
+  .town-project-option { padding:13px; }
+  .town-project-option .project-cost,.town-project-option .project-requirement { font-size:10px; }
+  .story-panel { padding:20px 17px; }
+  .story-panel h2 { font-size:27px; }
+  .story-scene { font-size:12px; }
+}
+@media(max-width:420px) {
+  .story-choices { grid-template-columns:1fr; }
+  .story-panel-head { gap:12px; }
+  .story-stage { width:37px; height:37px; font-size:14px; }
+  .town-project-options { gap:7px; }
+  .town-project-option { padding:10px 8px; }
+  .town-project-option h4 { font-size:15px; }
+  .town-project-plans > summary { font-size:10px; }
+  .realm-edict { padding:11px 9px; gap:7px; }
+  .realm-edict small { font-size:9px; }
+}

@@ -12,12 +12,13 @@
 <body>
   <header class="topbar">
     <a class="brand" href="./"><span class="crest">✣</span><span>Banner Season<small>A REALM ACROSS GENERATIONS</small></span></a>
-    <div class="top-meta"><span class="prototype">DYNASTIES · LEGACY COLLECTION</span><button id="legacy-cards" class="legacy-header-button">Legacy cards</button><button id="help">How to play</button><button id="restart">New campaign</button></div>
+    <div class="top-meta"><span class="prototype">DYNASTIES · THE LIVING REALM</span><button id="legacy-cards" class="legacy-header-button">Legacy cards</button><button id="help">How to play</button><button id="restart">New campaign</button></div>
   </header>
   <main class="workspace">
     <section class="realm" aria-label="Campaign map">
       <div class="realm-head"><div><div class="eyebrow" id="region-name">THE WILLOW VALLEY</div><h1>A realm worth inheriting.</h1></div><div class="year"><small>YEAR</small><strong id="year">01</strong><span id="generation">Generation 1</span></div></div>
       <div class="objective-strip" id="objective"></div>
+      <div id="realm-season-strip" class="realm-season-strip" aria-label="Next year’s outlook"></div>
       <div class="map-wrap">
         <div class="map-toolbar"><span><i class="dot"></i> <span id="phase">Your move</span></span><span id="gold" class="map-gold"></span><div class="zoom-controls"><button id="zoom-out" aria-label="Zoom map out">−</button><button id="zoom-reset" aria-label="Reset map zoom">1×</button><button id="zoom-in" aria-label="Zoom map in">+</button></div></div>
         <div class="map-viewport"><svg id="map" viewBox="0 0 900 650" role="group" aria-label="Tactical realm map"></svg></div>
@@ -31,6 +32,7 @@
       <div id="card-notices" class="legacy-unlock-notice" role="status" aria-live="polite" hidden></div>
       <div class="map-foot"><span>Movement never ages a hero.</span><span>Rivals respond after each map action.</span></div>
       <div id="event-banner" class="event-banner" hidden></div>
+      <section id="story-panel" class="story-panel" aria-labelledby="story-panel-title" tabindex="-1" hidden></section>
       <div id="nearby" class="nearby-grid"></div>
     </section>
     <aside class="sidebar">
