@@ -2,6 +2,11 @@
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const key = (x, y) => `${x},${y}`;
 const point = (x, y) => ({ x: 450 + (x - y) * 38, y: 64 + (x + y) * 24 });
+const boardScale = s => Math.min(1, 11 / (s.mapSize || 11));
+export function projectMapPoint(s, x, y) {
+  const p=point(x,y),scale=boardScale(s);
+  return {x:450+(p.x-450)*scale,y:64+(p.y-64)*scale};
+}
 const diamond = (p, inset = 0) => `M${p.x} ${p.y - 24 + inset}L${p.x + 38 - inset} ${p.y}L${p.x} ${p.y + 24 - inset}L${p.x - 38 + inset} ${p.y}Z`;
 const ownerColor = owner => owner === 'you' ? '#387e79' : owner === 'neutral' ? '#a69468' : String(owner).startsWith('rebel') ? '#9b6385' : '#b56851';
 
@@ -107,5 +112,7 @@ export function renderMap(s, options = {}) {
     const b=options.battle,p=point(b.x,b.y);
     battle=`<g class="map-battle" pointer-events="none" aria-hidden="true"><path d="M${p.x} ${p.y-52}l6 18 16-8-10 16 18 5-19 5 10 17-17-10-6 18-4-19-17 9 10-16-18-5 18-4-8-16 16 8Z" fill="#f4df9a" stroke="#c89843" stroke-width="1.5"/><text x="${p.x}" y="${p.y-48}" text-anchor="middle">−${Number(b.dealt)||0}</text></g>`;
   }
-  return `<defs><filter id="map-soft-shadow" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8"/></filter></defs><ellipse cx="450" cy="358" rx="365" ry="217" fill="#788d6c" opacity=".10" filter="url(#map-soft-shadow)"/>${north}<g class="map-ground">${tileShapes.join('')}</g><g class="map-route-layer">${route}${selectedMark}</g><g class="map-objects">${objects.join('')}</g><g class="map-labels">${labels.join('')}</g><g class="map-units">${armyShapes}</g>${battle}`;
+  const layers=`<g class="map-ground">${tileShapes.join('')}</g><g class="map-route-layer">${route}${selectedMark}</g><g class="map-objects">${objects.join('')}</g><g class="map-labels">${labels.join('')}</g><g class="map-units">${armyShapes}</g>${battle}`;
+  const board=boardScale(s)===1?layers:`<g class="map-board-fit" transform="translate(450 64) scale(${boardScale(s)}) translate(-450 -64)">${layers}</g>`;
+  return `<defs><filter id="map-soft-shadow" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8"/></filter></defs><ellipse cx="450" cy="358" rx="365" ry="217" fill="#788d6c" opacity=".10" filter="url(#map-soft-shadow)"/>${north}${board}`;
 }

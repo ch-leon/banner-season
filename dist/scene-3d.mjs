@@ -19,7 +19,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   canvas.className = 'realm-3d-canvas';
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'Three-dimensional valley. Tap a tile to inspect it. Drag to turn the map; arrow keys turn and plus or minus zoom.');
+  canvas.setAttribute('aria-label', 'Three-dimensional realm. Tap a tile to inspect it. Drag or use arrow keys to pan; pinch or use plus and minus to zoom.');
   canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline-offset:-4px;';
   host.append(canvas);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -69,7 +69,8 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   let rotation = DEFAULT_ROTATION, zoomLevel = 1, width = 1, height = 1;
   const focusTarget = new THREE.Vector3(0, 0, 0);
   const movements = new Map();
-  let pointer = null, pointerPosition = new THREE.Vector2();
+  const pointers = new Map(), pointerPosition = new THREE.Vector2();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
   const raycaster = new THREE.Raycaster();
   const createdAt = performance.now();
   let hiddenAt = document.hidden ? createdAt : null;
@@ -86,6 +87,9 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   function floorY(x, y) { return bridges.has(key(x,y)) ? .24 : .025; }
   function isKnown(x, y) { return !fogEnabled || knownTiles.has(key(x,y)); }
   function updateCamera(now = performance.now()) {
+    const edge = Math.max(1, (mapSize - 1) / 2 + .75);
+    focusTarget.x = clamp(focusTarget.x, -edge, edge);
+    focusTarget.z = clamp(focusTarget.z, -edge, edge);
     const introOffset = intro ? -.14 * (1 - ease(clamp((now - intro.start) / intro.duration, 0, 1))) : 0;
     if (intro && now - intro.start >= intro.duration) intro = null;
     const a = rotation + introOffset;
@@ -93,6 +97,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     camera.lookAt(focusTarget.x, .1, focusTarget.z);
     camera.zoom = zoomLevel;
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
   }
   function resize(shouldRender = true) {
     if (disposed || failed) return;
@@ -100,7 +105,9 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     height = Math.max(1, host.clientHeight);
     renderer.setSize(width, height, false);
     const aspect = width / height;
-    const span = Math.max(mapSize * .60, mapSize * .80 / aspect);
+    // Grow the explorable world, not the amount crammed into a phone viewport.
+    const framingSize = Math.min(mapSize, 11);
+    const span = Math.max(framingSize * .60, framingSize * .80 / aspect);
     camera.left = -span * aspect;
     camera.right = span * aspect;
     camera.top = span;
@@ -417,12 +424,12 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   }
   function stopFrame() {if(frameHandle){cancelAnimationFrame(frameHandle);frameHandle=0;}}
   function fail(error) {
-    if(disposed||failed)return;failed=true;stopFrame();
+    if(disposed||failed)return;failed=true;clearPointers();stopFrame();
     for(const id of [...movements.keys()])finishMove(id);
     try{onError(error instanceof Error?error:new Error(String(error)));}catch{}
   }
   function onVisibility() {
-    if(document.hidden){hiddenAt=performance.now();stopFrame();}
+    if(document.hidden){hiddenAt=performance.now();clearPointers();stopFrame();}
     else{const now=performance.now();if(hiddenAt!==null){const elapsed=now-hiddenAt;for(const move of movements.values())move.start+=elapsed;if(intro)intro.start+=elapsed;}hiddenAt=null;renderNow();schedule();}
   }
   function contextLost(event) {event.preventDefault();fail(new Error('The 3D graphics connection was interrupted. The campaign can continue with its 2D map.'));}
@@ -436,34 +443,82 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     if(objectHit){let object=objectHit.object;while(object&&!object.userData.pickTile)object=object.parent;if(object?.userData.pickTile)return object.userData.pickTile;}
     return raycaster.intersectObjects(hitTiles,false)[0]?.object.userData.tile||null;
   }
+  function groundAt(x, y) {
+    const rect=canvas.getBoundingClientRect();
+    if(!rect.width||!rect.height)return null;
+    pointerPosition.set((x-rect.left)/rect.width*2-1,-(y-rect.top)/rect.height*2+1);
+    raycaster.setFromCamera(pointerPosition,camera);
+    return raycaster.ray.intersectPlane(groundPlane,new THREE.Vector3());
+  }
+  function clearHover() {hover.visible=false;canvas.removeAttribute('title');}
+  function panBetween(from, to) {
+    const previous=groundAt(from.x,from.y),next=groundAt(to.x,to.y);
+    if(previous&&next)focusTarget.add(previous.sub(next));
+    updateCamera();
+  }
+  function zoomAt(value, point) {
+    const anchor=point?groundAt(point.x,point.y):null;
+    zoomLevel=clamp(value,.55,2.8);updateCamera();
+    const next=anchor?groundAt(point.x,point.y):null;
+    if(anchor&&next){focusTarget.add(anchor.sub(next));updateCamera();}
+  }
+  function pairView() {
+    const [a,b]=[...pointers.values()];
+    if(!a||!b)return null;
+    return {center:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},distance:Math.hypot(a.x-b.x,a.y-b.y)};
+  }
   function pointerDown(event) {
-    if(disposed||failed||event.button!==0||pointer)return;
-    intro=null;pointer={id:event.pointerId,x:event.clientX,y:event.clientY,lastX:event.clientX,dragged:false};
+    if(disposed||failed||event.button!==0||pointers.has(event.pointerId))return;
+    event.preventDefault();intro=null;updateCamera();
+    pointers.set(event.pointerId,{x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,dragged:false,tap:true});
+    if(pointers.size>1)for(const p of pointers.values()){p.tap=false;p.dragged=true;}
+    clearHover();canvas.focus({preventScroll:true});if(reducedMotion)renderNow();
     try{canvas.setPointerCapture(event.pointerId);}catch{}
   }
   function pointerMove(event) {
     if(disposed||failed)return;
-    if(pointer&&pointer.id===event.pointerId){
-      if(Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>7)pointer.dragged=true;
-      if(pointer.dragged){rotation-=(event.clientX-pointer.lastX)*.009;hover.visible=false;updateCamera();renderNow();}
-      pointer.lastX=event.clientX;return;
+    const p=pointers.get(event.pointerId);
+    if(p){
+      event.preventDefault();
+      const before=pairView(),previous={x:p.x,y:p.y};p.x=event.clientX;p.y=event.clientY;
+      if(pointers.size>1){
+        const after=pairView();
+        if(before&&after){panBetween(before.center,after.center);if(before.distance>2&&after.distance>2)zoomAt(zoomLevel*after.distance/before.distance,after.center);}
+        clearHover();renderNow();return;
+      }
+      if(!p.dragged&&Math.hypot(p.x-p.startX,p.y-p.startY)>7){p.dragged=true;p.tap=false;previous.x=p.startX;previous.y=p.startY;}
+      if(p.dragged){panBetween(previous,p);clearHover();renderNow();}
+      return;
     }
+    if(pointers.size||event.pointerType==='touch')return;
     const t=pick(event);hover.visible=Boolean(t);
     if(t){const p=world(t.x,t.y);hover.position.set(p.x,floorY(t.x,t.y)+.065,p.z);canvas.title=tileLabels.get(key(t.x,t.y))||(isKnown(t.x,t.y)?'Explore this tile':'Unexplored tile');}else canvas.removeAttribute('title');
     if(reducedMotion)renderNow();
   }
-  function pointerUp(event) {
-    if(!pointer||pointer.id!==event.pointerId)return;
-    const dragged=pointer.dragged;pointer=null;
-    try{canvas.releasePointerCapture(event.pointerId);}catch{}
-    if(!dragged&&!disposed&&!failed){const t=pick(event);if(t)onTileSelect(t.x,t.y,{...(tileMetadata.get(key(t.x,t.y))||{})});}
+  function releasePointer(event, cancelled=false) {
+    const p=pointers.get(event.pointerId);if(!p)return;
+    const tap=!cancelled&&p.tap&&!p.dragged&&pointers.size===1&&Math.hypot(event.clientX-p.startX,event.clientY-p.startY)<=7;
+    pointers.delete(event.pointerId);
+    // A surviving finger continues panning; it cannot become a tap after a pinch.
+    for(const other of pointers.values()){other.tap=false;other.dragged=true;other.startX=other.x;other.startY=other.y;}
+    try{if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);}catch{}
+    if(tap&&!disposed&&!failed){const t=pick(event);if(t)onTileSelect(t.x,t.y,{...(tileMetadata.get(key(t.x,t.y))||{})});}
   }
-  function pointerCancel(event) {if(pointer?.id===event.pointerId)pointer=null;}
-  function pointerLeave() {hover.visible=false;canvas.removeAttribute('title');if(reducedMotion)renderNow();}
-  function wheel(event) {event.preventDefault();setView({zoom:zoomLevel*(event.deltaY>0?.92:1.08)});}
+  function pointerUp(event) {releasePointer(event);}
+  function pointerCancel(event) {releasePointer(event,true);}
+  function clearPointers() {
+    const ids=[...pointers.keys()];pointers.clear();
+    for(const id of ids)try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch{}
+    clearHover();
+  }
+  function pointerLeave() {clearHover();if(reducedMotion)renderNow();}
+  function wheel(event) {event.preventDefault();if(disposed||failed)return;intro=null;updateCamera();zoomAt(zoomLevel*Math.exp(-clamp(event.deltaY,-100,100)*.002),{x:event.clientX,y:event.clientY});renderNow();}
   function keyboard(event) {
-    if(event.key==='ArrowLeft'){event.preventDefault();rotate(-.15);}
-    else if(event.key==='ArrowRight'){event.preventDefault();rotate(.15);}
+    const directions={ArrowLeft:{x:48,y:0},ArrowRight:{x:-48,y:0},ArrowUp:{x:0,y:48},ArrowDown:{x:0,y:-48}};
+    if(directions[event.key]){
+      event.preventDefault();intro=null;updateCamera();const rect=canvas.getBoundingClientRect(),center={x:rect.left+rect.width/2,y:rect.top+rect.height/2},d=directions[event.key];
+      panBetween(center,{x:center.x+d.x,y:center.y+d.y});clearHover();renderNow();
+    }
     else if(event.key==='+'||event.key==='='){event.preventDefault();zoom(.12);}
     else if(event.key==='-'||event.key==='_'){event.preventDefault();zoom(-.12);}
     else if(event.key==='Home'){event.preventDefault();resetView();}
@@ -471,27 +526,27 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   function setView(view={}) {
     if(disposed||failed)return;
     intro=null;
-    if(Number.isFinite(view.zoom))zoomLevel=clamp(view.zoom,.65,1.65);
+    if(Number.isFinite(view.zoom))zoomLevel=clamp(view.zoom,.55,2.8);
     if(Number.isFinite(view.rotation))rotation=view.rotation;
     updateCamera();renderNow();
   }
   function rotate(delta) {if(Number.isFinite(delta))setView({rotation:rotation+delta});}
   function zoom(delta) {if(Number.isFinite(delta))setView({zoom:zoomLevel+delta});}
   function resetView() {focusTarget.set(0,0,0);setView({zoom:1,rotation:DEFAULT_ROTATION});}
-  function focus(x,y) {if(!Number.isFinite(x)||!Number.isFinite(y))return;const p=world(x,y);focusTarget.set(p.x,0,p.z);updateCamera();renderNow();}
+  function focus(x,y) {if(disposed||failed||!Number.isFinite(x)||!Number.isFinite(y))return;intro=null;const p=world(x,y);focusTarget.set(p.x,0,p.z);updateCamera();renderNow();}
   function getDiagnostics() {
-    return {ready:!disposed&&!failed,disposed,failed,frames,fogEnabled,visibleTiles:knownTiles.size,unknownTiles:unknownTiles.size,visibleTileKeys:[...knownTiles],unknownTileKeys:[...unknownTiles],visibleArmyIds:[...entities].filter(([,r])=>r.friendly).map(([id])=>id),visibleEnemyIds:[...entities].filter(([,r])=>!r.friendly).map(([id])=>id),visibleCityIds:[...towns.keys()],visiblePoiIds:[...landmarks.keys()],visitedPoiIds:[...landmarks].filter(([,r])=>r.done).map(([id])=>id),visiblePoiTypes:Object.fromEntries([...landmarks].map(([id,r])=>[id,r.type])),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
+    return {ready:!disposed&&!failed,disposed,failed,frames,fogEnabled,visibleTiles:knownTiles.size,unknownTiles:unknownTiles.size,visibleTileKeys:[...knownTiles],unknownTileKeys:[...unknownTiles],visibleArmyIds:[...entities].filter(([,r])=>r.friendly).map(([id])=>id),visibleEnemyIds:[...entities].filter(([,r])=>!r.friendly).map(([id])=>id),visibleCityIds:[...towns.keys()],visiblePoiIds:[...landmarks.keys()],visitedPoiIds:[...landmarks].filter(([,r])=>r.done).map(([id])=>id),visiblePoiTypes:Object.fromEntries([...landmarks].map(([id,r])=>[id,r.type])),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,focusTarget:{x:focusTarget.x,y:focusTarget.y,z:focusTarget.z},activePointers:pointers.size,gesture:pointers.size>1?'pinch':pointers.size?[...pointers.values()][0].dragged?'pan':'tap':'idle',width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
   }
   function dispose() {
-    if(disposed)return;disposed=true;stopFrame();
+    if(disposed)return;disposed=true;clearPointers();stopFrame();
     for(const id of [...movements.keys()])finishMove(id);
     observer.disconnect();document.removeEventListener('visibilitychange',onVisibility);
     canvas.removeEventListener('webglcontextlost',contextLost);
-    canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerCancel);canvas.removeEventListener('pointerleave',pointerLeave);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('keydown',keyboard);
+    canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerCancel);canvas.removeEventListener('lostpointercapture',pointerCancel);window.removeEventListener('blur',clearPointers);canvas.removeEventListener('pointerleave',pointerLeave);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('keydown',keyboard);
     disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();entities.clear();towns.clear();landmarks.clear();hitTiles=[];activeRing=null;knownTiles.clear();unknownTiles.clear();tileMetadata.clear();tileLabels.clear();
   }
   canvas.addEventListener('webglcontextlost',contextLost);
-  canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerCancel);canvas.addEventListener('pointerleave',pointerLeave);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',keyboard);
+  canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerCancel);canvas.addEventListener('lostpointercapture',pointerCancel);window.addEventListener('blur',clearPointers);canvas.addEventListener('pointerleave',pointerLeave);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',keyboard);
   document.addEventListener('visibilitychange',onVisibility);
   resize();schedule();
   return {setState,animateMove,setView,rotate,zoom,resetView,focus,dispose,getDiagnostics};

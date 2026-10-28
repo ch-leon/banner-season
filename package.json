@@ -12,6 +12,8 @@
     "test:browser:realm": "node tests/realm-browser.mjs",
     "test:browser:3d": "node tests/3d-browser.mjs",
     "test:playtest": "node tests/playtest.test.mjs",
-    "test:browser:campaign": "node tests/campaign-ui-browser.mjs"
+    "test:browser:campaign": "node tests/campaign-ui-browser.mjs",
+    "test:large-map": "node tests/large-map.test.mjs",
+    "test:browser:touch": "node tests/touch-map-browser.mjs"
   }
 }

@@ -1,14 +1,14 @@
-import {renderMap} from './map-view.mjs';
+import {renderMap,projectMapPoint} from './map-view.mjs';
 
 /** Bridges the unchanged campaign model to either presentation. Owns no game state. */
 export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeChange=()=>{},settings={}}){
   let preferences={renderer:'3d',reducedMotion:false,...settings};
   let scene=null,loading=false,fallback=false,disposed=false,request=0,transitioning=false;
-  let current=null,options={},pending=null,svgZoom=1;
+  let current=null,options={},pending=null,svgZoom=1,svgCenter={x:450,y:325};
   const visible=(s,a)=>a.friendly||!s.settings?.fog||s.explored?.includes(`${a.x},${a.y}`);
   function show(mode){host.hidden=mode!=='3d';svg.hidden=mode==='3d';host.dataset.loading=String(loading);onModeChange(mode);}
   function paintSVG(){if(!current)return;svg.innerHTML=renderMap(current,options);applySVGZoom();}
-  function applySVGZoom(){const w=900/svgZoom,h=650/svgZoom;svg.setAttribute('viewBox',`${450-w/2} ${325-h/2} ${w} ${h}`);}
+  function applySVGZoom(){const w=900/svgZoom,h=650/svgZoom;svg.setAttribute('viewBox',`${svgCenter.x-w/2} ${svgCenter.y-h/2} ${w} ${h}`);}
   function fail(){
     if(disposed)return;
     fallback=true;loading=false;scene?.dispose();scene=null;request++;
@@ -24,7 +24,10 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
       // Reveal before construction so ResizeObserver sees the real map bounds.
       host.hidden=false;
       scene=createScene(host,{onTileSelect,reducedMotion:preferences.reducedMotion,onError:fail});
-      if(current)scene.setState(current,{selected:options.selectedTile,route:options.preview?.path||[],reachable:options.reachable||[]});
+      if(current){
+        scene.setState(current,{selected:options.selectedTile,route:options.preview?.path||[],reachable:options.reachable||[]});
+        if(current.mapSize>11){const army=current.armies.find(a=>a.id===current.selectedArmy);if(army)scene.focus(army.x,army.y);}
+      }
       loading=false;fallback=false;if(notice)notice.hidden=true;show('3d');
     }catch{if(own===request)fail();}
   }
@@ -58,10 +61,11 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
     if(notice)notice.hidden=true;
     if(current)update(current,options);
   }
-  function reset(){request++;loading=false;fallback=false;scene?.dispose();scene=null;current=null;pending=null;svgZoom=1;if(notice)notice.hidden=true;}
+  function reset(){request++;loading=false;fallback=false;scene?.dispose();scene=null;current=null;pending=null;svgZoom=1;svgCenter={x:450,y:325};if(notice)notice.hidden=true;}
   function zoom(delta){if(scene)scene.zoom(delta);else{svgZoom=Math.max(1,Math.min(2,svgZoom+delta));applySVGZoom();}}
-  function resetView(){svgZoom=1;if(scene)scene.resetView();else applySVGZoom();}
+  function resetView(){svgZoom=1;svgCenter={x:450,y:325};if(scene)scene.resetView();else applySVGZoom();}
+  function focus(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return;if(scene)scene.focus(x,y);else if(current){svgCenter=projectMapPoint(current,x,y);applySVGZoom();}}
   function dispose(){if(disposed)return;disposed=true;request++;scene?.dispose();scene=null;pending=null;}
-  return {update,transition,setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus:(x,y)=>scene?.focus(x,y),dispose,
+  return {update,transition,setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus,dispose,
     getDiagnostics:()=>({renderer:scene?'3d':'2d',loading,fallback,transitioning,scene:scene?.getDiagnostics()||null})};
 }

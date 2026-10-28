@@ -15,6 +15,9 @@ export * from './campaign.mjs';
 export { ruler, person, activeArmy, ownedCities, distance } from './core.mjs';
 
 export const SIZE = 11;
+export const MAP_SIZES = Object.freeze([SIZE, 17]);
+const mapSize = s => s.mapSize || SIZE;
+const mapCoordinate = (s, n) => Math.round(n * (mapSize(s) - 1) / (SIZE - 1));
 const NEIGHBOURS = [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => ({x, y}))).filter(p => p.x || p.y);
 const MIXES = {
   balanced: {spear: 34, bow: 33, horse: 33},
@@ -24,7 +27,7 @@ const MIXES = {
 };
 const key = p => `${p.x},${p.y}`;
 const armyById = (s, id = s.selectedArmy) => s.armies.find(a => a.id === id);
-const settingsDefaults = {scenario:'valley', difficulty:'standard', ambition:'legacy', actions:8, lifespan:72, fog:true};
+const settingsDefaults = {scenario:'valley', difficulty:'standard', ambition:'legacy', actions:8, lifespan:72, fog:true,mapSize:SIZE};
 const enemyAt = (s,x,y) => s.enemies.find(e => e.hp > 0 && e.x === x && e.y === y);
 const ownedAt = (s,x,y,except) => s.armies.find(a => a.id !== except && a.hp > 0 && a.x === x && a.y === y);
 const nearHome = (s,a) => ownedCities(s).find(c => distance(c,a) <= 1);
@@ -47,28 +50,29 @@ function baseArmy(id, leaderId, x, y, hp=100, actions=8) {
 }
 
 function generateMap(s) {
-  for (let y=0;y<SIZE;y++) for(let x=0;x<SIZE;x++) {
+  const size=mapSize(s),coord=n=>mapCoordinate(s,n);
+  for (let y=0;y<size;y++) for(let x=0;x<size;x++) {
     const chance = rnd(s);
     let terrain = chance < .18 ? 'forest' : chance < .26 ? 'mountain' : 'plain';
-    if (s.settings.scenario === 'valley' && x === 5 && y !== 5 && y !== 9) terrain = 'water';
+    if (s.settings.scenario === 'valley' && x === coord(5) && y !== coord(5) && y !== coord(9)) terrain = 'water';
     if (s.settings.scenario === 'highlands' && (x+y)%4===0 && chance < .65) terrain='mountain';
-    if (s.settings.scenario === 'crossroads' && (y===0 || x===10) && chance < .75) terrain='water';
+    if (s.settings.scenario === 'crossroads' && (y===0 || x===size-1) && chance < .75) terrain='water';
     s.map.push({x,y,terrain,road:false});
   }
   // A traversable road network joins every settlement. Rivers retain two crossings.
   const makeRoad=(x,y)=>{const t=tile(s,x,y);if(t){t.terrain='plain';t.road=true;}};
-  for(let y=1;y<=9;y++) { makeRoad(3,y); makeRoad(8,y); }
-  for(let x=1;x<=9;x++) { makeRoad(x,5); makeRoad(x,9); }
+  for(let y=coord(1);y<=coord(9);y++) { makeRoad(coord(3),y); makeRoad(coord(8),y); }
+  for(let x=coord(1);x<=coord(9);x++) { makeRoad(x,coord(5)); makeRoad(x,coord(9)); }
   for(const c of s.cities) {
     let x=c.x,y=c.y;makeRoad(x,y);
-    const targetX=x<5?3:8;
+    const targetX=x<coord(5)?coord(3):coord(8);
     while(x!==targetX){x+=Math.sign(targetX-x);makeRoad(x,y);}
   }
   for(const a of [...s.armies,...s.enemies]) { const t=tile(s,a.x,a.y);t.terrain='plain'; }
   // Connect every isolated traversable pocket to the network, ensuring all POIs are reachable.
-  const visit=()=>{const seen=new Set(),q=[{x:1,y:8}];while(q.length){const p=q.shift();if(seen.has(key(p))||isBlocked(s,p.x,p.y))continue;seen.add(key(p));for(const d of NEIGHBOURS){const n={x:p.x+d.x,y:p.y+d.y};if(n.x>=0&&n.y>=0&&n.x<SIZE&&n.y<SIZE&&!seen.has(key(n)))q.push(n);}}return seen;};
+  const visit=()=>{const seen=new Set(),q=[{x:coord(1),y:coord(8)}];while(q.length){const p=q.shift();if(seen.has(key(p))||isBlocked(s,p.x,p.y))continue;seen.add(key(p));for(const d of NEIGHBOURS){const n={x:p.x+d.x,y:p.y+d.y};if(n.x>=0&&n.y>=0&&n.x<size&&n.y<size&&!seen.has(key(n)))q.push(n);}}return seen;};
   let connected=visit();
-  for(const t of s.map) if(!isBlocked(s,t.x,t.y)&&!connected.has(key(t))){let x=t.x,y=t.y;while(x!==3){x+=Math.sign(3-x);makeRoad(x,y);}connected=visit();}
+  for(const t of s.map) if(!isBlocked(s,t.x,t.y)&&!connected.has(key(t))){let x=t.x,y=t.y;while(x!==coord(3)){x+=Math.sign(coord(3)-x);makeRoad(x,y);}connected=visit();}
 }
 
 export function fresh(options={}) {
@@ -79,10 +83,11 @@ export function fresh(options={}) {
   settings.actions=Math.round(clamp(Number(settings.actions)||8,4,12));
   settings.lifespan=Math.round(clamp(Number(settings.lifespan)||72,60,90));
   settings.fog=Boolean(settings.fog);
+  settings.mapSize=MAP_SIZES.includes(Number(settings.mapSize))?Number(settings.mapSize):SIZE;
   const s={
     version:2,year:1,generation:1,gold:60,court:3,ruler:'hana',heir:null,nextId:10,lastBirth:-4,
     rng: Number.isFinite(options.seed)? options.seed >>> 0 : {valley:614923,highlands:938127,crossroads:384729}[settings.scenario],
-    settings,mapSize:SIZE,map:[],explored:[],selectedArmy:'willow',
+    settings,mapSize:settings.mapSize,map:[],explored:[],selectedArmy:'willow',
     armies:[baseArmy('willow','hana',1,8,100,settings.actions)],
     enemies:[{id:'cedar-banner',faction:'cedar',name:'Cedar vanguard',x:9,y:3,hp:settings.difficulty==='hard'?95:75,ap:settings.actions,troops:{...MIXES.horse},veteran:0},
       {id:'hill-raiders',faction:'bandits',name:'Hill raiders',x:7,y:7,hp:settings.difficulty==='gentle'?35:45,ap:settings.actions,troops:{...MIXES.bow},veteran:0}],
@@ -94,6 +99,7 @@ export function fresh(options={}) {
     ],people:[],rivals:[],pois:[],expedition:null,quests:[],log:[],last:'',lastBattle:null,lastNpc:[],yearReport:[],event:null,
     heirlooms:[],traditions:{valor:0,care:0,craft:0},memorials:[],milestones:[],campaign:{won:false,ended:false,continued:false,reason:''}
   };
+  if(s.mapSize!==SIZE)for(const place of [...s.armies,...s.enemies,...s.cities]){place.x=mapCoordinate(s,place.x);place.y=mapCoordinate(s,place.y);}
   generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);ensureRealm(s);ensureStories(s);
   for(const p of s.pois){const t=tile(s,p.x,p.y);if(t&&isBlocked(s,p.x,p.y)){t.terrain='plain';t.road=false;}}
   if(!s.settings.fog)s.explored=s.map.map(key);else reveal(s,s.armies[0],3);
@@ -112,14 +118,14 @@ function hostileTarget(s,x,y) {
 export function actionCost(s,x,y,armyId=s.selectedArmy) { return hostileTarget(s,x,y)?2:tileCost(s,x,y,armyId); }
 export function legal(s,x,y,armyId=s.selectedArmy) {
   const a=armyById(s,armyId);
-  return Boolean(acting(s,a)&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<SIZE&&y<SIZE&&distance(a,{x,y})===1&&!isBlocked(s,x,y)&&!ownedAt(s,x,y,a.id)&&!hostileTarget(s,x,y)?.peace&&a.ap>=actionCost(s,x,y,armyId)&&!(s.expedition?.armyId===a.id));
+  return Boolean(acting(s,a)&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<mapSize(s)&&y<mapSize(s)&&distance(a,{x,y})===1&&!isBlocked(s,x,y)&&!ownedAt(s,x,y,a.id)&&!hostileTarget(s,x,y)?.peace&&a.ap>=actionCost(s,x,y,armyId)&&!(s.expedition?.armyId===a.id));
 }
 
 function search(s,a,target=null,limit=Infinity,forEnemy=false) {
   const queue=[{x:a.x,y:a.y,cost:0}],best=new Map([[key(a),0]]),prev=new Map();
   while(queue.length){queue.sort((a,b)=>a.cost-b.cost);const p=queue.shift();if(p.cost!==best.get(key(p)))continue;
     if(target&&p.x===target.x&&p.y===target.y)break;
-    for(const d of NEIGHBOURS){const n={x:p.x+d.x,y:p.y+d.y};if(n.x<0||n.y<0||n.x>=SIZE||n.y>=SIZE||isBlocked(s,n.x,n.y))continue;
+    for(const d of NEIGHBOURS){const n={x:p.x+d.x,y:p.y+d.y};if(n.x<0||n.y<0||n.x>=mapSize(s)||n.y>=mapSize(s)||isBlocked(s,n.x,n.y))continue;
       const isTarget=target&&n.x===target.x&&n.y===target.y;
       if(forEnemy){if(s.enemies.some(e=>e.id!==a.id&&e.hp>0&&e.x===n.x&&e.y===n.y))continue;if(ownedAt(s,n.x,n.y)&&!isTarget)continue;}
       else {if(ownedAt(s,n.x,n.y,a.id))continue;if(!known(s,n.x,n.y)&&distance(a,n)>1)continue;if(hostileTarget(s,n.x,n.y)&&!isTarget)continue;if(hostileTarget(s,n.x,n.y)?.peace)continue;}
@@ -313,17 +319,18 @@ export function migrate(old) {
     const collections=['people','armies','enemies','cities','map','log','explored','rivals','pois','quests','heirlooms','memorials','milestones','yearReport'];
     for(const k of collections)if(!Array.isArray(s[k]))throw new Error(`Saved game is missing ${k}.`);
     for(const k of ['year','generation','gold','court','nextId','rng','lastBirth'])if(!Number.isFinite(s[k]))throw new Error(`Saved game has invalid ${k}.`);
-    if(s.people.length>1000||s.log.length>5000||s.year>10000||s.gold>1000000000||!s.people.length||!s.people.some(p=>p.id===s.ruler)||!Number.isInteger(s.year)||s.year<1||s.generation<1||s.gold<0||s.mapSize!==SIZE||s.map.length!==SIZE*SIZE)throw new Error('Saved game has invalid dynasty or map data.');
+    if(s.people.length>1000||s.log.length>5000||s.year>10000||s.gold>1000000000||!s.people.length||!s.people.some(p=>p.id===s.ruler)||!Number.isInteger(s.year)||s.year<1||s.generation<1||s.gold<0||!MAP_SIZES.includes(s.mapSize)||s.map.length!==s.mapSize*s.mapSize)throw new Error('Saved game has invalid dynasty or map data.');
     if(!s.settings||!s.campaign||!s.traditions)throw new Error('Saved game settings are missing.');
     for(const k of ['valor','care','craft'])if(!Number.isFinite(s.traditions[k])||s.traditions[k]<0)throw new Error('Saved traditions are invalid.');
     for(const k of ['won','ended','continued'])if(typeof s.campaign[k]!=='boolean')throw new Error('Saved campaign outcome is invalid.');
     if(!['valley','highlands','crossroads'].includes(s.settings.scenario)||!['gentle','standard','hard'].includes(s.settings.difficulty)||!['legacy','unify','prosper'].includes(s.settings.ambition))throw new Error('Saved campaign settings are invalid.');
-    s.settings={...settingsDefaults,...s.settings};s.settings.actions=Math.round(clamp(Number(s.settings.actions)||8,4,12));s.settings.lifespan=Math.round(clamp(Number(s.settings.lifespan)||72,60,90));
-    const positions=new Set();for(const t of s.map){if(!Number.isInteger(t.x)||!Number.isInteger(t.y)||t.x<0||t.x>=SIZE||t.y<0||t.y>=SIZE||positions.has(key(t))||!['plain','forest','mountain','water'].includes(t.terrain))throw new Error('Saved map tiles are invalid.');positions.add(key(t));t.road=Boolean(t.road);}
+    if(s.settings.mapSize!==undefined&&s.settings.mapSize!==s.mapSize)throw new Error('Saved map size settings are inconsistent.');
+    s.settings={...settingsDefaults,...s.settings,mapSize:s.mapSize};s.settings.actions=Math.round(clamp(Number(s.settings.actions)||8,4,12));s.settings.lifespan=Math.round(clamp(Number(s.settings.lifespan)||72,60,90));
+    const positions=new Set();for(const t of s.map){if(!Number.isInteger(t.x)||!Number.isInteger(t.y)||t.x<0||t.x>=s.mapSize||t.y<0||t.y>=s.mapSize||positions.has(key(t))||!['plain','forest','mountain','water'].includes(t.terrain))throw new Error('Saved map tiles are invalid.');positions.add(key(t));t.road=Boolean(t.road);}
     if(s.explored.some(k=>!positions.has(k)))throw new Error('Saved exploration data is invalid.');
     const peopleIds=new Set();for(const p of s.people){if(typeof p.id!=='string'||peopleIds.has(p.id)||typeof p.name!=='string'||!Number.isFinite(p.age)||p.age<0||p.age>10000||!p.attrs)throw new Error('Saved character data is invalid.');peopleIds.add(p.id);for(const name of ['leadership','martial','stewardship','diplomacy'])if(!Number.isFinite(p.attrs[name])||p.attrs[name]<0||p.attrs[name]>100)throw new Error('Saved character attributes are invalid.');normalizePerson(p);for(const field of ['resentment','stress','injury'])if(!Number.isFinite(p[field])||p[field]<0||p[field]>100)throw new Error('Saved character condition is invalid.');}
     if(s.heir&&!peopleIds.has(s.heir))throw new Error('Saved heir is missing.');
-    const ids=new Set();for(const a of [...s.armies,...s.enemies]){if(typeof a.id!=='string'||ids.has(a.id)||!Number.isInteger(a.x)||!Number.isInteger(a.y)||a.x<0||a.x>=SIZE||a.y<0||a.y>=SIZE||!Number.isFinite(a.hp)||!Number.isFinite(a.ap))throw new Error('Saved army data is invalid.');ids.add(a.id);a.hp=clamp(a.hp);a.ap=clamp(a.ap,0,s.settings.actions);a.troops??={...MIXES.balanced};for(const t of ['spear','bow','horse'])if(!Number.isFinite(a.troops[t])||a.troops[t]<0)throw new Error('Saved army composition is invalid.');}
+    const ids=new Set();for(const a of [...s.armies,...s.enemies]){if(typeof a.id!=='string'||ids.has(a.id)||!Number.isInteger(a.x)||!Number.isInteger(a.y)||a.x<0||a.x>=s.mapSize||a.y<0||a.y>=s.mapSize||!Number.isFinite(a.hp)||!Number.isFinite(a.ap))throw new Error('Saved army data is invalid.');ids.add(a.id);a.hp=clamp(a.hp);a.ap=clamp(a.ap,0,s.settings.actions);a.troops??={...MIXES.balanced};for(const t of ['spear','bow','horse'])if(!Number.isFinite(a.troops[t])||a.troops[t]<0)throw new Error('Saved army composition is invalid.');}
     for(const a of s.armies)if(!peopleIds.has(a.leaderId))throw new Error('Saved army commander is missing.');
     for(const c of s.cities)if(typeof c.id!=='string'||!positions.has(key(c))||typeof c.name!=='string'||!Number.isFinite(c.guard)||!Array.isArray(c.history)||c.governorId&&!peopleIds.has(c.governorId))throw new Error('Saved settlement data is invalid.');
     for(const p of s.pois)if(typeof p.id!=='string'||!positions.has(key(p)))throw new Error('Saved location data is invalid.');

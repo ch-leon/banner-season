@@ -26,6 +26,7 @@ export function initCampaign(s) {
     ['shrine','The Quiet Shrine',3],['watchtower','Old Signal Tower',5],['ruin','The Sunken Archive',6],['caravan','The Lost Caravan',4],['ruin','The Elder Vault',8]
   ];
   s.pois = specs.map(([type,name,d],i)=>{
+    d=Math.round(d*((s.mapSize||11)-1)/10);
     free.sort((a,b)=>Math.abs(distance(home,a)-d)-Math.abs(distance(home,b)-d) || a.y-b.y || a.x-b.x);
     const chosen = free.shift() || home;
     return {id:`poi-${i}`,type,name,x:chosen.x,y:chosen.y,done:false};

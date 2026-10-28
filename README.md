@@ -14,13 +14,17 @@ The main game uses a bounded 3D map with an army/action dock and camera controls
 
 The 3D map renders the actual saved campaign, including fog of war, visited landmarks and multiple armies. Map movement and rival responses animate without changing the yearly rules. Battle, town-capture and childhood-learning results can show skippable event scenes. Settings offer all moments, captures only (the default), or no automatic moments, plus reduced motion. A 2D map can be selected at any time and also takes over if WebGL fails; it uses the same campaign state. Keyboard tile inspection is available from the map controls.
 
+Drag with one finger or a mouse to pan the 3D map, pinch or scroll to zoom, and tap to inspect a tile. A drag or pinch never selects a destination or issues an order. The target button focuses the selected hero; rotation remains on the separate arrow buttons. With the map focused, arrow keys pan, plus/minus zoom, and Home resets the camera.
+
+New campaigns offer **Standard (11×11)** and **Large (17×17)** maps. Standard preserves the existing layouts; Large spreads towns, roads and landmarks across a larger country. Existing saves keep their size. Large maps initially focus on the selected hero and retain readable tile scale; pan to explore the rest. Annual movement points are unchanged, so this option is a navigation and journey-pacing test, not a finished balance pass.
+
 Presentation settings use `banner-season-ui-v1`. Opening the collection before starting a campaign does not create a campaign save. Existing saves and collection unlocks remain compatible, and successful new-game/import flows return directly to play.
 
 ## Separate 3D art preview
 
 Open `preview-3d.html` locally, or use **Visit the separate 3D art study** in the main menu. This is a separate, temporary playground for the first low-poly art direction. It uses the existing game rules for tile movement, action points, combat forecasts, rivals and yearly aging. Its map, family and treasury live only in memory: reload/reset starts fresh, and the campaign/card save keys are never read or written. Only presentation preferences use `banner-season-3d-preferences-v1`.
 
-Select a tile, review the route or damage, then confirm. The nearby raiders provide an immediate battle. Drag to rotate, use the camera buttons to zoom, or inspect coordinates from **Moments & settings**. The menu also contains three manually playable event scenes: battle, city capture and a child learning. Actual battles, ownership changes and childhood decisions can trigger those presentations during preview play. Every scene is skippable; **Important moments only** shows captures, and **Keep me on the map** suppresses automatic scenes. Manual samples remain available. Reduced motion uses immediate movement and still scene compositions.
+Select a tile, review the route or damage, then confirm. The nearby raiders provide an immediate battle. Drag to pan, pinch or scroll to zoom, use the buttons to rotate, or inspect coordinates from **Moments & settings**. The menu also contains three manually playable event scenes: battle, city capture and a child learning. Actual battles, ownership changes and childhood decisions can trigger those presentations during preview play. Every scene is skippable; **Important moments only** shows captures, and **Keep me on the map** suppresses automatic scenes. Manual samples remain available. Reduced motion uses immediate movement and still scene compositions.
 
 The scene uses original procedural meshes and simple articulated characters rendered through Three.js. Models are shared by the campaign, art preview and vignettes, with independent resource ownership. It is an early art/animation study, not a finished asset library. The separate preview has no family-management, construction or expedition menus; those are available in the main campaign. Rendering requires WebGL2; unsupported devices receive a return-to-campaign fallback.
 
@@ -100,6 +104,8 @@ Detailed evidence and limitations are in `tests/QA-SIMULATION.md` and `tests/QA-
 `npm run test:realm` and `npm run test:browser:realm` verify the Living Realm expansion. The work contract is in `REALM_CONTRACT.md`; independent evidence is in `tests/QA-REALM.md` and `tests/QA-REALM-BROWSER.md`.
 
 `npm run test:playtest` runs earned-resource campaign journeys across all three maps and generations, including expedition availability and fog regressions; it is included in `npm test`. `npm run test:browser:campaign` verifies the main 3D campaign and menu flows. Evidence and limits are in `tests/QA-PLAYTEST.md` and `tests/QA-CAMPAIGN-UI.md`; the implementation contract is `CAMPAIGN_UI_CONTRACT.md`. Existing browser suites also exercise their original semantics through the new menus.
+
+`npm run test:large-map` checks larger-map generation, travel boundaries and save compatibility, and is included in `npm test`. `npm run test:browser:touch` exercises real browser touch input for pan/pinch/tap behavior, larger campaign setup and hero focus. See `tests/QA-TOUCH-MAP.md` for results and device-testing limits.
 
 ## Hosting
 
