@@ -88,7 +88,7 @@ await test('campaign setup applies scenario and timing settings', async () => {
   await page.locator('#setup-fog').uncheck();
   await clickAction('startCampaign');
   const {state} = await saved();
-  assert.deepEqual(state.settings, {scenario:'highlands', difficulty:'gentle', ambition:'prosper', actions:10, lifespan:84, fog:false});
+  assert.deepEqual(state.settings, {scenario:'highlands', difficulty:'gentle', ambition:'prosper', actions:10, lifespan:84, fog:false, mapSize:11});
   assert.equal(await page.locator('.map-tile').count(), 121);
   await page.screenshot({path:'/tmp/banner-v2-desktop.png', fullPage:true});
 });

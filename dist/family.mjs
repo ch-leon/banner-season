@@ -1,4 +1,5 @@
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
+import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
 import {
   clamp, rnd, uid, note, person, ruler, living, ownedCities,
   isBlocked, distance, canPlay, normalizePerson
@@ -38,6 +39,7 @@ function settleGrievances(p) {
   }
   p.warned = false;
   p.warningYear = null;
+  if (p.claim && p.claim.stage !== 'exiled') { p.claim.stage = 'settled'; p.claim.supporters = 0; p.supporters = 0; }
 }
 function occupiedOffice(s, p) {
   return (s.cities || []).find(c => c.governorId === p.id);
@@ -79,6 +81,7 @@ export function initFamily(s) {
   s.traditions ||= {valor: 0, care: 0, craft: 0};
   s.memorials ||= [];
   s.milestones ||= [];
+  ensureSuccession(s);
 }
 
 /** UI and tests share the same guards/costs as the mutations. */
@@ -176,6 +179,7 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       info.label = arg === 'grant' ? 'Grant an estate' : arg === 'exile' ? 'Send into exile' : 'Offer reconciliation';
       if (!p || p.role === 'Deceased' || p.exiled || p.id === s.ruler) return deny('Choose a living claimant in the realm.');
       if (away(s, p)) return deny('The claimant is abroad and cannot negotiate yet.');
+      if (onExpedition(s, p.id)) return deny('The claimant must return from the expedition first.');
       if (p.role !== 'Rebel' && p.resentment < 70) return deny('Negotiation opens when a claimant gathers supporters at 70 resentment.');
       if (!['pardon', 'exile', 'grant'].includes(arg || 'pardon')) return deny('Choose reconciliation, exile or a land grant.');
       if (arg === 'grant' && leading(s, p.id)) return deny('An active army commander cannot also become governor. Reconciliation can settle this claim.');
@@ -386,6 +390,7 @@ export function resolveClaim(s, id, choice = 'pardon') {
   if (choice === 'exile') {
     p.role = 'Rebel';
     p.exiled = true;
+    if (p.claim) p.claim.stage = 'exiled';
     p.resentment = 100;
     s.armies = (s.armies || []).filter(a => a.leaderId !== id);
     if (s.heir === id) s.heir = null;
@@ -410,6 +415,7 @@ export function resolveClaim(s, id, choice = 'pardon') {
     }
     note(s, `${p.name} accepts ${city ? `the governorship of ${city.name}` : 'reconciliation'}. Rebel forces stand down.`, 'politics');
   }
+  invalidateStewardship(s);
   return true;
 }
 
@@ -508,6 +514,7 @@ export function succeed(s, forced = false) {
   const old = ruler(s);
   if (!old || old.id === heir.id) return false;
   if (!forced && !pay(s, 'succeed')) return false;
+  const stewardshipBefore = stewardshipSuccessionSnapshot(s);
   const siblings = children(s, old.id);
   clearOffice(s, heir.id);
   const inheritedArmy = (s.armies || []).find(a => a.leaderId === old.id);
@@ -530,6 +537,12 @@ export function succeed(s, forced = false) {
   grow(heir, old.education || 'leadership');
   for (const sibling of siblings) {
     if (sibling.id === heir.id || !available(sibling) || sibling.age < 16) continue;
+    const agreement = agreementFor(s, sibling.id, old.id);
+    if (agreement) {
+      if (agreement.heirId === heir.id && retainsSettlement(s, agreement)) { agreement.status = 'honored'; sibling.resentment = clamp(sibling.resentment - 12); settleGrievances(sibling); deed(sibling, `Honored the settlement supporting ${heir.name} in year ${s.year}`); }
+      else { agreement.status = 'broken'; addGrievance(s, sibling, 'The succession settlement was not kept', 16); }
+      continue;
+    }
     const bond = sibling.bonds[heir.id] || 0;
     if (bond >= 35 || sibling.role === 'Governor' || sibling.role === 'Mentor') {
       sibling.resentment = clamp(sibling.resentment - 8);
@@ -540,6 +553,7 @@ export function succeed(s, forced = false) {
   s.milestones.push({year: s.year, generation: s.generation, text: `${heir.name} succeeded ${old.name}.`});
   deed(heir, `Became ruler in year ${s.year}`);
   if (forced) mourn(s, old);
+  recordStewardshipSuccession(s, stewardshipBefore);
   note(s, `${heir.name} inherits the banner. ${forced ? `${old.name} is remembered.` : `${old.name} stays as a mentor.`} Generation ${s.generation} begins.`, 'succession');
   return true;
 }
@@ -582,6 +596,7 @@ function revolt(s, p) {
   const tile = candidates[0];
   if (!tile) return;
   p.role = 'Rebel';
+  if (p.claim) p.claim.stage = 'revolt';
   p.rebelYear = s.year;
   p.supporters = clamp(20 + p.attrs.leadership * 5 + (oldArmy ? 25 : city ? 20 : 0));
   s.enemies.push({id: p.id, faction, name: `${p.name}’s claim`, leaderId: p.id,
@@ -597,6 +612,8 @@ function revolt(s, p) {
     city.history.push({year: s.year, text: `${p.name} raised a rebel banner here.`});
   }
   if (s.heir === p.id) s.heir = null;
+  if (p.claim) p.claim.supporters = p.supporters;
+  invalidateStewardship(s);
   deed(p, `Raised a claim in year ${s.year}`);
   note(s, `${p.name} raises a rebel banner${city ? ` over ${city.name}` : ''}. Their supporters now march against the household. Reconciliation is still possible.`, 'revolt');
 }
@@ -664,6 +681,17 @@ export function yearFamily(s) {
       if ((p.bonds[s.ruler] || 0) >= 35) change -= 2;
       p.resentment = clamp(p.resentment + change);
       p.supporters = Math.round(p.resentment * .3 + p.attrs.leadership * 3 + (p.role === 'Commander' ? 15 : p.role === 'Governor' ? 10 : 0));
+      if (p.resentment >= 70 && p.role !== 'Rebel') {
+        if (!p.claim || ['settled', 'exiled'].includes(p.claim.stage)) beginClaim(s, p);
+        else if (p.claim.lastYear !== s.year) {
+          p.claim.lastYear = s.year; p.claim.supporters = clamp(Math.max(p.claim.supporters, p.supporters) + 8);
+          p.supporters = p.claim.supporters;
+          if (s.year >= p.claim.dueYear) {
+            p.claim.stage = 'ultimatum'; p.resentment = clamp(p.resentment + 6);
+            note(s, `${p.name} presses an ultimatum with ${p.supporters} supporters. The unanswered demand adds 6 resentment.`, 'claim');
+          }
+        }
+      }
       if (p.warned && p.warningYear !== s.year && p.resentment >= 90) {
         revolt(s, p);
       } else if (p.resentment >= 70 && !p.warned) {
@@ -671,6 +699,7 @@ export function yearFamily(s) {
         note(s, `${p.name} is gathering supporters (${p.resentment} resentment). Recognition, a kept promise or negotiation could prevent a revolt next year.`, 'warning');
       } else if (p.resentment < 70) {
         p.warned = false; p.warningYear = null;
+        if (p.claim && p.claim.stage !== 'revolt') { p.claim.stage = 'settled'; p.claim.supporters = 0; }
       }
     }
     if (p.stress >= 70 && !p.quirks.includes('Wary')) {
@@ -705,4 +734,141 @@ export function yearFamily(s) {
     if (s.heir === p.id) s.heir = null;
     note(s, `${p.name} dies at ${p.age}. Their deeds remain in the family’s history.`, 'family');
   }
+}
+
+const SETTLEMENT_KINDS = ['title', 'office', 'heirloom'];
+const CLAIM_STAGES = ['petition', 'ultimatum', 'revolt', 'settled', 'exiled'];
+const CLAIM_DEMANDS = ['recognition', 'estate', 'heirloom'];
+
+/** Optional version-2 extension. Views never initialize or mutate it. */
+export function ensureSuccession(s, {validate = false} = {}) {
+  if (s.succession === undefined) s.succession = {agreements: []};
+  const fail = () => { throw new Error('Saved succession agreements or claimant demands are invalid.'); };
+  if (!s.succession || Array.isArray(s.succession) || !Array.isArray(s.succession.agreements) || s.succession.agreements.length > 100) fail();
+  const ids = new Set((s.people || []).map(p => p.id));
+  const integer = n => Number.isInteger(n) && n >= 0 && n <= 10000;
+  const unique = new Set();
+  for (const a of s.succession.agreements) {
+    if (!a || !ids.has(a.rulerId) || !ids.has(a.heirId) || !ids.has(a.personId) || a.personId === a.heirId || !SETTLEMENT_KINDS.includes(a.kind) || !integer(a.year) || a.year > s.year || !integer(a.generation) || a.generation < 1 || !['pledged', 'honored', 'broken'].includes(a.status) || !Number.isFinite(a.reduction) || a.reduction < 0 || a.reduction > 50 || (a.kind === 'title' ? a.targetId !== null : typeof a.targetId !== 'string')) fail();
+    if (a.kind === 'office' && !s.cities.some(c => c.id === a.targetId) || a.kind === 'heirloom' && !s.heirlooms.some(h => h.id === a.targetId)) fail();
+    const key = `${a.rulerId}:${a.personId}`; if (unique.has(key)) fail(); unique.add(key);
+  }
+  for (const p of s.people || []) {
+    if (p.claim === undefined || p.claim === null) continue;
+    const c = p.claim;
+    if (!c || Array.isArray(c) || !CLAIM_STAGES.includes(c.stage) || !CLAIM_DEMANDS.includes(c.kind) || !integer(c.openedYear) || !integer(c.dueYear) || c.dueYear !== c.openedYear + 1 || c.openedYear > s.year || !integer(c.lastYear) || c.lastYear > s.year || !Number.isFinite(c.supporters) || c.supporters < 0 || c.supporters > 100 || !(c.targetId === null || typeof c.targetId === 'string')) fail();
+    if (c.kind === 'heirloom' ? !s.heirlooms.some(h => h.id === c.targetId) : c.targetId !== null) fail();
+  }
+  return s.succession;
+}
+
+function agreementFor(s, id, rulerId = s.ruler) { return s.succession?.agreements?.find(a => a.rulerId === rulerId && a.personId === id) || null; }
+function retainsSettlement(s, a) {
+  if (a.kind === 'title') return true;
+  if (a.kind === 'office') return s.cities.some(c => c.id === a.targetId && c.owner === 'you' && c.governorId === a.personId);
+  return s.heirlooms.some(h => h.id === a.targetId && h.holderId === a.personId);
+}
+function settlementReduction(p, heirId, kind) {
+  const base = kind === 'office' ? p.trait === 'Thoughtful' ? 30 : 22 : kind === 'heirloom' ? p.trait === 'Ambitious' ? 26 : 20 : p.trait === 'Ambitious' ? 20 : 12;
+  return Math.max(6, base - ((p.bonds?.[heirId] || 0) < 0 ? 6 : 0));
+}
+export function settlementActionInfo(s, id, kind, targetId = null) {
+  const p = person(s, id), h = person(s, s.heir), r = ruler(s);
+  const info = {allowed: false, kind, targetId, label: kind === 'office' ? 'Grant a governorship' : kind === 'heirloom' ? 'Grant an heirloom' : 'Name Keeper of the House', cost: {court: 1, gold: kind === 'title' ? 18 : kind === 'office' ? 10 : 0}, reason: '', reduction: p ? settlementReduction(p, s.heir, kind) : 0};
+  const deny = reason => ({...info, reason});
+  if (!SETTLEMENT_KINDS.includes(kind)) return deny('Choose a title, governorship or heirloom.');
+  if (!canPlay(s) || !available(r) || away(s, r) || onExpedition(s, r.id)) return deny('The ruler must be available to settle the inheritance.');
+  if (!h || h.parent !== s.ruler || !available(h) || h.age < 16 || away(s, h) || onExpedition(s, h.id)) return deny('Name an available heir at home before negotiating the inheritance.');
+  if (!available(p) || p.parent !== s.ruler || p.id === h.id || p.age < 16) return deny('Choose a passed-over child aged 16 or older.');
+  if (away(s, p) || onExpedition(s, p.id)) return deny(`${p.name} must return home before negotiating.`);
+  if (agreementFor(s, id)) return deny('This relative has already received a succession settlement from this ruler.');
+  if ((s.succession?.agreements?.length || 0) >= 100) return deny('The household settlement archive is full.');
+  if (kind === 'title' && targetId !== null) return deny('A ceremonial title does not require a town or heirloom.');
+  if (kind === 'office') {
+    const city = s.cities.find(c => c.id === targetId);
+    if (p.age < 18 || leading(s, p.id)) return deny('A governorship requires an adult who does not command an army.');
+    if (!city || city.owner !== 'you' || city.governorId || occupiedOffice(s, p)) return deny('Choose an unassigned friendly town and a relative without a governorship.');
+    info.label = `Grant ${city.name}`;
+  }
+  if (kind === 'heirloom') {
+    const item = s.heirlooms.find(h => h.id === targetId);
+    if (!item || item.holderId !== s.ruler) return deny('Choose an heirloom currently held by the ruler.');
+    info.label = `Grant ${item.name}`;
+  }
+  if (s.court < info.cost.court || s.gold < info.cost.gold) return deny(`Requires ${info.cost.court} court decision${info.cost.gold ? ` and ${info.cost.gold} gold` : ''}.`);
+  return {...info, allowed: true, reason: `Grant now: resentment falls by ${info.reduction}. If the named heir inherits and the grant is retained, resentment falls by another 12 instead of a succession grievance.`};
+}
+export function offerSettlement(s, id, kind, targetId = null) {
+  const info = settlementActionInfo(s, id, kind, targetId); if (!info.allowed) return false;
+  ensureSuccession(s); const p = person(s, id), h = person(s, s.heir);
+  s.court -= info.cost.court; s.gold -= info.cost.gold;
+  if (kind === 'office') {
+    p.role = 'Governor'; const city = s.cities.find(c => c.id === targetId); city.governorId = id;
+    city.history.push({year: s.year, text: `${p.name} received this governorship in the succession settlement.`});
+    recordCardEvent(s, 'governor', {personId: id}); fulfilPromise(s, p);
+  }
+  if (kind === 'heirloom') moveHeirloom(s, s.heirlooms.find(h => h.id === targetId), p, 'in the succession settlement');
+  s.succession.agreements.push({rulerId: s.ruler, heirId: s.heir, personId: id, kind, targetId, year: s.year, generation: s.generation, reduction: info.reduction, status: 'pledged'});
+  p.resentment = clamp(p.resentment - info.reduction);
+  p.bonds[h.id] = clamp((p.bonds[h.id] || 0) + 10, -100, 100);
+  p.bonds[s.ruler] = clamp((p.bonds[s.ruler] || 0) + 5, -100, 100);
+  if (p.resentment < 70) { p.warned = false; p.warningYear = null; if (p.claim && !['revolt', 'exiled'].includes(p.claim.stage)) p.claim.stage = 'settled'; }
+  deed(p, `Accepted ${kind === 'title' ? 'the title Keeper of the House' : 'a succession settlement'} in support of ${h.name} in year ${s.year}`);
+  note(s, `${p.name} accepts ${kind === 'title' ? 'the ceremonial title Keeper of the House' : kind === 'office' ? s.cities.find(c => c.id === targetId).name + ' as governor' : s.heirlooms.find(h => h.id === targetId).name}. They pledge support to ${h.name}; resentment falls by ${info.reduction}.`, 'settlement');
+  return true;
+}
+export function successionView(s) {
+  const h = person(s, s.heir);
+  const relatives = children(s).filter(p => available(p) && p.id !== s.heir && p.age >= 16).map(p => {
+    const agreement = agreementFor(s, p.id);
+    const honored = agreement?.heirId === s.heir && retainsSettlement(s, agreement);
+    const supported = (p.bonds[s.heir] || 0) >= 35 || p.role === 'Governor' || p.role === 'Mentor';
+    const projectedResentment = clamp(p.resentment + (honored ? -12 : agreement ? 16 : supported ? -8 : p.trait === 'Ambitious' ? 20 : 10));
+    return {personId: p.id, name: p.name, reaction: !h ? 'Awaiting an heir' : honored ? 'Promises support' : agreement ? 'Settlement no longer secures support' : supported ? 'Likely to support the heir' : p.trait === 'Ambitious' ? 'Resents being passed over' : 'Wants a place in the new household', resentment: p.resentment, projectedResentment, agreement: agreement ? {...agreement} : null,
+      options: [settlementActionInfo(s, p.id, 'title'), ...ownedCities(s).filter(c => !c.governorId).map(c => settlementActionInfo(s, p.id, 'office', c.id)), ...(s.heirlooms || []).filter(h => h.holderId === s.ruler).map(h => settlementActionInfo(s, p.id, 'heirloom', h.id))]};
+  });
+  return {heirId: h?.id || null, heirName: h?.name || null, relatives, agreements: (s.succession?.agreements || []).map(a => ({...a}))};
+}
+function beginClaim(s, p) {
+  const item = s.heirlooms.find(h => h.holderId === s.ruler);
+  const kind = p.trait === 'Thoughtful' && !leading(s, p.id) && !occupiedOffice(s, p) ? 'estate' : p.trait === 'Ambitious' && item ? 'heirloom' : 'recognition';
+  p.claim = {kind, targetId: kind === 'heirloom' ? item.id : null, stage: 'petition', openedYear: s.year, dueYear: s.year + 1, lastYear: s.year, supporters: clamp(p.supporters || 0)};
+  const demand = demandText(s, p.claim);
+  note(s, `${p.name} petitions for ${demand.title.toLowerCase()}. Answer before the next annual review or their supporters will press an ultimatum.`, 'claim');
+}
+function demandText(s, claim) {
+  if (claim.kind === 'estate') return {kind: claim.kind, title: 'A town to govern', detail: 'They want an estate and a lasting place in the realm. A land grant costs 30 gold and 1 court decision.'};
+  if (claim.kind === 'heirloom') return {kind: claim.kind, title: s.heirlooms.find(h => h.id === claim.targetId)?.name || 'A family heirloom', detail: 'They want this symbol of the household. Giving it up costs 1 court decision and transfers its leadership bonus.'};
+  return {kind: claim.kind, title: 'A seat on the family council', detail: 'Public recognition costs 12 gold and 1 court decision. The ceremonial seat does not replace an existing appointment.'};
+}
+function demandActionInfo(s, p) {
+  const c = p?.claim, cost = {court: 1, gold: c?.kind === 'estate' ? 30 : c?.kind === 'recognition' ? 12 : 0};
+  const info = {allowed: false, cost, label: 'Meet the demand', reason: ''};
+  const deny = reason => ({...info, reason});
+  if (!c || !['petition', 'ultimatum'].includes(c.stage) || p.resentment < 70 || !available(p)) return deny('Only an active, peaceful claimant can receive a concession.');
+  if (!canPlay(s) || !available(ruler(s)) || away(s, ruler(s)) || onExpedition(s, s.ruler) || away(s, p) || onExpedition(s, p.id)) return deny('The ruler and claimant must be available at home.');
+  if (c.kind === 'estate') {const grant = familyActionInfo(s, 'resolveClaim', p.id, 'grant'); if (!grant.allowed) return deny(grant.reason);}
+  if (c.kind === 'heirloom' && !s.heirlooms.some(h => h.id === c.targetId && h.holderId === s.ruler)) return deny('The requested heirloom is no longer held by the ruler. Reconciliation is still available.');
+  if (s.court < cost.court || s.gold < cost.gold) return deny(`Requires ${cost.court} court decision${cost.gold ? ` and ${cost.gold} gold` : ''}.`);
+  return {...info, allowed: true, reason: `Resolve the petition, dismiss its supporters and lower resentment to ${c.kind === 'estate' ? 10 : 30}.`};
+}
+export function claimantView(s, id = null) {
+  const views = (s.people || []).filter(p => p.claim && !['settled', 'exiled'].includes(p.claim.stage) && p.role !== 'Deceased' && !p.exiled).map(p => ({personId: p.id, name: p.name, stage: p.claim.stage, supporters: p.claim.supporters, demand: demandText(s, p.claim), dueYear: p.claim.dueYear,
+    reason: p.claim.stage === 'revolt' ? 'Their banner is in revolt. Reconcile, offer land or exile the claimant.' : p.claim.stage === 'ultimatum' ? 'An unmet demand adds pressure each annual review. At 90 resentment a warned claimant may revolt.' : `Answer before year ${p.claim.dueYear}. A full annual warning precedes any revolt.`, answerInfo: demandActionInfo(s, p)}));
+  return id === null ? views : views.find(v => v.personId === id) || null;
+}
+export function answerDemand(s, id) {
+  const p = person(s, id), info = demandActionInfo(s, p); if (!info.allowed) return false;
+  const c = p.claim;
+  if (c.kind === 'estate') {if (!resolveClaim(s, id, 'grant')) return false;}
+  else {
+    s.court -= info.cost.court; s.gold -= info.cost.gold;
+    if (c.kind === 'heirloom') moveHeirloom(s, s.heirlooms.find(h => h.id === c.targetId), p, 'to settle the claimant’s petition');
+    if (c.kind === 'recognition') p.recognisedUntil = s.year + 2;
+    p.resentment = 30; p.stress = clamp(p.stress - 10); p.bonds[s.ruler] = clamp((p.bonds[s.ruler] || 0) + 10, -100, 100); settleGrievances(p);
+  }
+  c.stage = 'settled'; c.supporters = 0; p.supporters = 0;
+  deed(p, `Settled a claim peacefully in year ${s.year}`);
+  note(s, `${p.name} accepts ${demandText(s, c).title.toLowerCase()}. Their petition is settled and supporters stand down.`, 'claim');
+  return true;
 }

@@ -4,3 +4,7 @@ import './tests/cards.test.mjs';
 import './tests/realm.test.mjs';
 import './tests/playtest.test.mjs';
 import './tests/large-map.test.mjs';
+import './tests/succession.test.mjs';
+import './tests/personal-goals.test.mjs';
+import './tests/stewardship.test.mjs';
+import './tests/notices.test.mjs';

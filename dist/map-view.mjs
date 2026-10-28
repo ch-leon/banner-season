@@ -9,6 +9,36 @@ export function projectMapPoint(s, x, y) {
 }
 const diamond = (p, inset = 0) => `M${p.x} ${p.y - 24 + inset}L${p.x + 38 - inset} ${p.y}L${p.x} ${p.y + 24 - inset}L${p.x - 38 + inset} ${p.y}Z`;
 const ownerColor = owner => owner === 'you' ? '#387e79' : owner === 'neutral' ? '#a69468' : String(owner).startsWith('rebel') ? '#9b6385' : '#b56851';
+export const settlementColor = ownerColor;
+export function settlementOwnerLabel(s, owner) {
+  return owner === 'you' ? 'House Willow' : owner === 'neutral' ? 'Independent' : String(owner).startsWith('rebel') ? 'Claimant' : (s.rivals || []).find(r => r.id === owner)?.name || 'Rival house';
+}
+/** A visual neighbourhood around discovered settlements, not territorial ownership. */
+export function settlementInfluence(s, isVisible = null) {
+  const explored = new Set(s.explored || []);
+  const visible = isVisible || ((x,y) => !s.settings?.fog || explored.has(key(x,y)));
+  const cities = (s.cities || []).filter(c => visible(c.x,c.y)).sort((a,b) => a.id.localeCompare(b.id));
+  const tiles = [], index = new Map();
+  for (const tile of s.map || []) {
+    if (!visible(tile.x,tile.y) || tile.terrain === 'water' || tile.terrain === 'mountain') continue;
+    let nearest = null, best = 3;
+    for (const city of cities) {
+      const d = Math.max(Math.abs(tile.x-city.x),Math.abs(tile.y-city.y));
+      if (d < best) {nearest = city;best = d;}
+    }
+    if (nearest) {const entry={x:tile.x,y:tile.y,owner:nearest.owner,cityId:nearest.id};tiles.push(entry);index.set(key(tile.x,tile.y),entry);}
+  }
+  const edges=[];
+  for (const tile of tiles) for (const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+    const neighbour=index.get(key(tile.x+dx,tile.y+dy));
+    if (neighbour?.owner === tile.owner) continue;
+    // Each edge lies entirely on a discovered tile. Hidden settlements and
+    // terrain cannot change the visible outline or its ownership colour.
+    const cx=tile.x+dx*.5,cy=tile.y+dy*.5;
+    edges.push({owner:tile.owner,cityId:tile.cityId,a:{x:cx-dy*.5,y:cy+dx*.5},b:{x:cx+dy*.5,y:cy-dx*.5}});
+  }
+  return {tiles,edges};
+}
 
 function pine(x, y, scale = 1) {
   return `<g transform="translate(${x} ${y}) scale(${scale})"><path d="M-2 0v7h4V0" fill="#8d7855"/><path d="M0-35-11-15h6L-15 0h30L5-15h6Z" fill="#557d60"/><path d="M0-35V0h15L5-15h6Z" fill="#3e654e"/><path d="M-7-15h6" stroke="#719271" stroke-width="1.2"/></g>`;
@@ -62,6 +92,8 @@ export function renderMap(s, options = {}) {
   const pois = new Map((s.pois||[]).map(p=>[key(p.x,p.y),p]));
   const tiles = [...map].sort((a,b)=>(a.x+a.y)-(b.x+b.y)||a.x-b.x);
   const tileShapes = [], objects = [], labels = [];
+  const influence=settlementInfluence(s,visible);
+  const influenceArt=`<g class="map-settlement-influence" pointer-events="none" aria-label="Settlement influence"><title>Settlement influence · visual neighbourhoods of discovered towns</title>${influence.edges.map(edge=>{const a=point(edge.a.x,edge.a.y),b=point(edge.b.x,edge.b.y);return `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="${ownerColor(edge.owner)}" stroke-width="2.2" stroke-dasharray="5 3" opacity=".75" fill="none"/>`;}).join('')}</g>`;
   const colors = {plain:['#d2dbae','#c7d3a2'],forest:['#a5bb8e','#a0b487'],mountain:['#b7c2a5','#b2bea1'],water:['#a0c0b8','#98b9b2']};
   for (const tile of tiles) {
     const p = point(tile.x,tile.y), known = visible(tile.x,tile.y), city=cities.get(key(tile.x,tile.y)), poi=pois.get(key(tile.x,tile.y));
@@ -93,7 +125,8 @@ export function renderMap(s, options = {}) {
     if(art) objects.push(`<g class="map-decoration" pointer-events="none">${art}</g>`);
     if(city||poi) {
       const title=city?.name||poi?.name;
-      labels.push(`<g class="map-location-label" pointer-events="none"><text x="${p.x}" y="${p.y+33}" text-anchor="middle">${escape(title)}${poi?.done?' ✓':''}</text></g>`);
+      const symbol=poi?({ruin:'◇',shrine:'✣',watchtower:'△',caravan:'▣'}[poi.type]||'◇'):'';
+      labels.push(`<g class="map-location-label" pointer-events="none"><text x="${p.x}" y="${p.y+33}" text-anchor="middle">${symbol?`${symbol} `:''}${escape(title)}${poi?.done?' ✓':''}</text>${city?`<text x="${p.x}" y="${p.y+45}" text-anchor="middle" style="font-size:8px;fill:${ownerColor(city.owner)}">${escape(settlementOwnerLabel(s,city.owner))}</text>`:''}</g>`);
     }
   }
   let route='';
@@ -112,7 +145,7 @@ export function renderMap(s, options = {}) {
     const b=options.battle,p=point(b.x,b.y);
     battle=`<g class="map-battle" pointer-events="none" aria-hidden="true"><path d="M${p.x} ${p.y-52}l6 18 16-8-10 16 18 5-19 5 10 17-17-10-6 18-4-19-17 9 10-16-18-5 18-4-8-16 16 8Z" fill="#f4df9a" stroke="#c89843" stroke-width="1.5"/><text x="${p.x}" y="${p.y-48}" text-anchor="middle">−${Number(b.dealt)||0}</text></g>`;
   }
-  const layers=`<g class="map-ground">${tileShapes.join('')}</g><g class="map-route-layer">${route}${selectedMark}</g><g class="map-objects">${objects.join('')}</g><g class="map-labels">${labels.join('')}</g><g class="map-units">${armyShapes}</g>${battle}`;
+  const layers=`<g class="map-ground">${tileShapes.join('')}</g>${influenceArt}<g class="map-route-layer">${route}${selectedMark}</g><g class="map-objects">${objects.join('')}</g><g class="map-labels">${labels.join('')}</g><g class="map-units">${armyShapes}</g>${battle}`;
   const board=boardScale(s)===1?layers:`<g class="map-board-fit" transform="translate(450 64) scale(${boardScale(s)}) translate(-450 -64)">${layers}</g>`;
   return `<defs><filter id="map-soft-shadow" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8"/></filter></defs><ellipse cx="450" cy="358" rx="365" ry="217" fill="#788d6c" opacity=".10" filter="url(#map-soft-shadow)"/>${north}${board}`;
 }

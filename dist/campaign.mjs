@@ -1,3 +1,4 @@
+import {recordPersonalExpedition} from './personal-goals.mjs';
 import {cardModifiers, recordCardEvent} from './cards.mjs';
 import {clamp, rnd, uid, note, person, ruler, living, distance, activeArmy, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
@@ -127,6 +128,7 @@ export function expeditionChoice(s,choice='push') {
     if(ex.depth>0){poi.done=true;recordCardEvent(s,'expedition',{poiId:poi.id});}
     for(const p of party)p.stress=clamp(p.stress-5);
     note(s,`The expedition returns with ${ex.loot} gold${ex.depth>=2?' and a family heirloom':''}. ${ex.depth===0?'The ruin remains unexplored.':poi.name+' is recorded in the family chronicle.'}`, 'expedition');
+    recordPersonalExpedition(s,{partyIds:[...ex.party],poiId:ex.poiId,depth:ex.depth});
     s.expedition=null;return true;
   }
   a.ap--;ex.depth++;
@@ -189,8 +191,70 @@ export function resolveEvent(s,choiceId) {
   note(s,`${ev.title}: ${ev.choices.find(c=>c.id===choiceId).label}.`, 'event');s.event=null;checkObjective(s);return true;
 }
 
+const stewardshipEmpty = () => ({version:1,status:'awaiting',townIds:[],previousRulerId:null,rulerId:null,generation:0,successionYear:0});
+const developedTownIds = s => ownedCities(s).filter(c=>(s.realm?.towns?.[c.id]?.built?.length||0)>0).map(c=>c.id);
+
+/** Track a concrete inheritance, never infer one from the current generation. */
+export function ensureStewardship(s,{validate=false}={}) {
+  const raw=s.campaign?.stewardship;
+  if(raw===undefined){if(s.settings?.ambition==='stewardship')s.campaign.stewardship=stewardshipEmpty();return s.campaign?.stewardship||null;}
+  const personIds=new Set((s.people||[]).map(p=>p.id)),cityIds=new Set((s.cities||[]).map(c=>c.id));
+  const valid=raw&&typeof raw==='object'&&!Array.isArray(raw)&&raw.version===1&&['awaiting','holding','lost','complete'].includes(raw.status)
+    &&Array.isArray(raw.townIds)&&new Set(raw.townIds).size===raw.townIds.length&&raw.townIds.every(id=>typeof id==='string'&&cityIds.has(id))
+    &&Number.isInteger(raw.generation)&&raw.generation>=0&&raw.generation<=s.generation
+    &&Number.isInteger(raw.successionYear)&&raw.successionYear>=0&&raw.successionYear<=s.year;
+  if(!valid)throw new Error('Saved stewardship inheritance is invalid.');
+  if(raw.status==='awaiting'){
+    if(raw.townIds.length||raw.previousRulerId!==null||raw.rulerId!==null||raw.generation!==0||raw.successionYear!==0)throw new Error('Saved stewardship preparation is invalid.');
+  }else if(raw.townIds.length!==2||!personIds.has(raw.previousRulerId)||!personIds.has(raw.rulerId)||raw.previousRulerId===raw.rulerId||raw.generation<2||raw.successionYear<1){
+    throw new Error('Saved stewardship succession is invalid.');
+  }
+  if(raw.status==='holding'&&(raw.rulerId!==s.ruler||raw.generation!==s.generation))throw new Error('Saved stewardship ruler is inconsistent.');
+  if(raw.status==='complete'&&(raw.successionYear>=s.year||!s.campaign.won))throw new Error('Saved stewardship review is inconsistent.');
+  return raw;
+}
+
+export function stewardshipSuccessionSnapshot(s) {
+  if(s.settings?.ambition!=='stewardship')return null;
+  ensureStewardship(s);
+  return {rulerId:s.ruler,generation:s.generation,year:s.year,townIds:developedTownIds(s).slice(0,2)};
+}
+
+export function recordStewardshipSuccession(s,before) {
+  if(s.settings?.ambition!=='stewardship'||!before||before.rulerId===s.ruler||s.generation!==before.generation+1||before.year!==s.year)return false;
+  if(!Array.isArray(before.townIds)||before.townIds.length!==2||new Set(before.townIds).size!==2||before.townIds.some(id=>!developedTownIds(s).includes(id)))return false;
+  if(s.campaign.stewardship?.status==='complete')return false;
+  s.campaign.stewardship={version:1,status:'holding',townIds:[...before.townIds],previousRulerId:before.rulerId,rulerId:s.ruler,generation:s.generation,successionYear:s.year};
+  const names=before.townIds.map(id=>s.cities.find(c=>c.id===id).name).join(' and ');
+  note(s,`${names} pass together to ${ruler(s)?.name||'the new ruler'}. Keep both developed towns until the next annual review to fulfil your stewardship.`, 'succession');
+  return true;
+}
+
+export function invalidateStewardship(s) {
+  const record=s.campaign?.stewardship;
+  if(s.settings?.ambition!=='stewardship'||record?.status!=='holding')return false;
+  const held=developedTownIds(s);
+  if(record.townIds.every(id=>held.includes(id)))return false;
+  record.status='lost';
+  note(s,'The inherited holdings were broken. Develop two towns and carry them through a future succession to renew the stewardship ambition.','warning');
+  return true;
+}
+
+function reviewStewardship(s) {
+  if(s.settings?.ambition!=='stewardship')return;
+  ensureStewardship(s);invalidateStewardship(s);
+  const record=s.campaign.stewardship;
+  if(record.status==='holding'&&s.year>record.successionYear){record.status='complete';note(s,'The annual review confirms the inherited towns remain developed and under your banner.','milestone');}
+}
+
 export function objectiveProgress(s) {
   const kind=s.settings.ambition, towns=ownedCities(s).length;
+  if(kind==='stewardship'){
+    const record=s.campaign?.stewardship,developed=developedTownIds(s),names=record?.townIds?.map(id=>s.cities.find(c=>c.id===id)?.name||id).join(' and ');
+    if(record?.status==='complete')return {title:'A realm worth inheriting',detail:`${names} stayed developed and loyal through succession and the following annual review.`,current:4,target:4};
+    if(record?.status==='holding')return {title:'A realm worth inheriting',detail:`Keep ${names} under your banner through an annual review after year ${record.successionYear}.`,current:3,target:4};
+    return {title:'A realm worth inheriting',detail:`${record?.status==='lost'?'The inherited holdings were lost. ':''}Develop two friendly towns, pass both to an heir, then keep them through the next annual review. ${developed.length} developed now.`,current:Math.min(2,developed.length),target:4};
+  }
   if(kind==='unify'){const target=s.cities.length;return {title:'Unite the valley',detail:`Control all ${target} towns. ${towns} now fly your banner.`,current:towns,target}}
   if(kind==='prosper'){return {title:'A prosperous dynasty',detail:`Hold 3 towns and 250 gold. You have ${towns} towns and ${Math.floor(s.gold)} gold.`,current:Math.min(250,s.gold)+(Math.min(3,towns)*50),target:400}}
   const age=ruler(s)?.age||0;
@@ -199,12 +263,14 @@ export function objectiveProgress(s) {
 
 export function checkObjective(s) {
   if(s.campaign.ended||s.campaign.won)return;
+  invalidateStewardship(s);
   const p=objectiveProgress(s);
   if(p.current>=p.target){s.campaign.won=true;s.campaign.ended=true;s.campaign.reason=p.title;recordCardEvent(s,'campaignWin');s.milestones.push({year:s.year,text:p.title});note(s,`Your dynasty has fulfilled its ambition: ${p.title}. The chronicle is ready; you may continue this realm.`, 'milestone')}
 }
 
 export function yearCampaign(s) {
   if(!canPlay(s))return;
+  reviewStewardship(s);
   for(const r of s.rivals){
     r.ruler.age++;r.heir.age++;
     if(r.ruler.age>=s.settings.lifespan){

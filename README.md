@@ -59,6 +59,20 @@ Cards change existing systems such as battle damage, forest travel, yearly incom
 
 New campaigns preserve the collection. Save exports include the collection so it can travel to another browser; confirmed imports merge unlocks rather than replacing newer discoveries. This is browser-local persistence, not account/cloud synchronization. Existing campaigns without card data gain a fresh choice without losing their family history.
 
+## Family, succession and yearly decisions
+
+The Household panel opens a **Succession council**. After naming an heir, offer a passed-over sibling a ceremonial title, an unassigned governorship or an heirloom held by the ruler. Grants take effect immediately and cost a court decision plus any displayed gold cost. Each relative can receive one settlement from a ruler. Traits and relationships affect their reaction; retaining the grant and passing the banner to the agreed heir secures support. Changing the heir or withdrawing the grant can create a broken-settlement grievance. The council is optional: ordinary succession remains available.
+
+Discontented relatives now make specific petitions for recognition, an estate or an heirloom. Their character page shows supporters, demands and the next review. An unanswered petition becomes an ultimatum, adds resentment and grows support; a warned claimant may eventually revolt. Meeting a demand transfers real resources or responsibilities. Existing reconciliation, land grants and exile remain available after rebellion.
+
+Character pages offer one lifelong **personal goal** from age six, with adult requirements for governorships and expeditions. Choosing costs one court decision. Goals cover earning a governorship, gaining two points in the chosen education skill, returning from a ruin after two chambers, or improving a bond with the ruler by twenty points. Progress starts after selection. A completed goal can be celebrated once for the displayed attribute bonus, reduced resentment and a permanent deed; it cannot be replaced or repeatedly claimed.
+
+The year report and Journal contain linked notices for family developments, learning, projects, ownership changes, claims and completed goals. Up to three unread notices appear beside the map objective. A town alert focuses its location; other links open the related character or management panel. Read state persists. Hidden enemy locations are not disclosed, and resolved petitions and claimed goal reminders stop appearing as outstanding alerts.
+
+New campaigns can choose **A realm worth inheriting**, the stewardship objective. Complete a building in each of two friendly towns, pass those holdings through an actual succession, then retain both through a later annual review. Losing either inherited town breaks qualification even if it is immediately recaptured; another succession can establish a new inheritance. Existing conquest, prosperity and three-generation objectives retain their conditions. This objective is an optional pacing experiment.
+
+Town names, ownership captions and landmark symbols make the map easier to read. Zooming in reveals more label detail. Dashed borders indicate the visible influence around discovered settlements; they do not add territorial ownership rules. Labels and borders respect fog and leave touch gestures available to the map.
+
 ## Living Realm phases
 
 The Realm panel now links yearly planning with the dynasty’s long-term home:
@@ -85,6 +99,8 @@ Balance remains provisional: a terrain-aware test planner can complete standard 
 - `dist/cards.mjs`: permanent card catalogue/profile, per-ruler inheritance, unlocks, derived bonuses and ambition progress.
 - `dist/realm.mjs`: town projects, annual conditions, council edicts and their derived effects.
 - `dist/stories.mjs`: authored multi-year story branches, readiness, outcomes and validation.
+- `dist/personal-goals.mjs`: individual goal selection, structured progress and once-only celebrations.
+- `dist/notices.mjs`: bounded, persistent, linked outcome notices with fog-safe generation.
 - `dist/app.mjs` and `dist/index.html`: interactions, panels/dialogs and local save flow.
 - `dist/game-shell.mjs` / `game-shell.css`: full-screen game layout, menus, management navigation and presentation settings.
 - `dist/campaign-view.mjs`: campaign-to-3D adapter, movement transitions and automatic SVG fallback.
@@ -106,6 +122,8 @@ Detailed evidence and limitations are in `tests/QA-SIMULATION.md` and `tests/QA-
 `npm run test:playtest` runs earned-resource campaign journeys across all three maps and generations, including expedition availability and fog regressions; it is included in `npm test`. `npm run test:browser:campaign` verifies the main 3D campaign and menu flows. Evidence and limits are in `tests/QA-PLAYTEST.md` and `tests/QA-CAMPAIGN-UI.md`; the implementation contract is `CAMPAIGN_UI_CONTRACT.md`. Existing browser suites also exercise their original semantics through the new menus.
 
 `npm run test:large-map` checks larger-map generation, travel boundaries and save compatibility, and is included in `npm test`. `npm run test:browser:touch` exercises real browser touch input for pan/pinch/tap behavior, larger campaign setup and hero focus. See `tests/QA-TOUCH-MAP.md` for results and device-testing limits.
+
+`npm run test:rollout` checks succession settlements, claimant escalation, personal goals, stewardship and notices; all are also included in `npm test`. `npm run test:browser:rollout` exercises their visible controls together. The six-phase work contract is `PHASES_ROLLOUT_CONTRACT.md`; independent results and fixture limitations are in `tests/QA-ROLLOUT.md`.
 
 ## Hosting
 

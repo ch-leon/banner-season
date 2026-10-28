@@ -2,11 +2,15 @@ import {
   clamp, rnd, uid, note, person, ruler, living, distance, activeArmy,
   atCity, tile, isBlocked, ownedCities, canPlay, normalizePerson
 } from './core.mjs';
-import { initFamily, yearFamily } from './family.mjs';
-import { initCampaign, yearCampaign, checkObjective } from './campaign.mjs';
+import { initFamily, yearFamily, ensureSuccession } from './family.mjs';
+import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship } from './campaign.mjs';
 import {ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
 import {ensureRealm, applyRealmYear, realmTownEffects, realmYearEffects} from './realm.mjs';
 import {ensureStories, yearStories} from './stories.mjs';
+import {ensurePersonalGoals,evaluatePersonalGoals} from './personal-goals.mjs';
+import {ensureNotices,recordNotices} from './notices.mjs';
+export * from './notices.mjs';
+export * from './personal-goals.mjs';
 export * from './realm.mjs';
 export * from './stories.mjs';
 export * from './cards.mjs';
@@ -79,7 +83,7 @@ export function fresh(options={}) {
   const settings={...settingsDefaults,...options};
   if(!['valley','highlands','crossroads'].includes(settings.scenario))settings.scenario='valley';
   if(!['gentle','standard','hard'].includes(settings.difficulty))settings.difficulty='standard';
-  if(!['legacy','unify','prosper'].includes(settings.ambition))settings.ambition='legacy';
+  if(!['legacy','unify','prosper','stewardship'].includes(settings.ambition))settings.ambition='legacy';
   settings.actions=Math.round(clamp(Number(settings.actions)||8,4,12));
   settings.lifespan=Math.round(clamp(Number(settings.lifespan)||72,60,90));
   settings.fog=Boolean(settings.fog);
@@ -100,7 +104,7 @@ export function fresh(options={}) {
     heirlooms:[],traditions:{valor:0,care:0,craft:0},memorials:[],milestones:[],campaign:{won:false,ended:false,continued:false,reason:''}
   };
   if(s.mapSize!==SIZE)for(const place of [...s.armies,...s.enemies,...s.cities]){place.x=mapCoordinate(s,place.x);place.y=mapCoordinate(s,place.y);}
-  generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);ensureRealm(s);ensureStories(s);
+  generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureNotices(s);
   for(const p of s.pois){const t=tile(s,p.x,p.y);if(t&&isBlocked(s,p.x,p.y)){t.terrain='plain';t.road=false;}}
   if(!s.settings.fog)s.explored=s.map.map(key);else reveal(s,s.armies[0],3);
   for(const c of ownedCities(s))reveal(s,c,2);
@@ -211,7 +215,7 @@ function enemyCapture(s,e) {
   const c=atCity(s,e.x,e.y);if(!c||c.owner!=='you'||ownedAt(s,e.x,e.y))return;
   if(c.guard>0){const dealt=Math.min(c.guard,Math.max(1,20-realmTownEffects(s,c.id).defense));c.guard-=dealt;e.hp=Math.max(1,e.hp-8);if(c.guard>0){note(s,`${e.name} besieges ${c.name}; ${c.guard} garrison remains.`,'battle');return;}}
   c.owner=e.faction;c.guard=25;if(c.governorId){const governor=person(s,c.governorId);if(governor&&governor.role==='Governor')governor.role='Child';c.governorId=null;}
-  c.history.push(`Captured by ${e.name} in Year ${s.year}.`);note(s,`${e.name} captures ${c.name}. Its governor escapes to the household.`,'capture');
+  c.history.push(`Captured by ${e.name} in Year ${s.year}.`);note(s,`${e.name} captures ${c.name}. Its governor escapes to the household.`,'capture');invalidateStewardship(s);
 }
 export function npc(s) {
   if(!canPlay(s))return [];
@@ -290,7 +294,7 @@ export function endYear(s) {
   if(!canPlay(s))return false;
   if(s.expedition)return issue(s,'Return from the expedition before ending the year.');
   if(s.event)return issue(s,'Resolve the household event before ending the year.');
-  const startingYear=s.year;
+  const noticeBefore=structuredClone(s),startingYear=s.year;
   for(let i=0;i<24&&s.enemies.some(e=>e.ap>0);i++)npc(s);
   s.year++;s.lastBattle=null;s.court=3;
   yearFamily(s);
@@ -308,6 +312,7 @@ export function endYear(s) {
     if(!s.campaign.ended){applyCardYear(s);yearCampaign(s);if(!s.campaign.ended)yearStories(s);}
     if(!s.campaign.ended)note(s,`Year ${s.year} begins. Everyone ages one year; armies refresh. Town income: ${income} gold.`,'year');
   }
+  evaluatePersonalGoals(s);recordNotices(s,noticeBefore);
   s.yearReport=s.log.filter(e=>e.year===s.year||e.year===startingYear&&['battle','capture','injury'].includes(e.type)).slice(0,24).map(e=>e.text);
   return true;
 }
@@ -323,7 +328,7 @@ export function migrate(old) {
     if(!s.settings||!s.campaign||!s.traditions)throw new Error('Saved game settings are missing.');
     for(const k of ['valor','care','craft'])if(!Number.isFinite(s.traditions[k])||s.traditions[k]<0)throw new Error('Saved traditions are invalid.');
     for(const k of ['won','ended','continued'])if(typeof s.campaign[k]!=='boolean')throw new Error('Saved campaign outcome is invalid.');
-    if(!['valley','highlands','crossroads'].includes(s.settings.scenario)||!['gentle','standard','hard'].includes(s.settings.difficulty)||!['legacy','unify','prosper'].includes(s.settings.ambition))throw new Error('Saved campaign settings are invalid.');
+    if(!['valley','highlands','crossroads'].includes(s.settings.scenario)||!['gentle','standard','hard'].includes(s.settings.difficulty)||!['legacy','unify','prosper','stewardship'].includes(s.settings.ambition))throw new Error('Saved campaign settings are invalid.');
     if(s.settings.mapSize!==undefined&&s.settings.mapSize!==s.mapSize)throw new Error('Saved map size settings are inconsistent.');
     s.settings={...settingsDefaults,...s.settings,mapSize:s.mapSize};s.settings.actions=Math.round(clamp(Number(s.settings.actions)||8,4,12));s.settings.lifespan=Math.round(clamp(Number(s.settings.lifespan)||72,60,90));
     const positions=new Set();for(const t of s.map){if(!Number.isInteger(t.x)||!Number.isInteger(t.y)||t.x<0||t.x>=s.mapSize||t.y<0||t.y>=s.mapSize||positions.has(key(t))||!['plain','forest','mountain','water'].includes(t.terrain))throw new Error('Saved map tiles are invalid.');positions.add(key(t));t.road=Boolean(t.road);}
@@ -340,7 +345,7 @@ export function migrate(old) {
     for(const item of s.heirlooms)if(typeof item.id!=='string'||typeof item.name!=='string'||!Array.isArray(item.history)||!Number.isFinite(item.bonus))throw new Error('Saved heirloom is invalid.');
     if(s.event&&(!Array.isArray(s.event.choices)||s.event.choices.some(c=>typeof c.id!=='string'||typeof c.label!=='string'||typeof c.detail!=='string')||typeof s.event.id!=='string'||typeof s.event.title!=='string'))throw new Error('Saved event is invalid.');
     if(s.expedition&&(!ids.has(s.expedition.armyId)||!Array.isArray(s.expedition.party)||s.expedition.party.some(id=>!peopleIds.has(id))))throw new Error('Saved expedition is invalid.');
-    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);
+    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});invalidateStewardship(s);
     return s;
   }
   if(old.version!==1||!Array.isArray(old.people)||!old.army)throw new Error('Unsupported save version.');
@@ -348,5 +353,5 @@ export function migrate(old) {
   s.people=old.people.map(p=>{const q={...p,attrs:{leadership:p.skill||3,martial:p.skill||3,stewardship:3,diplomacy:3},spouse:null,stress:0,injury:0,quirks:[],deeds:[],bonds:{},grievances:[],education:'leadership',ambition:p.trait==='Ambitious'?'Rule a town':'Serve the realm',promise:null};normalizePerson(q);return q;});
   if(!s.people.some(p=>p.id===s.ruler))throw new Error('The legacy save has no ruler.');
   s.armies[0].leaderId=s.ruler;s.armies[0].hp=clamp(Number(old.army.hp)||50);s.armies[0].ap=clamp(Number(old.army.ap)||0,0,s.settings.actions);
-  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.legacy;delete s.realm;delete s.stories;ensureLegacy(s);ensureRealm(s);ensureStories(s);return s;
+  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.legacy;delete s.realm;delete s.stories;delete s.personalGoals;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureSuccession(s);ensureNotices(s);return s;
 }

@@ -18,6 +18,8 @@ export async function closeCampaignDialogs(page){
 export async function mainMenu(page){
   if(await open(page,'#main-menu')){if(await page.locator('#menu-settings-panel').isVisible())await page.locator('#settings-back').click();return;}
   await closeCampaignDialogs(page);
+  // Closing recovery without a loaded campaign returns to the main menu.
+  if(await open(page,'#main-menu')){if(await page.locator('#menu-settings-panel').isVisible())await page.locator('#settings-back').click();return;}
   await page.locator('#open-main-menu').click();
 }
 export async function newCampaign(page){await mainMenu(page);await page.locator('#restart').click()}

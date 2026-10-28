@@ -14,6 +14,8 @@
     "test:playtest": "node tests/playtest.test.mjs",
     "test:browser:campaign": "node tests/campaign-ui-browser.mjs",
     "test:large-map": "node tests/large-map.test.mjs",
-    "test:browser:touch": "node tests/touch-map-browser.mjs"
+    "test:browser:touch": "node tests/touch-map-browser.mjs",
+    "test:rollout": "node tests/succession.test.mjs && node tests/personal-goals.test.mjs && node tests/stewardship.test.mjs && node tests/notices.test.mjs",
+    "test:browser:rollout": "node tests/rollout-browser.mjs"
   }
 }
