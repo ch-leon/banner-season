@@ -10,6 +10,8 @@
     "dev": "python -m http.server 4173 --bind 127.0.0.1 --directory dist",
     "test:realm": "node tests/realm.test.mjs",
     "test:browser:realm": "node tests/realm-browser.mjs",
-    "test:browser:3d": "node tests/3d-browser.mjs"
+    "test:browser:3d": "node tests/3d-browser.mjs",
+    "test:playtest": "node tests/playtest.test.mjs",
+    "test:browser:campaign": "node tests/campaign-ui-browser.mjs"
   }
 }

@@ -1,5 +1,7 @@
 import * as E from './engine.mjs';
-import { renderMap } from './map-view.mjs';
+import {createGameShell} from './game-shell.mjs';
+import {createCampaignView} from './campaign-view.mjs';
+import {createCampaignMoments} from './campaign-moments.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'banner-season-dynasties-v2';
@@ -25,6 +27,9 @@ let lastFeedback = '';
 let lastBattleStamp = '';
 let battleUntil = 0;
 let saveBlocked = false;
+let shell=null, view=null, moments=null;
+let dialogReturnTarget=null;
+const hasCampaign=()=>!firstVisit&&!saveBlocked;
 const expandedTownProjects = new Set(['willow-home']);
 
 function validateSave(value) {
@@ -165,9 +170,9 @@ function cardCollectionItem(card, info) {
   const count = [...draftCards].filter(id => cardById(id)?.type === card.type).length;
   const full = count >= E.CARD_LIMITS[card.type] && !selected;
   const discovery = cardProfile.discoveries[card.id];
-  const disabled = !unlocked || info.sealed || busy || isEnded() || full;
+  const disabled = firstVisit || !unlocked || info.sealed || busy || isEnded() || full;
   const label = !unlocked ? 'Locked' : info.sealed ? selected ? 'In sealed inheritance' : 'For a future ruler' : selected ? 'Remove from inheritance' : full ? 'All slots filled' : 'Add to inheritance';
-  const reason = !unlocked ? card.unlock : info.sealed ? 'This ruler’s inheritance is sealed until succession.' : full ? `Remove a ${card.type} before choosing another.` : '';
+  const reason = firstVisit ? 'Start a campaign before choosing a ruler’s inheritance.' : !unlocked ? card.unlock : info.sealed ? 'This ruler’s inheritance is sealed until succession.' : full ? `Remove a ${card.type} before choosing another.` : '';
   let planningCaution = '';
   if(!info.sealed&&card.id==='far-horizons'){
     const remaining=s.quests.filter(quest=>!quest.done&&quest.id!=='succession').length;
@@ -190,13 +195,13 @@ function cardsDialog() {
   }).join('');
   const archive = Object.entries(s.legacy.loadouts).filter(([id,loadout])=>id!==s.ruler&&loadout.sealed);
   const recovery = profileBlocked ? `<div class="legacy-recovery"><strong>Your earlier collection needs recovery.</strong><p>The original data is preserved. Known cards from this campaign have been recovered below; the unreadable profile will not be overwritten automatically.</p><div class="card-actions">${button('Export collection backup','exportProfileBackup')}${button('Save recovered collection','recoverProfile')}</div></div>` : '';
-  showDialog('cards', info.sealed ? `${E.ruler(s).name}’s inheritance` : 'Choose what endures.', `<div class="legacy-intro"><p>Deeds unlock cards permanently. Carry a few into each ruler’s life: <strong>1 heirloom, 2 teachings, 1 ambition.</strong></p><span class="badge">${cardProfile.unlocked.length} / ${E.CARD_CATALOG.length} collected</span></div>${recovery}${!profileBlocked&&hasProfileBackup()?`<details><summary>Earlier collection recovery backup</summary><p class="fine">The original unreadable collection remains available for recovery.</p>${button('Export collection backup','exportProfileBackup')}</details>`:''}<div class="legacy-loadout" aria-label="Inheritance slots">${limits}</div><div class="legacy-seal-panel ${info.sealed?'':'is-unsealed'}"><div><strong>${info.sealed ? 'Sealed for this ruler' : 'A draft, until you seal it'}</strong><p>${info.sealed ? 'These cards are active. Newly earned cards wait for your next ruler or campaign.' : 'Selection alone grants no bonuses. Seal once for this ruler; unused slots are allowed. You can also play without cards.'}</p></div>${!info.sealed ? button('Seal inheritance','sealCards','',{primary:true,disabled:busy||isEnded()||draftCards.size===0}) : '<span class="legacy-seal-mark" aria-hidden="true">✣</span>'}</div>${cardProgressMarkup()}<div class="legacy-filters" role="group" aria-label="Filter legacy cards">${[['all','All cards'],['heirloom','Heirlooms'],['teaching','Teachings'],['ambition','Ambitions']].map(([type,label])=>`<button data-card-filter="${type}" aria-pressed="${cardFilter===type}" class="${cardFilter===type?'active':''}">${label}</button>`).join('')}</div><div class="legacy-card-grid">${filtered.map(card=>cardCollectionItem(card,info)).join('')}</div>${archive.length ? `<details class="legacy-archive"><summary>Inheritances of earlier rulers · ${archive.length}</summary>${archive.map(([id,loadout])=>`<div class="event"><strong>${esc(named(id))} · Generation ${loadout.generation}</strong><small>Sealed in year ${loadout.year}</small><p>${esc(loadout.cards.map(id=>cardById(id)?.name||id).join(' · '))}</p></div>`).join('')}</details>` : ''}<div class="legacy-collection-foot"><p class="fine">Your collection is saved on this browser, separately from any campaign. Export a campaign from Chronicle to back up both. Legacy cards are separate from the physical heirlooms carried by individual heroes.</p><div class="dialog-actions">${button('Export campaign & collection','exportSave')}${button(info.sealed?'Return to the realm':'Choose later · play without cards','skipCards')}</div></div>`, 'THE LEGACY COLLECTION');
+  showDialog('cards', info.sealed ? `${E.ruler(s).name}’s inheritance` : 'Choose what endures.', `<div class="legacy-intro"><p>${firstVisit?'<strong>Your collection. Start a campaign to choose an inheritance.</strong><br>':''}Deeds unlock cards permanently. Carry a few into each ruler’s life: <strong>1 heirloom, 2 teachings, 1 ambition.</strong></p><span class="badge">${cardProfile.unlocked.length} / ${E.CARD_CATALOG.length} collected</span></div>${recovery}${!profileBlocked&&hasProfileBackup()?`<details><summary>Earlier collection recovery backup</summary><p class="fine">The original unreadable collection remains available for recovery.</p>${button('Export collection backup','exportProfileBackup')}</details>`:''}<div class="legacy-loadout" aria-label="Inheritance slots">${limits}</div><div class="legacy-seal-panel ${info.sealed?'':'is-unsealed'}"><div><strong>${info.sealed ? 'Sealed for this ruler' : 'A draft, until you seal it'}</strong><p>${info.sealed ? 'These cards are active. Newly earned cards wait for your next ruler or campaign.' : 'Selection alone grants no bonuses. Seal once for this ruler; unused slots are allowed. You can also play without cards.'}</p></div>${!info.sealed ? button('Seal inheritance','sealCards','',{primary:true,disabled:firstVisit||busy||isEnded()||draftCards.size===0}) : '<span class="legacy-seal-mark" aria-hidden="true">✣</span>'}</div>${cardProgressMarkup()}<div class="legacy-filters" role="group" aria-label="Filter legacy cards">${[['all','All cards'],['heirloom','Heirlooms'],['teaching','Teachings'],['ambition','Ambitions']].map(([type,label])=>`<button data-card-filter="${type}" aria-pressed="${cardFilter===type}" class="${cardFilter===type?'active':''}">${label}</button>`).join('')}</div><div class="legacy-card-grid">${filtered.map(card=>cardCollectionItem(card,info)).join('')}</div>${archive.length ? `<details class="legacy-archive"><summary>Inheritances of earlier rulers · ${archive.length}</summary>${archive.map(([id,loadout])=>`<div class="event"><strong>${esc(named(id))} · Generation ${loadout.generation}</strong><small>Sealed in year ${loadout.year}</small><p>${esc(loadout.cards.map(id=>cardById(id)?.name||id).join(' · '))}</p></div>`).join('')}</details>` : ''}<div class="legacy-collection-foot"><p class="fine">Your collection is saved on this browser, separately from any campaign. Export a campaign from Chronicle to back up both. Legacy cards are separate from the physical heirlooms carried by individual heroes.</p><div class="dialog-actions">${button('Export campaign & collection','exportSave','',{disabled:firstVisit})}${button(firstVisit?'Return to main menu':info.sealed?'Return to the realm':'Choose later · play without cards','skipCards')}</div></div>`, 'THE LEGACY COLLECTION');
   $('game-dialog').scrollTop = previousScroll;
   persistProfile();
 }
 
 function toggleCard(id) {
-  if (busy || isEnded()) return;
+  if (firstVisit || busy || isEnded()) return;
   const info = resetCardDraft();
   const card = cardById(id);
   if (info.sealed || !card || !cardProfile.unlocked.includes(id)) return;
@@ -217,6 +222,7 @@ function campaignExport() {
 
 function save() {
   const profileSaved=persistProfile();
+  if(firstVisit&&!saveBlocked){$('save-status').textContent='Start a campaign to begin your dynasty';return;}
   if(saveBlocked){$('save-status').textContent='Previous save preserved · start a new campaign to enable saving';return;}
   try { localStorage.setItem(KEY, JSON.stringify(s)); $('save-status').textContent = profileBlocked ? 'Campaign saved · collection recovery available' : profileSaved ? 'Campaign & collection saved on this device' : 'Campaign saved · export to back up your collection'; }
   catch { $('save-status').textContent = 'Saving unavailable · export your campaign to keep it'; }
@@ -267,6 +273,7 @@ function render() {
   const ruler = E.ruler(s);
   const army = currentArmy();
   const commander = E.person(s, army?.leaderId);
+  const armyUnavailable=Boolean(army&&(s.expedition?.armyId===army.id||s.expedition?.party?.includes(army.leaderId)||commander?.awayUntil>=s.year));
   const preview = previewSelected();
   $('region-name').textContent = { valley: 'THE WILLOW VALLEY', highlands: 'THE AMBER HIGHLANDS', crossroads: 'THE OLD CROSSROADS' }[s.settings.scenario] || 'THE WILLOW VALLEY';
   $('year').textContent = String(s.year).padStart(2, '0');
@@ -277,25 +284,24 @@ function render() {
   $('objective').innerHTML = `<div><span class="eyebrow">${esc(s.settings.ambition === 'legacy' ? 'DYNASTY AMBITION' : 'CAMPAIGN AMBITION')}</span><strong>${esc(progress.title)}</strong><small>${esc(progress.detail)}</small></div><span class="badge">${esc(progress.current)} / ${esc(progress.target)}</span>`;
   const battleStamp = s.lastBattle ? `${s.year}:${JSON.stringify(s.lastBattle)}` : '';
   if(battleStamp && battleStamp !== lastBattleStamp){lastBattleStamp=battleStamp;battleUntil=Date.now()+700;setTimeout(()=>{if(Date.now()>=battleUntil)render();},750);}
-  $('map').innerHTML = renderMap(s, { preview, selectedTile, reachable: army ? E.reachable(s) : [], busy, battle:Date.now()<battleUntil?s.lastBattle:null });
-  applyZoom();
+  view?.update(s,{preview,selectedTile,reachable:army?E.reachable(s):[],busy,battle:Date.now()<battleUntil?s.lastBattle:null});
   renderRoute(preview);
   $('army-switcher').innerHTML = s.armies.map(a => button(`${named(a.leaderId)} · ${a.hp} strength · ${a.ap} AP`, 'selectArmy', a.id, { disabled: busy, className: a.id === s.selectedArmy ? 'active' : '' })).join('');
   $('commander').innerHTML = portrait(commander) + `<span><strong>${esc(commander?.name || 'No commander')}’s banner</strong><small>${commander ? `Age ${commander.age} · ${esc(commander.role)}` : 'Raise an army at a friendly town'}</small></span>`;
-  $('commander').disabled = !commander;
+  $('commander').disabled = busy || !hasCampaign() || !commander;
   $('strength').textContent = army ? `${Math.round(army.hp)} / 100` : '—';
   $('strength-bar').style.width = `${army?.hp || 0}%`;
   $('ap').innerHTML = Array.from({ length: s.settings.actions || 8 }, (_, i) => `<i class="${i < (army?.ap || 0) ? 'filled' : ''}"></i>`).join('');
   $('ap').setAttribute('aria-label', `${army?.ap || 0} of ${s.settings.actions} action points`);
   $('restart').disabled = busy;
-  $('end-year').disabled = busy || isEnded() || Boolean(s.expedition);
+  $('end-year').disabled = busy || isEnded() || !hasCampaign();
   $('end-year').title = s.expedition ? 'Return from the expedition before ending the year.' : s.event ? 'Resolve the current household event before the next year.' : 'Rivals finish their actions. Everyone ages one year.';
-  $('end-year').textContent = s.event ? 'Resolve event →' : 'End year →';
+  $('end-year').textContent = s.expedition ? 'Return to expedition →' : s.event ? 'Resolve event →' : 'End year →';
   $('army-tools').innerHTML = army ? [
     button('Army orders', 'armyDialog', army.id, { disabled: busy || isEnded() }),
-    button('Scout · 2 AP', 'scout', army.id, { disabled: busy || isEnded() || army.ap < 2 || army.hp <= 0 || !s.map.some(t=>E.distance(t,army)<=4&&!s.explored.includes(`${t.x},${t.y}`)), reason: 'Reveal a wider area around this army.' }),
-    button('Rest · 2 AP', 'restArmy', army.id, { disabled: busy || isEnded() || army.ap < 2 || !nearHome(army) || army.restedYear === s.year || (army.hp>=100&&!commander?.stress&&!commander?.injury), reason: 'Once per year near a friendly town; restore strength and recover stress/injury.' }),
-    button('Reinforce · 15 ◈', 'reinforce', army.id, { disabled: busy || isEnded() || army.ap < 2 || s.gold < 15 || army.hp >= 100 || !nearHome(army), reason: '15 gold + 2 AP; near a friendly town, restore 35 strength.' })
+    button('Scout · 2 AP', 'scout', army.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || army.hp <= 0 || !s.map.some(t=>E.distance(t,army)<=4&&!s.explored.includes(`${t.x},${t.y}`)), reason: armyUnavailable?'This commander is away or taking part in an expedition.':'Reveal a wider area around this army.' }),
+    button('Rest · 2 AP', 'restArmy', army.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || !nearHome(army) || army.restedYear === s.year || (army.hp>=100&&!commander?.stress&&!commander?.injury), reason: armyUnavailable?'This commander is away or taking part in an expedition.':'Once per year near a friendly town; restore strength and recover stress/injury.' }),
+    button('Reinforce · 15 ◈', 'reinforce', army.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || s.gold < 15 || army.hp >= 100 || !nearHome(army), reason: armyUnavailable?'This commander is away or taking part in an expedition.':'15 gold + 2 AP; near a friendly town, restore 35 strength.' })
   ].join('') : '';
   $('status').textContent = lastFeedback || s.last || '';
   renderEventBanner();
@@ -305,12 +311,15 @@ function render() {
   renderHousehold();
   renderRealm();
   renderChronicle();
-  for (const name of ['household', 'realm', 'chronicle']) {
+  renderDiplomacy();
+  renderJournalQuests();
+  for (const name of ['household', 'realm', 'diplomacy', 'chronicle', 'journal']) {
     $(`panel-${name}`).hidden = name !== activeTab;
     const tab = document.querySelector(`[data-tab="${name}"]`);
     tab.classList.toggle('active', name === activeTab);
     tab.setAttribute('aria-selected', String(name === activeTab));
   }
+  shell?.update({state:s,busy,hasCampaign:hasCampaign(),saveBlocked,notificationCount:Number(isEnded()||(s.campaign.won&&!s.campaign.continued))+Number(Boolean(s.event))+Number(Boolean(s.expedition))+Number(Boolean(E.storyView(s)?.ready))+unlockNotices.length});
   save();
 }
 
@@ -318,7 +327,10 @@ function renderRoute(preview) {
   const tile = selectedTile && s.map.find(t => t.x === selectedTile.x && t.y === selectedTile.y);
   const city = selectedTile && s.cities.find(c => c.x === selectedTile.x && c.y === selectedTile.y);
   const poi = selectedTile && s.pois.find(p => p.x === selectedTile.x && p.y === selectedTile.y);
-  if (preview) {
+  const known=!selectedTile||!s.settings.fog||s.explored.includes(`${selectedTile.x},${selectedTile.y}`);
+  if(preview&&!known){
+    $('route-info').innerHTML=`<strong>Unexplored country</strong><p>Advance carefully to discover this part of the realm.</p><small>${preview.cost} AP</small>`;
+  } else if (preview) {
     $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.dealt !== undefined ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} AP${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
   } else if (selectedTile) {
     const revealed = s.explored.includes(`${selectedTile.x},${selectedTile.y}`) || !s.settings.fog;
@@ -326,10 +338,17 @@ function renderRoute(preview) {
   } else {
     $('route-info').innerHTML = '<strong>Your next move</strong><p>Choose a tile to see its route, cost and combat forecast.</p>';
   }
-  $('confirm-route').disabled = busy || isEnded() || !preview || Boolean(s.expedition);
-  $('confirm-route').textContent = preview ? `${preview.kind === 'attack' ? 'Attack' : 'Travel'} · ${preview.cost} AP →` : 'Choose a destination';
+  $('confirm-route').disabled = busy || isEnded() || !hasCampaign() || !preview || Boolean(s.expedition);
+  $('confirm-route').textContent = preview ? `${!known?'Explore':preview.kind === 'attack' ? 'Attack' : 'Travel'} · ${preview.cost} AP →` : 'Choose a destination';
   $('confirm-route').hidden = busy;
   $('cancel-route').hidden = !busy;
+  const actions=[];
+  if(known&&city)actions.push(button('Inspect '+city.name,'cityDialog',city.id,{disabled:busy}));
+  if(known&&poi&&!poi.done){
+    const near=currentArmy()&&E.distance(poi,currentArmy())<=1;
+    actions.push(button(poi.type==='ruin'?'Plan expedition':'Visit '+poi.name,poi.type==='ruin'?'planExpedition':'visit',poi.id,{disabled:busy||!near||currentArmy()?.ap<2||Boolean(s.expedition),reason:near?'Requires 2 action points.':'Move an army beside this landmark.'}));
+  }
+  $('context-actions').innerHTML=actions.join('');
 }
 
 function renderEventBanner() {
@@ -344,9 +363,10 @@ function renderEventBanner() {
 
 function renderNearby() {
   const army = currentArmy();
+  const armyUnavailable=Boolean(army&&(s.expedition?.armyId===army.id||s.expedition?.party?.includes(army.leaderId)||E.person(s,army.leaderId)?.awayUntil>=s.year));
   if (!army) { $('nearby').innerHTML = ''; return; }
-  const nearby = s.pois.filter(p => E.distance(p, army) <= 1 && !p.done);
-  $('nearby').innerHTML = nearby.map(p => `<article class="quest-card"><div class="eyebrow">${esc(titleCase(p.type))} · NEARBY</div><h3>${esc(p.name)}</h3><p>${p.type === 'ruin' ? 'Choose up to three heroes for a dangerous expedition.' : p.type === 'shrine' ? 'Recover strength and quiet troubled minds.' : p.type === 'watchtower' ? 'Survey the surrounding country.' : 'Escort the caravan and earn its gratitude.'}</p>${button(p.type === 'ruin' ? 'Plan expedition · 2 AP' : 'Visit · 2 AP', p.type === 'ruin' ? 'planExpedition' : 'visit', p.id, { disabled: busy || isEnded() || army.ap < 2 || Boolean(s.expedition) })}</article>`).join('');
+  const nearby = s.pois.filter(p => E.distance(p, army) <= 1 && !p.done && (!s.settings.fog||s.explored.includes(`${p.x},${p.y}`)));
+  $('nearby').innerHTML = nearby.map(p => `<article class="quest-card"><div class="eyebrow">${esc(titleCase(p.type))} · NEARBY</div><h3>${esc(p.name)}</h3><p>${p.type === 'ruin' ? 'Choose up to three heroes for a dangerous expedition.' : p.type === 'shrine' ? 'Recover strength and quiet troubled minds.' : p.type === 'watchtower' ? 'Survey the surrounding country.' : 'Escort the caravan and earn its gratitude.'}</p>${button(p.type === 'ruin' ? 'Plan expedition · 2 AP' : 'Visit · 2 AP', p.type === 'ruin' ? 'planExpedition' : 'visit', p.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || Boolean(s.expedition) })}</article>`).join('');
 }
 
 function personCard(p) {
@@ -422,14 +442,27 @@ function completedStoryMarkup() {
 function renderRealm() {
   const towns = s.cities.filter(c => c.owner === 'you');
   const known = s.cities.filter(c => c.owner !== 'you' && (!s.settings.fog || s.explored.includes(`${c.x},${c.y}`)));
-  $('panel-realm').innerHTML = `<div class="side-heading"><div class="eyebrow">LAND & ALLIANCES</div><h2>A living realm.</h2><span class="badge">${towns.length} settlements · ${Math.floor(s.gold)} gold</span></div>${realmOutlookMarkup()}<div class="section-label">YOUR SETTLEMENTS</div>${towns.map(c => `<article class="town-card" data-town-id="${esc(c.id)}"><div class="card-heading"><h3>${esc(c.name)}</h3><span class="chip">${esc(titleCase(c.specialty))}</span></div><p>Governor: ${c.governorId ? esc(named(c.governorId)) : 'Unappointed'}</p><p class="fine">${esc(Array.isArray(c.history) ? c.history.at(-1)?.text || c.history.at(-1) || 'A settlement with a future to write.' : '')}</p>${townProjectMarkup(c)}${button('Specialisation & history', 'cityDialog', c.id)}</article>`).join('') || '<p class="empty">Reclaim a settlement to restore your realm.</p>'}${known.length ? `<details><summary>Known neighbours · ${known.length}</summary>${known.map(c => `<div class="event"><strong>${esc(c.name)}</strong><p>${esc(titleCase(c.owner))} · ${c.guard} defenders</p>${townProjectMarkup(c,false)}<div class="card-actions">${button('Show on map', 'focusCity', c.id)}${button('Inspect settlement', 'cityDialog', c.id)}</div></div>`).join('')}</details>` : ''}<div class="section-label">RIVAL DYNASTIES</div>${s.rivals.map(r => `<article class="rival-card"><div class="card-heading"><h3>${esc(r.name)}</h3><span class="chip ${r.relation < 0 ? 'danger' : ''}">${r.relation >= 0 ? 'Friendly' : 'Wary'} · ${r.relation}</span></div><p><strong>${esc(r.ruler.name)}, ${r.ruler.age}</strong> · ${esc(r.ruler.trait)}</p><p class="fine">Heir: ${esc(r.heir.name)}, ${r.heir.age}<br>${esc(r.goal)}${r.truceUntil >= s.year ? `<br>Peace holds through year ${r.truceUntil}.` : '<br>No truce is in force.'}</p>${button('Open diplomacy', 'diplomacyDialog', r.id)}</article>`).join('')}<div class="section-label">OPPORTUNITIES</div>${s.quests.map(q => `<article class="quest-card"><strong>${q.done ? '✓ ' : ''}${esc(q.title)}</strong><p>${esc(q.description)}</p><small>${q.done ? 'Completed' : `Reward: ${esc(typeof q.reward === 'object' ? Object.entries(q.reward).map(([k,v])=>v+' '+k).join(', ') : q.reward+' gold')}`}</small></article>`).join('')}`;
+  $('panel-realm').innerHTML = `<div class="side-heading"><div class="eyebrow">LAND & ALLIANCES</div><h2>A living realm.</h2><span class="badge">${towns.length} settlements · ${Math.floor(s.gold)} gold</span></div>${realmOutlookMarkup()}<div class="section-label">YOUR SETTLEMENTS</div>${towns.map(c => `<article class="town-card" data-town-id="${esc(c.id)}"><div class="card-heading"><h3>${esc(c.name)}</h3><span class="chip">${esc(titleCase(c.specialty))}</span></div><p>Governor: ${c.governorId ? esc(named(c.governorId)) : 'Unappointed'}</p><p class="fine">${esc(Array.isArray(c.history) ? c.history.at(-1)?.text || c.history.at(-1) || 'A settlement with a future to write.' : '')}</p>${townProjectMarkup(c)}${button('Specialisation & history', 'cityDialog', c.id)}</article>`).join('') || '<p class="empty">Reclaim a settlement to restore your realm.</p>'}${known.length ? `<details><summary>Known neighbours · ${known.length}</summary>${known.map(c => `<div class="event"><strong>${esc(c.name)}</strong><p>${esc(titleCase(c.owner))} · ${c.guard} defenders</p>${townProjectMarkup(c,false)}<div class="card-actions">${button('Show on map', 'focusCity', c.id)}${button('Inspect settlement', 'cityDialog', c.id)}</div></div>`).join('')}</details>` : ''}`;
+}
+
+function renderDiplomacy(){
+  $('panel-diplomacy').innerHTML=`<div class="side-heading"><div class="eyebrow">NEIGHBOURING HOUSES</div><h2>Banners beyond your borders.</h2></div><div class="section-label">RIVAL DYNASTIES</div>${s.rivals.map(r => `<article class="rival-card"><div class="card-heading"><h3>${esc(r.name)}</h3><span class="chip ${r.relation < 0 ? 'danger' : ''}">${r.relation >= 0 ? 'Friendly' : 'Wary'} · ${r.relation}</span></div><p><strong>${esc(r.ruler.name)}, ${r.ruler.age}</strong> · ${esc(r.ruler.trait)}</p><p class="fine">Heir: ${esc(r.heir.name)}, ${r.heir.age}<br>${esc(r.goal)}${r.truceUntil >= s.year ? `<br>Peace holds through year ${r.truceUntil}.` : '<br>No truce is in force.'}</p>${button('Open diplomacy', 'diplomacyDialog', r.id)}</article>`).join('')}`;
+}
+function renderJournalQuests(){
+  $('journal-quests').innerHTML=`<div class="section-label">OPPORTUNITIES</div>${s.quests.map(q => `<article class="quest-card"><strong>${q.done ? '✓ ' : ''}${esc(q.title)}</strong><p>${esc(q.description)}</p><small>${q.done ? 'Completed' : `Reward: ${esc(typeof q.reward === 'object' ? Object.entries(q.reward).map(([k,v])=>v+' '+k).join(', ') : q.reward+' gold')}`}</small></article>`).join('')}`;
 }
 
 function renderChronicle() {
+  if(!hasCampaign()){
+    $('panel-chronicle').innerHTML=`<div class="side-heading"><div class="eyebrow">SAVES & RECOVERY</div><h2>${saveBlocked?'Your original save is preserved.':'Bring an existing dynasty.'}</h2></div><p>${saveBlocked?'This save could not be loaded. Export the preserved file before starting a new campaign, or import a valid campaign.':'Import a saved campaign or start a new household from the main menu.'}</p><div class="card-actions">${button('Import save','importSave')}${button('New campaign','setupDialog')}</div>${hasBackupSave()?`<div class="note"><p>An unreadable save is preserved for recovery.</p>${button('Export recovery backup','exportBackup')}</div>`:''}${hasLegacySave()?`<div class="note"><p>Your original prototype save is available.</p>${button('Import earlier household','legacyImport')}</div>`:''}`;
+    return;
+  }
   $('panel-chronicle').innerHTML = `<div class="side-heading"><div class="eyebrow">THE STORY SO FAR</div><h2>A history in the making.</h2></div><div class="stat-grid traditions">${Object.entries(s.traditions).map(([key, n]) => `<div class="stat"><strong>${n}</strong><small>${esc(titleCase(key))}</small></div>`).join('')}</div><div class="card-actions">${button('Yearly report', 'yearDialog')}${button('Dynasty chronicle', 'summaryDialog')}</div><div class="card-actions">${button('Export save', 'exportSave')}${button('Import save', 'importSave')}</div>${hasBackupSave() ? `<div class="note"><p>A previous unreadable save is preserved.</p>${button('Export recovery backup','exportBackup')}</div>`:''}${hasLegacySave() ? `<div class="note"><p>Your original prototype save is available.</p>${button('Import earlier household', 'legacyImport')}</div>` : ''}${completedStoryMarkup()}<div class="section-label">DEEDS & DECISIONS</div>${s.log.slice(0,80).map(e => `<div class="event"><small>YEAR ${e.year} · ${esc(titleCase(e.type || 'Story'))}</small>${esc(e.text)}</div>`).join('')}`;
 }
 
 function showDialog(mode, title, content, eyebrow = '', id = null) {
+  if(!$('game-dialog').open)dialogReturnTarget=$('management-dialog').open?activeTab:$('main-menu').open?'main':null;
+  shell?.closeAll();
   dialogMode = { mode, id };
   $('game-dialog').classList.toggle('legacy-modal',mode==='cards');
   $('dialog-feedback').hidden=true;
@@ -438,7 +471,13 @@ function showDialog(mode, title, content, eyebrow = '', id = null) {
   $('dialog-content').innerHTML = content;
   if (!$('game-dialog').open) $('game-dialog').showModal();
 }
-function closeDialog() { $('game-dialog').close(); dialogMode = null; }
+function restoreDialogOrigin(){
+  if($('game-dialog').open)return;
+  const target=dialogReturnTarget;dialogReturnTarget=null;dialogMode=null;
+  if(firstVisit||target==='main')shell?.openMainMenu();
+  else if(target)shell?.openPanel(target);
+}
+function closeDialog({restore=true}={}) {if(!restore)dialogReturnTarget=null;$('game-dialog').close();dialogMode=null;if(restore)restoreDialogOrigin();}
 function refreshDialog() {
   if (!dialogMode || !$('game-dialog').open) return;
   const { mode, id } = dialogMode;
@@ -492,11 +531,12 @@ function treeDialog() {
 
 function armyDialog() {
   const a = currentArmy(); if (!a) return;
-  showDialog('army', `${named(a.leaderId)}’s army`, `<div class="stat-grid"><div class="stat"><strong>${a.hp}</strong><small>Strength</small></div><div class="stat"><strong>${a.ap}</strong><small>Action points</small></div><div class="stat"><strong>${a.veteran}</strong><small>Veteran rank</small></div></div><h3>Composition</h3><p>Spears resist cavalry, bows pressure spears, and cavalry reach bow formations. Terrain and your commander also shape the outcome.</p><div class="stat-grid">${Object.entries(a.troops).map(([type, amount]) => `<div class="stat"><strong>${amount}</strong><small>${titleCase(type)}</small></div>`).join('')}</div><div class="card-actions">${['balanced','spear','bow','horse'].map(type => button(`${titleCase(type)} · 8 ◈`, 'setTroops', a.id, { arg: type, disabled: busy || isEnded() || s.gold < 8 || !nearHome(a), reason: 'Reorganise near a friendly town.' })).join('')}</div><p class="fine">Composition represents troop shares. Army strength determines how many remain fit to fight.</p><h3>Standing orders</h3><label>Retreat when strength falls below<select id="retreat-threshold">${[0,25,40].map(n => `<option value="${n}" ${a.retreatAt === n ? 'selected' : ''}>${n===0?'Never retreat automatically':n+'% strength'}</option>`).join('')}</select></label>${button('Set retreat order', 'retreatSelected', a.id, { disabled: busy || isEnded() })}<p class="fine">A safe retreat preserves your commander and surviving troops. Avoid getting cut off from friendly settlements.</p>`, 'COMMAND & PREPARATION', a.id);
+  const unavailable=Boolean(s.expedition?.armyId===a.id||s.expedition?.party?.includes(a.leaderId)||E.person(s,a.leaderId)?.awayUntil>=s.year);
+  showDialog('army', `${named(a.leaderId)}’s army`, `<div class="stat-grid"><div class="stat"><strong>${a.hp}</strong><small>Strength</small></div><div class="stat"><strong>${a.ap}</strong><small>Action points</small></div><div class="stat"><strong>${a.veteran}</strong><small>Veteran rank</small></div></div><h3>Composition</h3><p>Spears resist cavalry, bows pressure spears, and cavalry reach bow formations. Terrain and your commander also shape the outcome.</p><div class="stat-grid">${Object.entries(a.troops).map(([type, amount]) => `<div class="stat"><strong>${amount}</strong><small>${titleCase(type)}</small></div>`).join('')}</div><div class="card-actions">${['balanced','spear','bow','horse'].map(type => button(`${titleCase(type)} · 8 ◈`, 'setTroops', a.id, { arg: type, disabled: busy || isEnded() || unavailable || s.gold < 8 || !nearHome(a), reason: unavailable?'This commander is away or taking part in an expedition.':'Reorganise near a friendly town.' })).join('')}</div><p class="fine">Composition represents troop shares. Army strength determines how many remain fit to fight.</p><h3>Standing orders</h3><label>Retreat when strength falls below<select id="retreat-threshold">${[0,25,40].map(n => `<option value="${n}" ${a.retreatAt === n ? 'selected' : ''}>${n===0?'Never retreat automatically':n+'% strength'}</option>`).join('')}</select></label>${button('Set retreat order', 'retreatSelected', a.id, { disabled: busy || isEnded() || unavailable })}<p class="fine">A safe retreat preserves your commander and surviving troops. Avoid getting cut off from friendly settlements.</p>`, 'COMMAND & PREPARATION', a.id);
 }
 
 function recruitDialog() {
-  const available = s.people.filter(p => living(p) && !p.exiled && !(p.awayUntil>=s.year) && p.age >= 18 && ['Child','Commander'].includes(p.role) && !s.armies.some(a => a.leaderId === p.id));
+  const available = s.people.filter(p => living(p) && !p.exiled && !(p.awayUntil>=s.year) && !s.expedition?.party?.includes(p.id) && p.age >= 18 && ['Child','Commander'].includes(p.role) && !s.armies.some(a => a.leaderId === p.id));
   const towns = s.cities.filter(c => c.owner === 'you' && !s.armies.some(a => a.x === c.x && a.y === c.y));
   showDialog('recruit', 'Raise a family banner', `<p>Give an adult relative command of an army. Recruitment costs <strong>25 gold and one court decision</strong>.</p><div class="form-grid"><label>Commander<select id="recruit-person">${available.map(p => `<option value="${esc(p.id)}">${esc(p.name)} · martial ${p.attrs.martial} · leadership ${p.attrs.leadership}</option>`).join('') || '<option value="">No eligible adult</option>'}</select></label><label>Recruit at<select id="recruit-city">${towns.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') || '<option value="">No unoccupied friendly town</option>'}</select></label></div><p class="fine">Commanders must be an adult child or appointed commander, not already leading an army. The town’s tile must be free.</p>${button('Raise army · 25 ◈ + 1 court', 'recruitSelected', '', { primary: true, disabled: busy || isEnded() || !available.length || !towns.length || s.gold < 25 || s.court < 1 })}`, 'A NEW COMMAND');
 }
@@ -564,19 +604,7 @@ function setupDialog() {
   showDialog('setup', firstVisit ? 'Begin a dynasty.' : 'A new family story.', `<p>Choose the country, the pressure on your household, and the legacy you want to leave.</p><div class="legacy-preserved"><span aria-hidden="true">✦</span><p><strong>${cardProfile.unlocked.length} legacy cards stay in your collection.</strong><br>Every new campaign keeps your unlocks. Choose a new inheritance after starting.</p></div><div class="form-grid"><label>Starting country<select id="setup-scenario"><option value="valley" ${settings.scenario === 'valley' ? 'selected' : ''}>Willow Valley · rivers & villages</option><option value="highlands" ${settings.scenario === 'highlands' ? 'selected' : ''}>Amber Highlands · hills & forests</option><option value="crossroads" ${settings.scenario === 'crossroads' ? 'selected' : ''}>Old Crossroads · connected roads</option></select></label><label>Campaign pressure<select id="setup-difficulty"><option value="gentle" ${settings.difficulty === 'gentle' ? 'selected' : ''}>Gentle · room to grow</option><option value="standard" ${settings.difficulty === 'standard' ? 'selected' : ''}>Standard · a contested realm</option><option value="hard" ${settings.difficulty === 'hard' ? 'selected' : ''}>Hard · ambitious neighbours</option></select></label><label>Dynasty ambition<select id="setup-ambition"><option value="legacy" ${settings.ambition === 'legacy' ? 'selected' : ''}>Endure · three generations</option><option value="unify" ${settings.ambition === 'unify' ? 'selected' : ''}>Unite · claim every settlement</option><option value="prosper" ${settings.ambition === 'prosper' ? 'selected' : ''}>Prosper · wealth & three towns</option></select></label></div><details><summary>Adjust the pace</summary><div class="form-grid"><label>Actions per army each year<select id="setup-actions">${[6,8,10,12].map(n => `<option value="${n}" ${settings.actions === n ? 'selected' : ''}>${n} action points</option>`).join('')}</select></label><label>Ruler’s final year<select id="setup-lifespan">${[60,72,84].map(n => `<option value="${n}" ${settings.lifespan === n ? 'selected' : ''}>Age ${n}</option>`).join('')}</select></label><label class="checkbox-label"><input type="checkbox" id="setup-fog" ${settings.fog ? 'checked' : ''}> Discover the map as you explore</label></div><p class="fine">These settings tune the campaign’s pace. A move never spends a year of life.</p></details>${!firstVisit ? '<p class="warning">Starting replaces the current Dynasties save on this device. Export it first if you want to keep it.</p>' : ''}<div class="dialog-actions">${!firstVisit ? button('Export current save', 'exportSave') : ''}${button('Start campaign →', 'startCampaign', '', { primary: true })}</div>${hasLegacySave() ? `<p class="fine">Your earlier prototype save is still preserved.</p>${button('Import earlier household instead', 'legacyImport')}` : ''}`, 'CHOOSE YOUR BEGINNING');
 }
 
-function applyZoom() {
-  const w = 900 / zoom, h = 650 / zoom;
-  let cx = 450, cy = 325;
-  if (zoom > 1 && selectedTile) {
-    // Renderer uses an isometric centre; keep zoom centred within the map bounds.
-    cx = Math.max(w / 2, Math.min(900 - w / 2, 450 + (selectedTile.x - selectedTile.y) * 38));
-    cy = Math.max(h / 2, Math.min(650 - h / 2, 64 + (selectedTile.x + selectedTile.y) * 24));
-  }
-  $('map').setAttribute('viewBox', `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
-  $('zoom-reset').textContent = `${zoom.toFixed(1).replace('.0','')}×`;
-  $('zoom-out').disabled = zoom <= 1;
-  $('zoom-in').disabled = zoom >= 2;
-}
+function applyZoom(){ view?.resetView(); }
 
 function hasBackupSave(){try{return Boolean(localStorage.getItem(BACKUP_KEY));}catch{return false;}}
 function hasLegacySave() { try { return Boolean(localStorage.getItem(LEGACY_KEY)); } catch { return false; } }
@@ -586,70 +614,109 @@ function download(name, content, type) {
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function mutate(fn, { response = false, close = false } = {}) {
-  if (busy) return false;
-  lastFeedback = ''; $('dialog-feedback').hidden=true;
-  let ok;
-  try { ok = fn(); } catch (error) { console.error(error); feedback('That action could not be completed. Your campaign is still open.'); return false; }
-  if (!ok) { render(); refreshDialog(); feedback('That choice is not available right now. Check the requirements and remaining resources.'); return false; }
-  if (close) closeDialog();
-  if (response && !isEnded()) {
-    busy = true; render(); refreshDialog();
-    if($('game-dialog').open){$('dialog-content').querySelectorAll('button,input,select').forEach(control=>control.disabled=true);$('dialog-feedback').textContent='Rival armies are responding…';$('dialog-feedback').hidden=false;}
-    await sleep(220);
-    E.npc(s);
-    busy = false;
-  }
-  render(); refreshDialog();
-  if (isEnded() || (s.campaign.won && !s.campaign.continued)) campaignDialog();
+function transactionSnapshot(){return {state:structuredClone(s),logHead:s.log[0]};}
+function transactionMoment(before,learning=null){
+  const changed=s.cities.find(c=>{const old=before.state.cities.find(x=>x.id===c.id);return old&&old.owner!==c.owner&&(old.owner==='you'||c.owner==='you');});
+  if(changed)return {kind:'capture',faction:changed.owner==='you'?'you':'enemy',title:changed.owner==='you'?`${changed.name} joins your realm`:`${changed.name} has been taken`,description:changed.owner==='you'?'Your banner now flies over this settlement.':'Another banner flies above the town. Your dynasty can still reclaim it.'};
+  const index=s.log.indexOf(before.logHead),recent=index<0?s.log.slice(0,24):s.log.slice(0,index);
+  const battle=recent.find(e=>e.type==='battle');
+  if(battle)return {kind:'battle',title:'Banners meet in the valley',description:battle.text};
+  return learning;
+}
+function reopenDetail(previous){
+  if(!previous)return;
+  const {mode,id}=previous;
+  if(mode==='person')personDialog(id);else if(mode==='city')cityDialog(id);else if(mode==='diplomacy')diplomacyDialog(id);else if(mode==='army')armyDialog();else if(mode==='tree')treeDialog();else if(mode==='expedition'&&s.expedition)expeditionDialog();else if(mode==='report')yearDialog();else if(mode==='event'&&s.event)eventDialog();
+}
+async function presentMoment(before,learning=null){
+  const event=transactionMoment(before,learning),preference=shell.getSettings().moments;
+  if(!event||preference==='off'||preference==='important'&&event.kind!=='capture')return false;
+  const previous=dialogMode&&$('game-dialog').open?{...dialogMode}:null,origin=dialogReturnTarget;
+  closeDialog({restore:false});shell.closeAll();
+  await moments.play(event);
+  if(previous&&!isEnded()){reopenDetail(previous);dialogReturnTarget=origin;}
   return true;
 }
-
-async function confirmJourney() {
-  if (busy || isEnded() || s.expedition) return;
-  const initial = previewSelected();
-  if (!initial) return;
-  const armyId = s.selectedArmy;
-  const route = initial.path?.length ? initial.path : [{ ...selectedTile }];
-  busy = true; stopJourney = false; lastFeedback = '';
-  render();
-  for (let i = 0; i < route.length; i++) {
-    if (stopJourney || isEnded()) break;
-    const army = s.armies.find(a => a.id === armyId);
-    const step = route[i];
-    if (!army || army.hp <= 0 || !E.act(s, step.x, step.y, armyId)) break;
+async function mutate(fn,{response=false,close=false,learning=null}={}){
+  if(busy||!hasCampaign())return false;
+  const before=transactionSnapshot();lastFeedback='';$('dialog-feedback').hidden=true;
+  busy=true;render();
+  const lockedControls=[...$('dialog-content').querySelectorAll('button,input,select')].map(control=>({control,disabled:control.disabled}));
+  for(const {control} of lockedControls)control.disabled=true;
+  let ok=false;
+  try{
+    ok=fn();
+    if(!ok){feedback('That choice is not available right now. Check its requirements and your remaining resources.');return false;}
+    if(close)closeDialog({restore:false});
+    await view.transition(before.state,s);
+    if(response&&!isEnded()){
+      const previous=structuredClone(s);E.npc(s);await view.transition(previous,s);
+    }
     render();
-    await sleep(220);
-    E.npc(s);
-    render();
-    await sleep(220);
-    const moved = s.armies.find(a => a.id === armyId);
-    if (!moved || moved.x !== step.x || moved.y !== step.y || moved.hp <= 0) break;
-    const danger = s.enemies.some(e => E.distance(e, moved) <= 1 && !(s.rivals.find(r => r.id === e.faction)?.truceUntil >= s.year));
-    if (danger && i < route.length - 1) { lastFeedback = 'Journey paused: a rival is nearby. Review your next move.'; break; }
+    // Save the result before showing its optional presentation.
+    await presentMoment(before,learning);
+    return true;
+  }catch(error){console.error(error);feedback('That action could not be completed. Your campaign is still open.');return false;}
+  finally{
+    for(const {control,disabled} of lockedControls)if(control.isConnected)control.disabled=disabled;
+    busy=false;render();refreshDialog();
+    if(ok&&(isEnded()||(s.campaign.won&&!s.campaign.continued)))campaignDialog();
   }
-  busy = false; selectedTile = null;
-  render();
-  if (isEnded() || (s.campaign.won && !s.campaign.continued)) campaignDialog();
+}
+async function confirmJourney(){
+  if(busy||!hasCampaign()||isEnded()||s.expedition||document.querySelector('dialog[open]'))return;
+  const initial=previewSelected();if(!initial)return;
+  const before=transactionSnapshot(),armyId=s.selectedArmy,route=initial.path?.length?initial.path:[{...selectedTile}];
+  busy=true;stopJourney=false;lastFeedback='';render();
+  try{
+    for(let i=0;i<route.length;i++){
+      if(stopJourney||isEnded())break;
+      const army=s.armies.find(a=>a.id===armyId),step=route[i],previous=structuredClone(s);
+      if(!army||army.hp<=0||!E.act(s,step.x,step.y,armyId))break;
+      await view.transition(previous,s);render();
+      const response=structuredClone(s);E.npc(s);await view.transition(response,s);render();
+      const moved=s.armies.find(a=>a.id===armyId);
+      if(!moved||moved.x!==step.x||moved.y!==step.y||moved.hp<=0)break;
+      const danger=s.enemies.some(e=>E.distance(e,moved)<=1&&!(s.rivals.find(r=>r.id===e.faction)?.truceUntil>=s.year));
+      if(danger&&i<route.length-1){lastFeedback='Journey paused: a rival is nearby. Review your next move.';break;}
+    }
+    selectedTile=null;render();await presentMoment(before);
+  }finally{busy=false;render();if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();}
+}
+async function endYear(){
+  if(busy||!hasCampaign()||isEnded())return;
+  if(s.event){eventDialog();return;}
+  if(s.expedition){expeditionDialog();return;}
+  const before=transactionSnapshot();lastFeedback='';busy=true;render();
+  try{
+    if(!E.endYear(s)){feedback(s.last||'Resolve the current decision before ending the year.');return;}
+    selectedTile=null;await view.transition(before.state,s);render();await presentMoment(before);
+  }finally{busy=false;render();}
+  if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();else yearDialog();
 }
 
 async function handleAction(action, id, rawArg) {
+  if(busy)return;
+  if(firstVisit&&!['setupDialog','cardsDialog','skipCards','closeDialog','importSave','legacyImport','legacyConfirm','exportBackup','exportProfileBackup','recoverProfile','dismissCardNotice','startCampaign','continue','recovery'].includes(action))return;
+
   let arg = rawArg;
   if (rawArg?.startsWith('{')) { try { arg = JSON.parse(rawArg); } catch { return; } }
   const p = id ? E.person(s, id) : null;
   const guardedFamily=['chooseHeir','honor','birth','succeed','promise','resolveClaim','marry','recover','memorial'];
   if(guardedFamily.includes(action)){const info=familyInfo(action,id,arg);if(!info.allowed){feedback(info.reason);return;}}
   switch (action) {
-    case 'openRealm': closeDialog();activeTab='realm';render();$('panel-realm').scrollIntoView({behavior:'smooth',block:'start'});return;
-    case 'focusStory': closeDialog();renderStoryPanel();$('story-panel').scrollIntoView({behavior:'smooth',block:'center'});$('story-panel').focus({preventScroll:true});return;
+    case 'continue': if(hasCampaign()){shell.closeAll();closeDialog({restore:false});render();if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();}return;
+    case 'recovery': shell.openPanel('chronicle');return;
+    case 'openRealm': closeDialog({restore:false});shell.openPanel('realm');return;
+    case 'focusStory': closeDialog({restore:false});shell.openPanel('journal');$('story-panel').scrollIntoView({block:'nearest'});$('story-panel').focus({preventScroll:true});return;
     case 'buildProject': {const info=E.projectInfo(s,id,arg);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.buildProject(s,id,arg));return;}
     case 'enactEdict': {const info=E.edictInfo(s,id);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.enactEdict(s,id));return;}
     case 'resolveStory': await mutate(()=>E.resolveStory(s,id));return;
     case 'cardsDialog': cardsDialog(); return;
     case 'toggleCard': toggleCard(id); return;
     case 'dismissCardNotice': unlockNotices=[];renderCardNotices();return;
-    case 'skipCards': inheritancePrompt=false;closeDialog();render();return;
-    case 'sealCards': {if(busy)return;syncCards();if(E.sealLoadout(s,[...draftCards])){inheritancePrompt=false;lastFeedback='Inheritance sealed. These cards stay with this ruler until succession.';render();cardsDialog();}else feedback('Choose unlocked cards within the slot limits before sealing.');return;}
+    case 'skipCards': inheritancePrompt=false;closeDialog({restore:firstVisit});render();return;
+    case 'sealCards': {if(firstVisit||busy)return;syncCards();if(E.sealLoadout(s,[...draftCards])){inheritancePrompt=false;lastFeedback='Inheritance sealed. These cards stay with this ruler until succession.';render();cardsDialog();}else feedback('Choose unlocked cards within the slot limits before sealing.');return;}
     case 'exportProfileBackup': {let raw=profileRecoveryRaw;try{raw=localStorage.getItem(PROFILE_BACKUP_KEY)||raw;}catch{}if(raw)download('banner-season-collection-recovery.json',raw,'application/json');return;}
     case 'recoverProfile': {syncCards();try{localStorage.setItem(PROFILE_KEY,JSON.stringify(cardProfile));profileBlocked=false;}catch{}if(!persistProfile()){profileBlocked=true;feedback('The collection could not be saved. Export your campaign to keep recovered cards.');}else{render();cardsDialog();feedback('Recovered cards saved. Your original backup remains available.');}return;}
     case 'closeDialog': closeDialog(); return;
@@ -669,23 +736,23 @@ async function handleAction(action, id, rawArg) {
     case 'selectArmy': if (!busy) { E.selectArmy(s, id); selectedTile = null; lastFeedback = ''; render(); } return;
     case 'focusCity': {
       const c = s.cities.find(c => c.id === id); if (!c) return;
-      selectedTile = { x:c.x, y:c.y }; closeDialog(); render(); $('map').scrollIntoView({ behavior:'smooth', block:'center' }); return;
+      if(s.settings.fog&&!s.explored.includes(`${c.x},${c.y}`))return;selectedTile={x:c.x,y:c.y};closeDialog({restore:false});shell.closeAll();render();view?.focus(c.x,c.y);return;
     }
     case 'exportBackup': {try{const backup=localStorage.getItem(BACKUP_KEY);if(backup)download('banner-season-recovery-backup.json',backup,'application/json');}catch{}return;}
-    case 'exportSave': download(`banner-season-year-${s.year}.json`, JSON.stringify(campaignExport(),null,2), 'application/json'); return;
+    case 'exportSave': if(firstVisit)return;download(`banner-season-year-${s.year}.json`, JSON.stringify(campaignExport(),null,2), 'application/json'); return;
     case 'downloadChronicle': download('willow-dynasty-chronicle.txt', E.campaignSummary(s), 'text/plain'); return;
     case 'importSave': $('import-file').click(); return;
     case 'legacyImport': {
       showDialog('legacyConfirm', 'Return to your earlier household?', '<p>This imports your original prototype family into the expanded realm. Your original save stays untouched; the current Dynasties campaign is replaced.</p><div class="dialog-actions">'+button('Export current save','exportSave')+button('Import household','legacyConfirm','',{primary:true})+'</div>', 'EARLIER PROTOTYPE'); return;
     }
     case 'legacyConfirm': {
-      try { const legacy=JSON.parse(localStorage.getItem(LEGACY_KEY)); const imported=validateSave(E.migrate(legacy));syncCards();persistProfile();s=imported;draftRuler=null;saveBlocked=false;firstVisit=false; selectedTile=null; closeDialog(); lastFeedback='Your earlier household has arrived in the expanded realm.'; render(); } catch { feedback('That earlier save could not be imported. The original remains untouched.'); } return;
+      try { const legacy=JSON.parse(localStorage.getItem(LEGACY_KEY)); const imported=validateSave(E.migrate(legacy));syncCards();persistProfile();s=imported;view?.reset();draftRuler=null;saveBlocked=false;firstVisit=false; selectedTile=null; closeDialog({restore:false}); lastFeedback='Your earlier household has arrived in the expanded realm.'; render(); } catch { feedback('That earlier save could not be imported. The original remains untouched.'); } return;
     }
     case 'startCampaign': {
       if (busy) return;
       syncCards();persistProfile();
       s=E.fresh({scenario:$('setup-scenario').value,difficulty:$('setup-difficulty').value,ambition:$('setup-ambition').value,actions:Number($('setup-actions').value),lifespan:Number($('setup-lifespan').value),fog:$('setup-fog').checked});
-      firstVisit=false; saveBlocked=false; selectedTile=null; activeTab='household'; zoom=1; lastFeedback='A new household begins. Your legacy collection is preserved.';draftRuler=null;inheritanceRuler=s.ruler;inheritancePrompt=true;unlockNotices=[];closeDialog();render();cardsDialog();return;
+      view?.reset();firstVisit=false; saveBlocked=false; selectedTile=null; activeTab='household'; zoom=1; lastFeedback='A new household begins. Your legacy collection is preserved.';draftRuler=null;inheritanceRuler=s.ruler;inheritancePrompt=true;unlockNotices=[];closeDialog({restore:false});render();cardsDialog();return;
     }
     case 'chooseHeir': await mutate(()=>E.chooseHeir(s,id)); return;
     case 'honor': await mutate(()=>E.honor(s,id)); return;
@@ -696,7 +763,7 @@ async function handleAction(action, id, rawArg) {
     case 'marry': await mutate(()=>E.marry(s,id,arg)); return;
     case 'recover': await mutate(()=>E.recover(s,id,arg)); return;
     case 'memorial': await mutate(()=>E.memorial(s,id)); return;
-    case 'educationSelected': await mutate(()=>E.educate(s,id,$('education-choice').value)); return;
+    case 'educationSelected': await mutate(()=>E.educate(s,id,$('education-choice').value),{learning:{kind:'learning',title:`${p?.name||'A child'} begins a new lesson`,description:'A new education will shape their coming years.'}}); return;
     case 'roleSelected': await mutate(()=>E.assignRole(s,id,$('role-choice').value,$('role-city').value||null)); return;
     case 'heirloomSelected': await mutate(()=>E.transferHeirloom(s,id,$(`heirloom-${id}`).value)); return;
     case 'setTroops': await mutate(()=>E.setTroops(s,id,arg)); return;
@@ -716,44 +783,38 @@ async function handleAction(action, id, rawArg) {
     case 'expeditionChoice': {
       await mutate(()=>E.expeditionChoice(s,arg),{response:arg==='push'}); if(s.expedition)expeditionDialog();else closeDialog(); return;
     }
-    case 'resolveEvent': await mutate(()=>E.resolveEvent(s,id)); return;
+    case 'resolveEvent': {const ev=s.event;await mutate(()=>E.resolveEvent(s,id),{learning:ev?.id==='childhood'?{kind:'learning',title:`${named(ev.target)} finds a calling`,description:ev.choices.find(c=>c.id===id)?.detail}:null});return;}
     case 'continueCampaign': await mutate(()=>E.continueCampaign(s),{close:true}); return;
   }
 }
 
-$('map').addEventListener('click', event => {
-  if (busy) return;
-  const ownArmy=event.target.closest('[data-army]');
-  if(ownArmy && s.armies.some(a=>a.id===ownArmy.dataset.army)){E.selectArmy(s,ownArmy.dataset.army);selectedTile=null;lastFeedback='';render();return;}
-  const tile=event.target.closest('[data-x][data-y]');
-  if(tile){selectedTile={x:Number(tile.dataset.x),y:Number(tile.dataset.y)};lastFeedback='';render();}
+function selectMapTile(x,y,metadata={}){
+  if(busy||!hasCampaign()||document.querySelector('dialog[open]'))return;
+  if(metadata.armyId&&s.armies.some(a=>a.id===metadata.armyId)){E.selectArmy(s,metadata.armyId);selectedTile=null;}
+  else selectedTile={x,y};lastFeedback='';render();
+}
+$('map').addEventListener('click',event=>{
+  const tile=event.target.closest('[data-x][data-y]'),army=event.target.closest('[data-army]');
+  if(army){const a=s.armies.find(a=>a.id===army.dataset.army);if(a)selectMapTile(a.x,a.y,{armyId:a.id});return;}
+  if(tile)selectMapTile(Number(tile.dataset.x),Number(tile.dataset.y));
 });
-$('map').addEventListener('keydown', event => {
-  if(event.key==='Enter'||event.key===' '){const tile=event.target.closest('[data-x][data-y]');if(tile){event.preventDefault();tile.dispatchEvent(new MouseEvent('click',{bubbles:true}));if(!$('confirm-route').disabled)$('confirm-route').focus();}}
-});
-document.querySelector('.tabs').addEventListener('keydown',event=>{const tabs=[...document.querySelectorAll('[data-tab]')],index=tabs.indexOf(event.target);if(index<0)return;let next=index;if(event.key==='ArrowRight')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else return;event.preventDefault();activeTab=tabs[next].dataset.tab;render();tabs[next].focus();});
+$('map').addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){const tile=event.target.closest('[data-x][data-y]');if(tile){event.preventDefault();tile.dispatchEvent(new MouseEvent('click',{bubbles:true}));if(!$('confirm-route').disabled)$('confirm-route').focus();}}});
 $('confirm-route').onclick=confirmJourney;
 $('cancel-route').onclick=()=>{stopJourney=true;feedback('Stopping after the current response.');};
-$('end-year').onclick=()=>{
-  if(busy||isEnded())return;
-  if(s.event){eventDialog();return;}
-  if(s.expedition){expeditionDialog();return;}
-  lastFeedback='';
-  if(E.endYear(s)){selectedTile=null;render();if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();else yearDialog();}
-  else{render();feedback(s.last||'Resolve the current decision before ending the year.');}
-};
-$('commander').onclick=()=>{const p=currentPerson();if(p)personDialog(p.id);};
+$('end-year').onclick=endYear;
+$('commander').onclick=()=>{if(busy||!hasCampaign())return;const p=currentPerson();if(p)personDialog(p.id);};
 $('help').onclick=helpDialog;
 $('legacy-cards').onclick=cardsDialog;
 $('restart').onclick=()=>{if(!busy)setupDialog();};
-$('zoom-in').onclick=()=>{zoom=Math.min(2,zoom+.25);applyZoom();};
-$('zoom-out').onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom();};
-$('zoom-reset').onclick=()=>{zoom=1;applyZoom();};
-$('game-dialog').addEventListener('close',()=>{dialogMode=null;});
+$('zoom-in').onclick=()=>view?.zoom(.15);
+$('zoom-out').onclick=()=>view?.zoom(-.15);
+$('zoom-reset').onclick=()=>view?.resetView();
+$('rotate-left').onclick=()=>view?.rotate(-Math.PI/6);$('rotate-right').onclick=()=>view?.rotate(Math.PI/6);
+$('game-dialog').addEventListener('close',restoreDialogOrigin);
+$('game-dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
 document.addEventListener('toggle',event=>{const details=event.target;if(details.matches?.('[data-town-build]')){if(details.open)expandedTownProjects.add(details.dataset.townBuild);else expandedTownProjects.delete(details.dataset.townBuild);}},true);
 document.addEventListener('click',event=>{
-  const closer=event.target.closest('[data-close]');if(closer){closeDialog();return;}
-  const tab=event.target.closest('[data-tab]');if(tab){activeTab=tab.dataset.tab;render();return;}
+  const closer=event.target.closest('[data-close]');if(closer){if(!busy)closeDialog();return;}
   const filter=event.target.closest('[data-card-filter]');if(filter){cardFilter=filter.dataset.cardFilter;cardsDialog();return;}
   const target=event.target.closest('[data-action]');if(target&&!target.disabled)handleAction(target.dataset.action,target.dataset.id,target.dataset.arg);
 });
@@ -770,9 +831,17 @@ $('import-file').addEventListener('change',async event=>{
     // Keep the imported value in memory until the player confirms replacement.
     const content=`<p>Import year ${imported.year}, generation ${imported.generation}, led by ${esc(imported.people.find(p=>p.id===imported.ruler)?.name)}?</p><p>Your current Dynasties save will be replaced. Export it first if you want to keep it.</p><p>Your collection is kept. Any unlocked cards in this import are added only when you confirm.</p><div class="dialog-actions">${button('Export current save','exportSave')}<button id="confirm-import" class="primary">Import this campaign</button></div>`;
     showDialog('importConfirm','Continue another family story',content,'IMPORT CAMPAIGN');
-    $('confirm-import').onclick=()=>{syncCards();if(incomingProfile)cardProfile=E.mergeCardProfiles(cardProfile,incomingProfile);s=imported;draftRuler=null;saveBlocked=false;selectedTile=null;firstVisit=false;lastFeedback='Campaign imported successfully.';closeDialog();render();};
+    $('confirm-import').onclick=()=>{syncCards();if(incomingProfile)cardProfile=E.mergeCardProfiles(cardProfile,incomingProfile);s=imported;view?.reset();draftRuler=null;saveBlocked=false;selectedTile=null;firstVisit=false;lastFeedback='Campaign imported successfully.';closeDialog({restore:false});render();};
   }catch(error){showDialog('importError','Could not import that save',`<p>${esc(error.message)}</p><p>Your current campaign has not been changed.</p>${button('Keep playing','closeDialog')}`,'SAVE IMPORT');}
 });
-syncCards(false);
-render();
-if(firstVisit)setupDialog();
+shell=createGameShell({
+  onNavigate:name=>{activeTab=name;render();},
+  onAction:action=>handleAction(action),
+  onSetting:settings=>{view?.setSettings(settings);},
+  onInspectTile:(x,y)=>{shell.closeAll();selectMapTile(x,y);}
+});
+view=createCampaignView({host:$('campaign-scene-host'),svg:$('map'),notice:$('campaign-view-notice'),onTileSelect:selectMapTile,settings:shell.getSettings()});
+moments=createCampaignMoments({getPreference:()=>shell.getSettings().moments,getReducedMotion:()=>shell.getSettings().reducedMotion});
+window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics()})});
+window.addEventListener('pagehide',()=>{moments?.dispose();view?.dispose();shell?.dispose();});
+syncCards(false);render();shell.openMainMenu();

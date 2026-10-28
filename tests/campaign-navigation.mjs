@@ -1,0 +1,47 @@
+// Navigation adapter for the new bounded campaign shell. All helpers operate
+// visible UI controls; existing mechanics assertions remain in their own suites.
+export async function seedRegressionPreferences(context){
+  await context.addInitScript(()=>{if(!localStorage.getItem('banner-season-ui-v1'))localStorage.setItem('banner-season-ui-v1',JSON.stringify({renderer:'2d',moments:'off',reducedMotion:true}))});
+}
+async function open(page,id){return await page.locator(id).count()&&await page.locator(id).evaluate(e=>e.open)}
+export async function resumeCampaign(page){
+  await page.waitForFunction(()=>window.__bannerCampaign);
+  if(await open(page,'#main-menu')&&await page.locator('#menu-continue').isEnabled()){if(await page.locator('#menu-settings-panel').isVisible())await page.locator('#settings-back').click();await page.locator('#menu-continue').click();}
+}
+export async function closeCampaignDialogs(page){
+  for(const id of ['#game-dialog','#management-dialog','#main-menu'])if(await open(page,id)){
+    if(id==='#game-dialog')await page.locator('[data-close]').click();
+    else if(id==='#management-dialog')await page.keyboard.press('Escape');
+    else if(await page.locator('#menu-continue').isEnabled()){if(await page.locator('#menu-settings-panel').isVisible())await page.locator('#settings-back').click();await page.locator('#menu-continue').click();}
+  }
+}
+export async function mainMenu(page){
+  if(await open(page,'#main-menu')){if(await page.locator('#menu-settings-panel').isVisible())await page.locator('#settings-back').click();return;}
+  await closeCampaignDialogs(page);
+  await page.locator('#open-main-menu').click();
+}
+export async function newCampaign(page){await mainMenu(page);await page.locator('#restart').click()}
+export async function collection(page){await mainMenu(page);await page.locator('#legacy-cards').click()}
+export async function help(page){await mainMenu(page);await page.locator('#help').click()}
+export async function openPanel(page,name){
+  await resumeCampaign(page);
+  if(name==='chronicle'&&await open(page,'#main-menu')&&await page.locator('#menu-continue').isDisabled()){await page.locator('#menu-recovery').click();return;}
+  if(await open(page,'#game-dialog'))await page.locator('[data-close]').click();
+  if(await open(page,'#management-dialog'))await page.locator(`[data-tab="${name}"]`).click();
+  else await page.locator(`[data-shell-panel="${name}"]`).click();
+}
+const panelActions={
+  household:['personDialog','chooseHeir','honor','succeed','birth','treeDialog','recruitDialog','recoverDialog'],
+  realm:['cityDialog','buildProject','enactEdict'],
+  diplomacy:['diplomacyDialog'],
+  chronicle:['exportSave','legacyImport','exportBackup','downloadChronicle','yearDialog','summaryDialog'],
+  journal:['visit','planExpedition','resolveStory']
+};
+export async function revealAction(page,name,selector){
+  await resumeCampaign(page);
+  if(await page.locator(selector).filter({visible:true}).count())return;
+  if(name==='cardsDialog'){await collection(page);return;}
+  const panel=Object.entries(panelActions).find(([,actions])=>actions.includes(name))?.[0];
+  if(panel)await openPanel(page,panel);
+}
+export async function afterReload(page){await resumeCampaign(page)}

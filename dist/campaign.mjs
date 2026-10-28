@@ -54,7 +54,7 @@ export function campaignActionInfo(s, action, target) {
     if(action==='trade')return actionResult(s.gold>=15&&s.court>=1&&!(rival.tradeUntil>=s.year),rival.tradeUntil>=s.year?'Trade is already active.':'Requires 15 gold and 1 court decision.','15 gold · 1 court','Open trade');
     if(action==='truce')return actionResult(s.gold>=25&&s.court>=1&&!(rival.truceUntil>=s.year),rival.truceUntil>=s.year?'A truce is already in effect.':'Requires 25 gold and 1 court decision.','25 gold · 1 court','Five-year truce');
     if(action==='alliance')return actionResult(s.gold>=40&&s.court>=1&&rival.relation>=0&&!(rival.allianceUntil>=s.year),rival.allianceUntil>=s.year?'Alliance is already in effect.':rival.relation<0?'Improve relations to at least 0 first.':'Requires 40 gold and 1 court decision.','40 gold · 1 court','Ten-year alliance');
-    const guest=living(s).find(p=>available(s,p)&&p.id!==s.ruler&&p.id!==s.heir&&p.age>=18&&['Child','Diplomat'].includes(p.role)&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id));
+    const guest=living(s).find(p=>available(s,p)&&!s.expedition?.party?.includes(p.id)&&p.id!==s.ruler&&p.id!==s.heir&&p.age>=18&&['Child','Diplomat'].includes(p.role)&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id));
     return actionResult(guest&&s.court>=1,guest?'Requires 1 court decision.':'Requires a free adult relative or diplomat who is not heir.','1 court · 3 years abroad',guest?`Send ${guest.name} as a court ward`:'Exchange a court ward');
   }
   const a=armyFor(s,typeof target==='object'?target?.armyId:null);
@@ -81,7 +81,7 @@ export function diplomacy(s,rivalId,action='trade') {
   if(action==='truce'){s.gold-=25;spendCourt(s);r.truceUntil=s.year+5;r.relation=clamp(r.relation+20,-100,100);note(s,`${r.name} agrees to peace through year ${r.truceUntil}. Their armies will not attack while the truce lasts.`, 'diplomacy');}
   if(action==='alliance'){s.gold-=40;spendCourt(s);r.allianceUntil=s.year+10;recordCardEvent(s,'alliance',{rivalId:r.id});r.truceUntil=Math.max(r.truceUntil,s.year+10);r.relation=clamp(r.relation+30,-100,100);note(s,`${r.name} swears a ten-year alliance. Peace, annual gifts and support on expeditions follow.`, 'diplomacy');}
   if(action==='hostage'){
-    const p=living(s).find(p=>available(s,p)&&p.id!==s.ruler&&p.id!==s.heir&&p.age>=18&&['Child','Diplomat'].includes(p.role)&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id));
+    const p=living(s).find(p=>available(s,p)&&!s.expedition?.party?.includes(p.id)&&p.id!==s.ruler&&p.id!==s.heir&&p.age>=18&&['Child','Diplomat'].includes(p.role)&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id));
     if(!p)return false;spendCourt(s);p.awayUntil=s.year+2;p.guestOf=r.id;r.relation=clamp(r.relation+25,-100,100);r.truceUntil=Math.max(r.truceUntil,s.year+3);note(s,`${p.name} joins ${r.name} as an honoured court ward for three years, guaranteeing peace while abroad.`, 'diplomacy');
   }
   return true;

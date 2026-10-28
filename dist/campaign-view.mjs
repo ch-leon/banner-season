@@ -1,0 +1,67 @@
+import {renderMap} from './map-view.mjs';
+
+/** Bridges the unchanged campaign model to either presentation. Owns no game state. */
+export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeChange=()=>{},settings={}}){
+  let preferences={renderer:'3d',reducedMotion:false,...settings};
+  let scene=null,loading=false,fallback=false,disposed=false,request=0,transitioning=false;
+  let current=null,options={},pending=null,svgZoom=1;
+  const visible=(s,a)=>a.friendly||!s.settings?.fog||s.explored?.includes(`${a.x},${a.y}`);
+  function show(mode){host.hidden=mode!=='3d';svg.hidden=mode==='3d';host.dataset.loading=String(loading);onModeChange(mode);}
+  function paintSVG(){if(!current)return;svg.innerHTML=renderMap(current,options);applySVGZoom();}
+  function applySVGZoom(){const w=900/svgZoom,h=650/svgZoom;svg.setAttribute('viewBox',`${450-w/2} ${325-h/2} ${w} ${h}`);}
+  function fail(){
+    if(disposed)return;
+    fallback=true;loading=false;scene?.dispose();scene=null;request++;
+    if(notice){notice.hidden=false;notice.textContent='3D is unavailable. Your campaign continues on the 2D map. To retry, switch to 2D and back to 3D in Settings.';}
+    paintSVG();show('2d');
+  }
+  async function start(){
+    if(disposed||loading||scene||preferences.renderer!=='3d')return;
+    const own=++request;loading=true;paintSVG();show('2d');
+    try{
+      const {createScene}=await import('./scene-3d.mjs');
+      if(disposed||own!==request||preferences.renderer!=='3d')return;
+      // Reveal before construction so ResizeObserver sees the real map bounds.
+      host.hidden=false;
+      scene=createScene(host,{onTileSelect,reducedMotion:preferences.reducedMotion,onError:fail});
+      if(current)scene.setState(current,{selected:options.selectedTile,route:options.preview?.path||[],reachable:options.reachable||[]});
+      loading=false;fallback=false;if(notice)notice.hidden=true;show('3d');
+    }catch{if(own===request)fail();}
+  }
+  function update(s,nextOptions={}){
+    if(disposed)return;
+    if(transitioning){pending={state:s,options:nextOptions};return;}
+    current=s;options=nextOptions;
+    if(scene){scene.setState(s,{selected:options.selectedTile,route:options.preview?.path||[],reachable:options.reachable||[]});show('3d');}
+    else {paintSVG();show('2d');if(preferences.renderer==='3d'&&!fallback)start();}
+  }
+  async function transition(before,after,nextOptions={}){
+    if(disposed)return;
+    if(!scene||preferences.reducedMotion){update(after,nextOptions);return;}
+    transitioning=true;pending=null;
+    try{
+      scene.setState(before,{selected:nextOptions.selectedTile,route:nextOptions.preview?.path||[],reachable:[]});
+      const old=new Map([...(before.armies||[]).map(a=>({...a,friendly:true})),...(before.enemies||[]).map(a=>({...a,friendly:false}))].map(a=>[a.id,a]));
+      const moves=[...(after.armies||[]).map(a=>({...a,friendly:true})),...(after.enemies||[]).map(a=>({...a,friendly:false}))]
+        .filter(a=>{const p=old.get(a.id);return p&&(p.x!==a.x||p.y!==a.y)&&visible(before,p)&&visible(after,a);});
+      await Promise.all(moves.map(a=>scene?.animateMove(a.id,old.get(a.id),a,{duration:340})));
+    }finally{
+      transitioning=false;
+      const queued=pending;pending=null;
+      update(queued?.state||after,queued?.options||nextOptions);
+    }
+  }
+  function setSettings(next){
+    const previous=preferences;preferences={...preferences,...next};
+    if(previous.renderer===preferences.renderer&&previous.reducedMotion===preferences.reducedMotion&&!fallback)return;
+    request++;loading=false;fallback=false;scene?.dispose();scene=null;
+    if(notice)notice.hidden=true;
+    if(current)update(current,options);
+  }
+  function reset(){request++;loading=false;fallback=false;scene?.dispose();scene=null;current=null;pending=null;svgZoom=1;if(notice)notice.hidden=true;}
+  function zoom(delta){if(scene)scene.zoom(delta);else{svgZoom=Math.max(1,Math.min(2,svgZoom+delta));applySVGZoom();}}
+  function resetView(){svgZoom=1;if(scene)scene.resetView();else applySVGZoom();}
+  function dispose(){if(disposed)return;disposed=true;request++;scene?.dispose();scene=null;pending=null;}
+  return {update,transition,setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus:(x,y)=>scene?.focus(x,y),dispose,
+    getDiagnostics:()=>({renderer:scene?'3d':'2d',loading,fallback,transitioning,scene:scene?.getDiagnostics()||null})};
+}

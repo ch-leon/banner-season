@@ -68,7 +68,7 @@ export function renderMap(s, options = {}) {
     if (known && tile.road) {
       for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
         const other=tileMap.get(key(tile.x+dx,tile.y+dy));
-        if (other?.road) {const q=point(other.x,other.y);tileShapes.push(`<path d="M${p.x} ${p.y}L${(p.x+q.x)/2} ${(p.y+q.y)/2}" stroke="#d9c99d" stroke-width="10" fill="none"/>`);}
+        if (other?.road && visible(other.x,other.y)) {const q=point(other.x,other.y);tileShapes.push(`<path d="M${p.x} ${p.y}L${(p.x+q.x)/2} ${(p.y+q.y)/2}" stroke="#d9c99d" stroke-width="10" fill="none"/>`);}
       }
       tileShapes.push(`<ellipse cx="${p.x}" cy="${p.y}" rx="7" ry="4" fill="#d9c99d"/>`);
     }

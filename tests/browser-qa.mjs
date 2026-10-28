@@ -1,3 +1,4 @@
+import {seedRegressionPreferences,afterReload,closeCampaignDialogs,mainMenu,newCampaign,openPanel,revealAction} from './campaign-navigation.mjs';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
@@ -5,6 +6,7 @@ import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mj
 const BASE = process.env.BANNER_QA_URL || 'http://127.0.0.1:4173';
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox']});
 const context = await browser.newContext({viewport: {width: 1440, height: 1000}, reducedMotion: 'reduce'});
+await seedRegressionPreferences(context);
 const page = await context.newPage();
 const errors = [];
 const failures = [];
@@ -36,12 +38,12 @@ async function fixture(mutator) {
   }, {source: ''});
   mutator(state.state);
   await page.evaluate(({key, state}) => localStorage.setItem(key, JSON.stringify(state)), {key: record.key, state: state.state});
-  await page.reload();
+  await page.reload();await afterReload(page);
   await page.waitForTimeout(100);
   return state.state;
 }
 
-await page.goto(BASE, {waitUntil: 'networkidle'});
+await page.goto(BASE, {waitUntil: 'networkidle'});await newCampaign(page);
 await test('v2 modules load', async () => {
   const state = await page.evaluate(async () => (await import('./engine.mjs')).fresh());
   assert.equal(state.version, 2);
@@ -50,13 +52,15 @@ await test('v2 modules load', async () => {
 
 
 async function closeModal() {
-  if (await page.locator('#game-dialog').evaluate(el => el.open)) await page.locator('[data-close]').click();
+  await closeCampaignDialogs(page);
 }
 async function clickAction(action, id, arg) {
   let selector = `[data-action="${action}"]`;
   if (id !== undefined) selector += `[data-id="${id}"]`;
   if (arg !== undefined) selector += `[data-arg="${arg}"]`;
+  await revealAction(page,action,selector);
   await page.locator(selector).filter({visible: true}).first().click();
+  if(action==='chooseHeir')await closeCampaignDialogs(page);
   // These regression cases test existing gameplay without optional legacy bonuses.
   // Dedicated cards-browser.mjs verifies the complete inheritance-selection flow.
   if (['startCampaign', 'succeed'].includes(action)) {
@@ -172,7 +176,7 @@ await test('army recruitment, composition and retreat orders', async () => {
 });
 await test('town specialization and diplomacy have concrete effects', async () => {
   await freshFixture(state=>state.rivals.find(r=>r.id==='cedar').relation=10);
-  await page.locator('[data-tab="realm"]').click();
+  await openPanel(page,'realm');
   const city=(await saved()).state.cities.find(c=>c.owner==='you');
   await clickAction('cityDialog',city.id);await clickAction('specialize',city.id,'trade');
   assert.equal((await saved()).state.cities.find(c=>c.id===city.id).specialty,'trade');await closeModal();
@@ -182,7 +186,7 @@ await test('town specialization and diplomacy have concrete effects', async () =
   await clickAction('diplomacy','cedar','truce');
   assert.ok((await saved()).state.rivals.find(r=>r.id==='cedar').truceUntil>=5);
   await advanceYear();
-  await page.locator('[data-tab="realm"]').click();await clickAction('diplomacyDialog','cedar');
+  await openPanel(page,'realm');await clickAction('diplomacyDialog','cedar');
   await clickAction('diplomacy','cedar','alliance');
   assert.ok((await saved()).state.rivals.find(r=>r.id==='cedar').allianceUntil>=10);
   await closeModal();
@@ -212,8 +216,8 @@ await test('save reload, export/import, malformed import safety', async () => {
   await freshFixture();
   await clickAction('chooseHeir','aki');
   const before=(await saved()).state;
-  await page.reload();assert.equal((await saved()).state.heir,'aki');
-  await page.locator('[data-tab="chronicle"]').click();
+  await page.reload();await afterReload(page);assert.equal((await saved()).state.heir,'aki');
+  await openPanel(page,'chronicle');
   const downloadPromise=page.waitForEvent('download');await clickAction('exportSave');
   const download=await downloadPromise;assert.match(download.suggestedFilename(),/banner-season.*\.json/);
   const exported=await download.path();assert.ok(exported);
@@ -240,7 +244,7 @@ await test('desktop/mobile layout and keyboard dialog controls', async () => {
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:'/tmp/banner-v2-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  await page.locator('#help').focus();await page.keyboard.press('Enter');
+  await mainMenu(page);await page.locator('#help').focus();await page.keyboard.press('Enter');
   assert.equal(await page.locator('#game-dialog').evaluate(el=>el.open),true);
   await page.screenshot({path:'/tmp/banner-v2-mobile-dialog.png',fullPage:true});
   const dialogBox=await page.locator('#game-dialog').boundingBox();assert.ok(dialogBox.x>=0&&dialogBox.x+dialogBox.width<=391);
@@ -251,7 +255,7 @@ await test('desktop/mobile layout and keyboard dialog controls', async () => {
 await test('all scenarios create playable maps from setup UI', async () => {
   await page.setViewportSize({width:1440,height:1000});
   for(const scenario of ['valley','highlands','crossroads']) {
-    await page.locator('#restart').click();await page.locator('#setup-scenario').selectOption(scenario);await clickAction('startCampaign');
+    await newCampaign(page);await page.locator('#setup-scenario').selectOption(scenario);await clickAction('startCampaign');
     assert.equal((await saved()).state.settings.scenario,scenario);assert.equal(await page.locator('.map-tile').count(),121);
   }
 });
@@ -259,7 +263,7 @@ await test('legacy household import preserves original save', async () => {
   const legacy={version:1,year:7,generation:2,gold:55,court:2,ruler:'ren',heir:null,nextId:8,lastBirth:3,army:{x:2,y:6,hp:80,ap:6},people:[{id:'hana',name:'Hana',age:48,trait:'Steadfast',skill:5,parent:null,resentment:0,role:'Mentor'},{id:'ren',name:'Ren',age:25,trait:'Ambitious',skill:5,parent:'hana',resentment:0,role:'Ruler'}],log:[{year:6,text:'Ren inherited the banner.'}]};
   const raw=JSON.stringify(legacy);
   await page.evaluate(value=>localStorage.setItem('banner-season-generations-v1',value),raw);
-  await page.reload();await page.locator('[data-tab="chronicle"]').click();
+  await page.reload();await afterReload(page);await openPanel(page,'chronicle');
   await clickAction('legacyImport');await clickAction('legacyConfirm');
   const state=(await saved()).state;
   assert.equal(state.year,7);assert.equal(state.ruler,'ren');assert.equal(state.people.find(p=>p.id==='ren').age,25);
@@ -268,12 +272,12 @@ await test('legacy household import preserves original save', async () => {
 await test('corrupt saved campaign is preserved for recovery', async () => {
   const corrupted='{"version":2,"year":44,"people":[]}';
   await page.evaluate(raw=>localStorage.setItem('banner-season-dynasties-v2',raw),corrupted);
-  await page.reload();
+  await page.reload();await afterReload(page);
   const contents=await page.evaluate(()=>Object.keys(localStorage).map(k=>({key:k,value:localStorage.getItem(k)})));
   assert.ok(contents.some(v=>v.value===corrupted),'corrupt original retained verbatim');
-  await closeModal();await page.locator('[data-tab="chronicle"]').click();
+  await closeModal();await openPanel(page,'chronicle');
   assert.ok((await page.locator('#panel-chronicle').innerText()).toLowerCase().includes('recover'));
-  await page.locator('#restart').click();await clickAction('startCampaign');
+  await newCampaign(page);await clickAction('startCampaign');
   assert.equal((await saved()).state.version,2);
 });
 await test('no uncaught browser errors', async()=>assert.deepEqual(errors,[]));

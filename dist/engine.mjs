@@ -29,7 +29,7 @@ const enemyAt = (s,x,y) => s.enemies.find(e => e.hp > 0 && e.x === x && e.y === 
 const ownedAt = (s,x,y,except) => s.armies.find(a => a.id !== except && a.hp > 0 && a.x === x && a.y === y);
 const nearHome = (s,a) => ownedCities(s).find(c => distance(c,a) <= 1);
 const safeTile = (s,p,armyId) => !isBlocked(s,p.x,p.y) && !enemyAt(s,p.x,p.y) && !ownedAt(s,p.x,p.y,armyId);
-const acting = (s,a) => canPlay(s) && a && a.hp > 0 && person(s,a.leaderId) && person(s,a.leaderId).role !== 'Deceased' && person(s,a.leaderId).role !== 'Rebel' && !(person(s,a.leaderId).awayUntil >= s.year);
+const acting = (s,a) => canPlay(s) && a && a.hp > 0 && person(s,a.leaderId) && person(s,a.leaderId).role !== 'Deceased' && person(s,a.leaderId).role !== 'Rebel' && !(person(s,a.leaderId).awayUntil >= s.year) && !s.expedition?.party?.includes(a.leaderId);
 
 function reveal(s,a,radius=2) {
   const seen = new Set(s.explored || []);
@@ -246,7 +246,7 @@ export function npc(s) {
 export function selectArmy(s,id) { if(!s.armies.some(a=>a.id===id))return false;s.selectedArmy=id;return true; }
 export function recruitArmy(s,personId,cityId) {
   const p=person(s,personId),c=s.cities.find(c=>c.id===cityId);
-  if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||p.awayUntil>=s.year||!c||c.owner!=='you'||s.gold<25||s.court<1)return false;
+  if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||p.awayUntil>=s.year||s.expedition?.party?.includes(p.id)||!c||c.owner!=='you'||s.gold<25||s.court<1)return false;
   const spots=[{x:c.x,y:c.y},...NEIGHBOURS.map(d=>({x:c.x+d.x,y:c.y+d.y}))].filter(t=>safeTile(s,t));if(!spots.length)return false;
   s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,s.settings.actions);s.armies.push(a);s.selectedArmy=a.id;reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
 }

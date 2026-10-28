@@ -1,3 +1,4 @@
+import {seedRegressionPreferences,afterReload,closeCampaignDialogs,newCampaign,collection,openPanel,revealAction} from './campaign-navigation.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
@@ -5,7 +6,7 @@ import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mj
 const BASE=process.env.BANNER_QA_URL||'http://127.0.0.1:4173';
 const GAME='banner-season-dynasties-v2',PROFILE='banner-season-legacy-v1';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
-const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'}),page=await context.newPage();
+const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});await seedRegressionPreferences(context);const page=await context.newPage();
 page.setDefaultTimeout(10000);
 const results=[],errors=[];
 page.on('pageerror',e=>errors.push(e.message));
@@ -13,16 +14,16 @@ page.on('console',m=>{if(m.type()==='error'&&!m.location().url.includes('favicon
 const state=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),GAME);
 const profile=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),PROFILE);
 async function test(name,fn){try{await fn();results.push({name,passed:true});console.log('PASS '+name)}catch(e){results.push({name,passed:false,error:e.message});console.log('FAIL '+name+': '+e.message);await page.screenshot({path:`/tmp/banner-realm-fail-${results.filter(r=>!r.passed).length}.png`,fullPage:true}).catch(()=>{})}}
-async function action(name,id,arg){let q=`[data-action="${name}"]`;if(id!==undefined)q+=`[data-id="${id}"]`;if(arg!==undefined)q+=`[data-arg="${arg}"]`;await page.locator(q).filter({visible:true}).first().click()}
-async function close(){if(await page.locator('#game-dialog').evaluate(e=>e.open))await page.locator('[data-close]').click()}
-async function realm(){await close();await page.locator('[data-tab="realm"]').click()}
-async function replace(s){await page.evaluate(({k,s})=>localStorage.setItem(k,JSON.stringify(s)),{k:GAME,s});await page.reload();await realm()}
+async function action(name,id,arg){let q=`[data-action="${name}"]`;if(id!==undefined)q+=`[data-id="${id}"]`;if(arg!==undefined)q+=`[data-arg="${arg}"]`;await revealAction(page,name,q);await page.locator(q).filter({visible:true}).first().click()}
+async function close(){await closeCampaignDialogs(page)}
+async function realm(){await close();await openPanel(page,'realm')}
+async function replace(s){await page.evaluate(({k,s})=>localStorage.setItem(k,JSON.stringify(s)),{k:GAME,s});await page.reload();await afterReload(page);await realm()}
 async function fixture(fn=()=>{}){const s=await page.evaluate(async()=>{const E=await import('./engine.mjs');const s=E.fresh({difficulty:'gentle',fog:false,lifespan:84});s.enemies=[];s.gold=500;return s});fn(s);await replace(s);return s}
 async function settleEvent(){if((await state()).event){await close();await page.locator('#end-year').click();await page.locator('[data-action="resolveEvent"]:not(:disabled)').first().click()}await close()}
 async function advance(){await settleEvent();const before=await state();await page.locator('#end-year').click();const after=await state();assert.equal(after.year,before.year+1);await close();return after}
 async function view(){return page.evaluate(async k=>{const E=await import('./engine.mjs'),s=JSON.parse(localStorage.getItem(k));return{outlook:E.realmOutlook(s),story:E.storyView(s),buildings:E.BUILDINGS,edicts:E.EDICTS}},GAME)}
 async function build(city,id){const detail=page.locator(`[data-town-build="${city}"]`);if(await detail.count()&&!await detail.evaluate(e=>e.open))await detail.locator('summary').click();await action('buildProject',city,id)}
-await page.goto(BASE,{waitUntil:'networkidle'});
+await page.goto(BASE,{waitUntil:'networkidle'});await newCampaign(page);
 await page.locator('#setup-difficulty').selectOption('gentle');await action('startCampaign');await action('skipCards');await realm();
 
 await test('realm outlook and project orders are discoverable, cost exact resources and never age heroes',async()=>{
@@ -40,7 +41,7 @@ await test('one edict locks per year and announced incoming weather matches next
   const before=await state(),forecast=(await view()).outlook.next.id;
   await action('enactEdict','prosperity');let after=await state();assert.equal(after.gold,before.gold);assert.equal(after.court,before.court-1);
   assert.equal(after.realm.edict.id,'prosperity');assert.equal(await page.locator('[data-action="enactEdict"]:not(:disabled)').count(),0);
-  const saved=structuredClone(after);await page.reload();await realm();assert.deepEqual(await state(),saved);
+  const saved=structuredClone(after);await page.reload();await afterReload(page);await realm();assert.deepEqual(await state(),saved);
   after=await advance();assert.equal(after.realm.condition,forecast);assert.equal(after.realm.edict,null);
   assert.equal(after.realm.towns[before.cities.find(c=>c.owner==='you').id].project.remaining,1);
   assert.ok(after.yearReport.some(x=>/prosperity/i.test(typeof x==='string'?x:x.text)));
@@ -72,14 +73,14 @@ await test('occupation pauses a project and friendly recapture resumes it',async
   assert.equal((await state()).realm.towns[city.id].project.remaining,1);
 });
 await test('story choices wait freely, branch, and complete through legal yearly play',async()=>{
-  await fixture();await advance();let info=(await view()).story;assert.ok(info?.ready);assert.equal(await page.locator('#story-panel').isVisible(),true);
+  await fixture();await advance();let info=(await view()).story;assert.ok(info?.ready);await openPanel(page,'journal');assert.equal(await page.locator('#story-panel').isVisible(),true);
   const starting=structuredClone(await state()),first=info.choices.find(c=>c.allowed);assert.ok(first);
   await action('resolveStory',first.id);let waiting=(await view()).story;assert.equal(waiting.ready,false);assert.equal(waiting.due,starting.year+2);
-  const branch1=structuredClone(await state());await page.reload();assert.deepEqual((await state()).stories,branch1.stories);
+  const branch1=structuredClone(await state());await page.reload();await afterReload(page);assert.deepEqual((await state()).stories,branch1.stories);
   await advance();assert.equal((await view()).story.ready,false);await advance();info=(await view()).story;assert.equal(info.ready,true);
   const followup=info.text;await action('resolveStory',info.choices.find(c=>c.allowed).id);
-  const completed=await state();assert.ok(completed.stories.completed.length>=1);await page.reload();assert.deepEqual((await state()).stories,completed.stories);assert.equal((await state()).gold,completed.gold);
-  await page.locator('[data-tab="chronicle"]').click();assert.ok((await page.locator('#panel-chronicle').innerText()).includes(info.title));
+  const completed=await state();assert.ok(completed.stories.completed.length>=1);await page.reload();await afterReload(page);assert.deepEqual((await state()).stories,completed.stories);assert.equal((await state()).gold,completed.gold);
+  await openPanel(page,'chronicle');assert.ok((await page.locator('#panel-chronicle').innerText()).includes(info.title));
   await replace(starting);const alternate=(await view()).story.choices.find(c=>c.allowed&&c.id!==first.id);assert.ok(alternate);await action('resolveStory',alternate.id);await advance();await advance();
   assert.notEqual((await view()).story.text,followup,'first decision changes followup text');
 });
@@ -93,21 +94,21 @@ await test('succession carries projects and the waiting story without granting l
   await fixture();const city=(await state()).cities.find(c=>c.owner==='you');await build(city.id,'infirmary');await advance();
   await action('resolveStory',(await view()).story.choices.find(c=>c.allowed).id);await settleEvent();
   const s=await state();s.heir='ren';s.people.find(p=>p.id==='ren').age=20;s.court=3;await replace(s);
-  const before=await state();await page.locator('[data-tab="household"]').click();await action('succeed');await action('skipCards');
+  const before=await state();await openPanel(page,'household');await action('succeed');await action('skipCards');
   const after=await state();assert.equal(after.ruler,'ren');assert.deepEqual(after.realm,before.realm);assert.deepEqual(after.stories,before.stories);
 });
 await test('export/import round trip preserves realm story and permanent card collection',async()=>{
-  await close();await page.locator('[data-tab="chronicle"]').click();const before=await state(),collection=await profile();
+  await close();await openPanel(page,'chronicle');const before=await state(),collection=await profile();
   const downloading=page.waitForEvent('download');await action('exportSave');const d=await downloading,exported=JSON.parse(await readFile(await d.path(),'utf8'));
   assert.deepEqual(exported.realm,before.realm);assert.deepEqual(exported.stories,before.stories);
   await page.locator('#import-file').setInputFiles({name:'realm-roundtrip.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});await page.locator('#confirm-import').click();
   assert.deepEqual((await state()).realm,before.realm);assert.deepEqual((await state()).stories,before.stories);assert.deepEqual((await profile()).unlocked,collection.unlocked);
 });
 await test('pre-realm v2 save migrates neutral without payouts or lost cards/history',async()=>{
-  await fixture();await page.locator('#legacy-cards').click();await action('toggleCard','household-ledger');await action('sealCards');await action('skipCards');
+  await fixture();await collection(page);await action('toggleCard','household-ledger');await action('sealCards');await action('skipCards');
   let old=await state();delete old.realm;delete old.stories;old.year=7;old.log.unshift({year:6,text:'QA older dynasty history',type:'legacy'});const before=structuredClone(old);
   await replace(old);const migrated=await state();assert.equal(migrated.gold,before.gold);assert.equal(migrated.year,7);assert.equal(migrated.realm.condition,'fair');assert.deepEqual(migrated.legacy,before.legacy);assert.ok(migrated.log.some(e=>e.text==='QA older dynasty history'));
-  const saved=structuredClone(migrated);await page.reload();assert.deepEqual(await state(),saved);
+  const saved=structuredClone(migrated);await page.reload();await afterReload(page);assert.deepEqual(await state(),saved);
 });
 await test('malformed realm/story imports cannot replace the current campaign',async()=>{
   const before=await state();for(const field of ['realm','stories']){const bad={...structuredClone(before),[field]:{version:1,broken:true}};
@@ -119,7 +120,7 @@ await test('desktop and mobile realm controls fit and remain keyboard operable',
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/tmp/banner-realm-qa-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   const summary=page.locator('[data-town-build] summary').first(),wasOpen=await summary.evaluate(e=>e.parentElement.open);await summary.focus();await page.keyboard.press('Enter');assert.equal(await summary.evaluate(e=>e.parentElement.open),!wasOpen);
   const edict=page.locator('[data-action="enactEdict"][data-id="care"]');await edict.focus();await page.keyboard.press('Enter');assert.equal((await state()).realm.edict.id,'care');
-  const story=page.locator('[data-action="resolveStory"]:not(:disabled)').first();await story.focus();await page.keyboard.press('Enter');assert.equal((await view()).story.ready,false);
+  await openPanel(page,'journal');const story=page.locator('[data-action="resolveStory"]:not(:disabled)').first();await story.focus();await page.keyboard.press('Enter');assert.equal((await view()).story.ready,false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
 await test('Living Realm has no uncaught browser errors',async()=>assert.deepEqual(errors,[]));

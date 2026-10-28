@@ -13,7 +13,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   try {
     renderer = new THREE.WebGLRenderer({antialias:true, alpha:false, powerPreference:'high-performance'});
   } catch {
-    throw new Error('This browser could not start the 3D map. You can still play the original campaign.');
+    throw new Error('This browser could not start the 3D map. The campaign can use its 2D map.');
   }
   const canvas = renderer.domElement;
   canvas.className = 'realm-3d-canvas';
@@ -53,15 +53,18 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   ground.receiveShadow = true;
   scene.add(ground);
   let board = new THREE.Group();
-  const towns = new Map(), entities = new Map();
+  const towns = new Map(), entities = new Map(), landmarks = new Map();
   const actorLayer = new THREE.Group();
   const townLayer = new THREE.Group();
+  const landmarkLayer = new THREE.Group();
   let overlays = new THREE.Group();
   const hover = makeOutline(0xf6df99, .91, .85);
   hover.visible = false;
   hover.renderOrder = 20;
-  scene.add(board, actorLayer, townLayer, overlays, hover);
+  scene.add(board, actorLayer, townLayer, landmarkLayer, overlays, hover);
   let hitTiles = [], bridges = new Set(), mapSize = 11, boardKey = '', activeRing = null;
+  let fogEnabled = false, knownTiles = new Set(), unknownTiles = new Set();
+  let tileMetadata = new Map(), tileLabels = new Map();
   let disposed = false, failed = false, frames = 0, frameHandle = 0, lastFrame = 0;
   let rotation = DEFAULT_ROTATION, zoomLevel = 1, width = 1, height = 1;
   const focusTarget = new THREE.Vector3(0, 0, 0);
@@ -81,6 +84,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   }
   function world(x, y) { return {x:x - (mapSize - 1) / 2, z:y - (mapSize - 1) / 2}; }
   function floorY(x, y) { return bridges.has(key(x,y)) ? .24 : .025; }
+  function isKnown(x, y) { return !fogEnabled || knownTiles.has(key(x,y)); }
   function updateCamera(now = performance.now()) {
     const introOffset = intro ? -.14 * (1 - ease(clamp((now - intro.start) / intro.duration, 0, 1))) : 0;
     if (intro && now - intro.start >= intro.duration) intro = null;
@@ -90,7 +94,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     camera.zoom = zoomLevel;
     camera.updateProjectionMatrix();
   }
-  function resize() {
+  function resize(shouldRender = true) {
     if (disposed || failed) return;
     width = Math.max(1, host.clientWidth);
     height = Math.max(1, host.clientHeight);
@@ -102,7 +106,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     camera.top = span;
     camera.bottom = -span;
     updateCamera();
-    renderNow();
+    if(shouldRender !== false)renderNow();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -146,7 +150,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     bridges = new Set();
     mapSize = s.mapSize || 11;
     const index = new Map(s.map.map(t => [key(t.x,t.y),t]));
-    const occupied = new Set((s.cities || []).map(c => key(c.x,c.y)));
+    const occupied = new Set([...(s.cities || []),...(s.pois || [])].filter(c=>isKnown(c.x,c.y)).map(c => key(c.x,c.y)));
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(mapSize + .14, .45, mapSize + .14), new THREE.MeshStandardMaterial({color:0x665b3f,roughness:.92}));
     plinth.position.y = -.46;
     plinth.receiveShadow = true;
@@ -160,9 +164,11 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     const hitMaterial = new THREE.MeshBasicMaterial({visible:false, side:THREE.DoubleSide});
     for (const t of s.map) {
       const p = world(t.x,t.y), seed = t.x * 131 + t.y * 37;
-      const bridge = Boolean(t.bridge || (t.road && t.terrain !== 'water' && index.get(key(t.x,t.y-1))?.terrain === 'water' && index.get(key(t.x,t.y+1))?.terrain === 'water'));
+      const known = isKnown(t.x,t.y);
+      const bridge = known && Boolean(t.bridge || (t.road && t.terrain !== 'water' && isKnown(t.x,t.y-1) && isKnown(t.x,t.y+1) && index.get(key(t.x,t.y-1))?.terrain === 'water' && index.get(key(t.x,t.y+1))?.terrain === 'water'));
       if (bridge) bridges.add(key(t.x,t.y));
-      const model = makeTile(bridge ? 'water' : t.terrain, {road:bridge ? false : Boolean(t.road),seed});
+      const model = known ? makeTile(bridge ? 'water' : t.terrain, {road:bridge ? false : Boolean(t.road),seed}) : new THREE.Mesh(new THREE.BoxGeometry(.962,.20,.962),new THREE.MeshStandardMaterial({color:0x829184,roughness:1,flatShading:true}));
+      if(!known){model.geometry.translate(0,-.10,0);model.receiveShadow=true;model.castShadow=true;}
       model.position.set(p.x,0,p.z);
       board.add(model);
       if (bridge) {const b = makeBridge();b.position.set(p.x,0,p.z);board.add(b);}
@@ -172,7 +178,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       target.userData.tile = {x:t.x,y:t.y};
       board.add(target);
       hitTiles.push(target);
-      if (occupied.has(key(t.x,t.y))) continue;
+      if (!known || occupied.has(key(t.x,t.y))) continue;
       if (t.terrain === 'forest') {
         const tree = makeTree(seed);
         tree.position.set(p.x-.18,0,p.z-.15);
@@ -201,11 +207,12 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       board.add(stud);
     }
     batchBoard();
-    resize();
+    resize(false);
   }
   function updateTowns(s) {
     const retained = new Set();
     for (const c of s.cities || []) {
+      if(!isKnown(c.x,c.y))continue;
       retained.add(c.id);
       const signature = `${mapSize}|${c.owner}|${c.specialty}|${c.x},${c.y}|${bridges.has(key(c.x,c.y))?1:0}`;
       let record = towns.get(c.id);
@@ -213,6 +220,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
         if (record) {townLayer.remove(record.model);disposeModels(record.model);}
         const model = makeTown({faction:c.owner==='you'?'you':c.owner==='neutral'?'neutral':'enemy',kind:c.specialty==='fortress'||c.id.includes('keep')?'keep':'town'});
         const p = world(c.x,c.y);
+        model.userData.pickTile={x:c.x,y:c.y};
         // Settlements sit a little back on their tile, leaving the foreground for armies.
         model.position.set(p.x,bridges.has(key(c.x,c.y)) ? .24 : 0,p.z-.05);
         model.scale.setScalar(bridges.has(key(c.x,c.y)) ? .65 : .92);
@@ -223,11 +231,78 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     }
     for (const [id,record] of towns) if (!retained.has(id)) {townLayer.remove(record.model);disposeModels(record.model);towns.delete(id);}
   }
+  function makeLandmark(poi) {
+    const model=new THREE.Group();model.name=`landmark-${poi.type}`;
+    const materials=new Map();
+    const material=color=>{if(!materials.has(color)){const c=new THREE.Color(color);if(poi.done)c.lerp(new THREE.Color(palette.stoneDark),.64);materials.set(color,new THREE.MeshStandardMaterial({color:c,roughness:.94,flatShading:true}));}return materials.get(color);};
+    const add=(geometry,color,x=0,y=0,z=0)=>{const mesh=new THREE.Mesh(geometry,material(color));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;model.add(mesh);return mesh;};
+    const box=(w,h,d,color,x=0,y=0,z=0)=>add(new THREE.BoxGeometry(w,h,d),color,x,y,z);
+    const stone=palette.stone,cream=palette.cream,wood=palette.wood,jade=palette.jade,gold=palette.gold;
+    // Each silhouette is intentionally distinct even before opening its HUD.
+    if(poi.type==='shrine'){
+      box(.62,.08,.58,stone,0,.04,0);
+      for(const x of [-.23,.23])box(.075,.48,.075,cream,x,.31,0);
+      box(.69,.09,.18,jade,0,.57,0);
+      const roof=add(new THREE.ConeGeometry(.46,.16,4),jade,0,.69,0);roof.rotation.y=Math.PI/4;roof.scale.z=.50;
+      box(.17,.15,.16,cream,0,.145,.10);
+      add(new THREE.OctahedronGeometry(.09),gold,0,.29,.10);
+    }else if(poi.type==='watchtower'){
+      for(const x of [-.19,.19])for(const z of [-.19,.19])box(.055,.75,.055,wood,x,.375,z);
+      box(.52,.075,.52,wood,0,.71,0);
+      for(const x of [-.24,.24])box(.04,.15,.52,cream,x,.81,0);
+      for(const z of [-.24,.24])box(.52,.15,.04,cream,0,.81,z);
+      box(.025,.40,.025,wood,0,1,0);
+      box(.22,.15,.025,jade,.11,1.08,0);
+      for(let i=0;i<4;i++)box(.25,.025,.025,cream,0,.17+i*.12,.22);
+    }else if(poi.type==='ruin'){
+      box(.68,.06,.58,stone,0,.03,0);
+      for(const [x,h] of [[-.23,.49],[.23,.38]])add(new THREE.CylinderGeometry(.09,.11,h,6),cream,x,h/2+.06,0);
+      const lintel=box(.50,.12,.17,stone,-.035,.57,0);lintel.rotation.z=.13;
+      const fallen=add(new THREE.DodecahedronGeometry(.15,0),stone,.22,.15,.23);fallen.scale.set(1.2,.6,.8);
+      box(.15,.025,.19,gold,-.04,.075,.18);
+    }else if(poi.type==='caravan'){
+      box(.56,.15,.35,wood,0,.28,0);
+      box(.48,.27,.33,cream,0,.49,0);
+      const cover=add(new THREE.CylinderGeometry(.20,.20,.52,6,1,false,0,Math.PI),jade,0,.64,0);cover.rotation.z=Math.PI/2;
+      for(const x of [-.21,.21])for(const z of [-.22,.22]){const wheel=add(new THREE.CylinderGeometry(.12,.12,.055,8),wood,x,.16,z);wheel.rotation.x=Math.PI/2;}
+      box(.34,.035,.035,wood,.41,.25,0);
+      box(.16,.16,.16,gold,-.41,.08,.16);
+    }else return model;
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.41,.445,32),new THREE.MeshBasicMaterial({color:poi.done?0x77877b:gold,transparent:true,opacity:poi.done ? .45 : .8,side:THREE.DoubleSide,depthWrite:false}));
+    ring.rotation.x=-Math.PI/2;ring.position.y=.018;model.add(ring);
+    if(poi.done){
+      const tickA=box(.055,.19,.035,jade,.31,.70,.22);tickA.rotation.z=.65;
+      const tickB=box(.055,.29,.035,jade,.43,.73,.22);tickB.rotation.z=-.57;
+    }
+    return model;
+  }
+  function updateLandmarks(s) {
+    const retained=new Set();
+    for(const poi of s.pois||[]){
+      if(!isKnown(poi.x,poi.y))continue;
+      retained.add(poi.id);
+      const signature=`${mapSize}|${poi.type}|${poi.x},${poi.y}|${Boolean(poi.done)}`;
+      let record=landmarks.get(poi.id);
+      if(record?.signature!==signature){
+        if(record){landmarkLayer.remove(record.model);disposeModels(record.model);}
+        const model=makeLandmark(poi),p=world(poi.x,poi.y);model.userData.pickTile={x:poi.x,y:poi.y};model.position.set(p.x,floorY(poi.x,poi.y)-.025,p.z);
+        landmarkLayer.add(model);record={model,signature,done:Boolean(poi.done),type:poi.type};landmarks.set(poi.id,record);
+      }
+    }
+    for(const[id,record]of landmarks)if(!retained.has(id)){landmarkLayer.remove(record.model);disposeModels(record.model);landmarks.delete(id);}
+  }
+  function updateMetadata(s) {
+    tileMetadata=new Map();tileLabels=new Map();
+    const describe=(x,y,id,value,label)=>{const k=key(x,y),metadata=tileMetadata.get(k)||{};metadata[id]=value;tileMetadata.set(k,metadata);const previous=tileLabels.get(k);tileLabels.set(k,previous?`${previous} · ${label}`:label);};
+    for(const c of s.cities||[])if(isKnown(c.x,c.y))describe(c.x,c.y,'cityId',c.id,c.name);
+    for(const poi of s.pois||[])if(isKnown(poi.x,poi.y))describe(poi.x,poi.y,'poiId',poi.id,`${poi.name} · ${poi.type}${poi.done?' · visited':''}`);
+    for(const army of s.armies||[])if(army.hp>0){const commander=(s.people||[]).find(p=>p.id===army.leaderId);describe(army.x,army.y,'armyId',army.id,`${commander?.name||'Friendly'} army`);}
+  }
   function updateEntities(s) {
     const units = [...(s.armies || []).map(a=>({...a,friendly:true})),...(s.enemies || []).map(a=>({...a,friendly:false}))];
     const retained = new Set();
     for (const a of units) {
-      if (a.hp <= 0) continue;
+      if (a.hp <= 0 || (!a.friendly && !isKnown(a.x,a.y))) continue;
       retained.add(a.id);
       let record = entities.get(a.id);
       if (record && record.friendly !== a.friendly) {actorLayer.remove(record.model);disposeModels(record.model);entities.delete(a.id);record=null;}
@@ -246,7 +321,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
         const p=world(a.x,a.y);
         record.model.position.set(p.x,floorY(a.x,a.y),p.z);
       }
-      record.hp=a.hp;
+      record.hp=a.hp;record.x=a.x;record.y=a.y;record.model.userData.pickTile={x:a.x,y:a.y};
       record.model.visible=true;
     }
     for (const [id,record] of entities) if (!retained.has(id)) {
@@ -262,11 +337,12 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     const routeGeometry=new THREE.PlaneGeometry(.87,.87);
     const tileIndex=new Map((s.map||[]).map(t=>[key(t.x,t.y),t]));
     for (const t of reachable.slice(0,150)) {
-      if (tileIndex.get(key(t.x,t.y))?.terrain==='water') continue;
+      if (!isKnown(t.x,t.y) || tileIndex.get(key(t.x,t.y))?.terrain==='water') continue;
       const p=world(t.x,t.y),marker=new THREE.Mesh(discGeometry,discMaterial);
       marker.rotation.x=-Math.PI/2;marker.position.set(p.x,floorY(t.x,t.y)+.03,p.z);overlays.add(marker);
     }
     for (const t of route) {
+      if(!isKnown(t.x,t.y))continue;
       const p=world(t.x,t.y),surface=new THREE.Mesh(routeGeometry,routeMaterial);
       surface.rotation.x=-Math.PI/2;surface.position.set(p.x,floorY(t.x,t.y)+.035,p.z);overlays.add(surface);
       const line=makeOutline(0xffdd83,.87);line.position.set(p.x,floorY(t.x,t.y)+.04,p.z);overlays.add(line);
@@ -275,14 +351,21 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     const active=(s.armies||[]).find(a=>a.id===s.selectedArmy&&a.hp>0);
     if (active) {const p=world(active.x,active.y);const ring=new THREE.Mesh(new THREE.RingGeometry(.43,.49,48),new THREE.MeshBasicMaterial({color:0xf3db8b,transparent:true,opacity:.96,depthWrite:false,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(p.x,floorY(active.x,active.y)+.035,p.z);overlays.add(ring);activeRing={ring,id:active.id};}
     // Dispose unused geometry/material too when a route or reachability list is empty.
-    if (!reachable.length) {discGeometry.dispose();discMaterial.dispose();}
-    if (!route.length) {routeGeometry.dispose();routeMaterial.dispose();}
+    if (!reachable.some(t=>isKnown(t.x,t.y)&&tileIndex.get(key(t.x,t.y))?.terrain!=='water')) {discGeometry.dispose();discMaterial.dispose();}
+    if (!route.some(t=>isKnown(t.x,t.y))) {routeGeometry.dispose();routeMaterial.dispose();}
   }
   function setState(s, options = {}) {
     if (disposed || failed || !s?.map) return false;
-    const signature = `${s.mapSize}|${s.map.map(t=>`${t.x},${t.y},${t.terrain},${t.road?1:0},${t.bridge?1:0}`).join(';')}|${(s.cities||[]).map(c=>`${c.id},${c.x},${c.y}`).join(';')}`;
+    fogEnabled = Boolean(s.settings?.fog);
+    const explored = new Set(s.explored || []);
+    knownTiles = new Set(s.map.filter(t=>!fogEnabled||explored.has(key(t.x,t.y))).map(t=>key(t.x,t.y)));
+    unknownTiles = new Set(s.map.filter(t=>!knownTiles.has(key(t.x,t.y))).map(t=>key(t.x,t.y)));
+    // Hidden terrain and hidden object locations never influence the rendered
+    // board, including its cache key or the clearing beneath a landmark.
+    const signature = `${s.mapSize}|${s.map.map(t=>isKnown(t.x,t.y)?`${t.x},${t.y},${t.terrain},${t.road?1:0},${t.bridge?1:0}`:`${t.x},${t.y},unknown`).join(';')}|${[...(s.cities||[]),...(s.pois||[])].filter(c=>isKnown(c.x,c.y)).map(c=>`${c.id},${c.x},${c.y}`).join(';')}`;
     if (signature!==boardKey) {boardKey=signature;buildBoard(s);}
-    updateTowns(s);updateEntities(s);updateOverlays(s,options);
+    updateTowns(s);updateLandmarks(s);updateEntities(s);updateMetadata(s);updateOverlays(s,options);
+    hover.visible=false;canvas.removeAttribute('title');
     renderNow();
     return true;
   }
@@ -296,6 +379,13 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     if(disposed||failed)return Promise.resolve();
     const record=entities.get(id);if(!record)return Promise.resolve();
     finishMove(id);
+    if(!record.friendly&&(!isKnown(from.x,from.y)||!isKnown(to.x,to.y))){
+      // A visible arrival may appear at its destination, but never animate a
+      // route out of unseen land; a departure into the unknown disappears.
+      if(isKnown(to.x,to.y)){const p=world(to.x,to.y);record.model.position.set(p.x,floorY(to.x,to.y),p.z);}
+      else{actorLayer.remove(record.model);disposeModels(record.model);entities.delete(id);}
+      renderNow();return Promise.resolve();
+    }
     const start=world(from.x,from.y),end=world(to.x,to.y);
     const a=new THREE.Vector3(start.x,floorY(from.x,from.y),start.z),b=new THREE.Vector3(end.x,floorY(to.x,to.y),end.z);
     if(start.x!==end.x||start.z!==end.z)record.model.rotation.y=Math.atan2(end.x-start.x,end.z-start.z);
@@ -335,11 +425,15 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     if(document.hidden){hiddenAt=performance.now();stopFrame();}
     else{const now=performance.now();if(hiddenAt!==null){const elapsed=now-hiddenAt;for(const move of movements.values())move.start+=elapsed;if(intro)intro.start+=elapsed;}hiddenAt=null;renderNow();schedule();}
   }
-  function contextLost(event) {event.preventDefault();fail(new Error('The 3D graphics connection was interrupted. Reload the preview or return to the original campaign.'));}
+  function contextLost(event) {event.preventDefault();fail(new Error('The 3D graphics connection was interrupted. The campaign can continue with its 2D map.'));}
   function pick(event) {
     const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;
     pointerPosition.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
     raycaster.setFromCamera(pointerPosition,camera);
+    // A tap on a tall miniature belongs to its own tile, not the ground plane
+    // behind its head or roof in the isometric projection.
+    const objectHit=raycaster.intersectObjects([...actorLayer.children,...townLayer.children,...landmarkLayer.children],true)[0];
+    if(objectHit){let object=objectHit.object;while(object&&!object.userData.pickTile)object=object.parent;if(object?.userData.pickTile)return object.userData.pickTile;}
     return raycaster.intersectObjects(hitTiles,false)[0]?.object.userData.tile||null;
   }
   function pointerDown(event) {
@@ -355,17 +449,17 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       pointer.lastX=event.clientX;return;
     }
     const t=pick(event);hover.visible=Boolean(t);
-    if(t){const p=world(t.x,t.y);hover.position.set(p.x,floorY(t.x,t.y)+.065,p.z);}
+    if(t){const p=world(t.x,t.y);hover.position.set(p.x,floorY(t.x,t.y)+.065,p.z);canvas.title=tileLabels.get(key(t.x,t.y))||(isKnown(t.x,t.y)?'Explore this tile':'Unexplored tile');}else canvas.removeAttribute('title');
     if(reducedMotion)renderNow();
   }
   function pointerUp(event) {
     if(!pointer||pointer.id!==event.pointerId)return;
     const dragged=pointer.dragged;pointer=null;
     try{canvas.releasePointerCapture(event.pointerId);}catch{}
-    if(!dragged&&!disposed&&!failed){const t=pick(event);if(t)onTileSelect(t.x,t.y);}
+    if(!dragged&&!disposed&&!failed){const t=pick(event);if(t)onTileSelect(t.x,t.y,{...(tileMetadata.get(key(t.x,t.y))||{})});}
   }
   function pointerCancel(event) {if(pointer?.id===event.pointerId)pointer=null;}
-  function pointerLeave() {hover.visible=false;if(reducedMotion)renderNow();}
+  function pointerLeave() {hover.visible=false;canvas.removeAttribute('title');if(reducedMotion)renderNow();}
   function wheel(event) {event.preventDefault();setView({zoom:zoomLevel*(event.deltaY>0?.92:1.08)});}
   function keyboard(event) {
     if(event.key==='ArrowLeft'){event.preventDefault();rotate(-.15);}
@@ -386,7 +480,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   function resetView() {focusTarget.set(0,0,0);setView({zoom:1,rotation:DEFAULT_ROTATION});}
   function focus(x,y) {if(!Number.isFinite(x)||!Number.isFinite(y))return;const p=world(x,y);focusTarget.set(p.x,0,p.z);updateCamera();renderNow();}
   function getDiagnostics() {
-    return {ready:!disposed&&!failed,disposed,failed,frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
+    return {ready:!disposed&&!failed,disposed,failed,frames,fogEnabled,visibleTiles:knownTiles.size,unknownTiles:unknownTiles.size,visibleTileKeys:[...knownTiles],unknownTileKeys:[...unknownTiles],visibleArmyIds:[...entities].filter(([,r])=>r.friendly).map(([id])=>id),visibleEnemyIds:[...entities].filter(([,r])=>!r.friendly).map(([id])=>id),visibleCityIds:[...towns.keys()],visiblePoiIds:[...landmarks.keys()],visitedPoiIds:[...landmarks].filter(([,r])=>r.done).map(([id])=>id),visiblePoiTypes:Object.fromEntries([...landmarks].map(([id,r])=>[id,r.type])),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
   }
   function dispose() {
     if(disposed)return;disposed=true;stopFrame();
@@ -394,7 +488,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     observer.disconnect();document.removeEventListener('visibilitychange',onVisibility);
     canvas.removeEventListener('webglcontextlost',contextLost);
     canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerCancel);canvas.removeEventListener('pointerleave',pointerLeave);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('keydown',keyboard);
-    disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();entities.clear();towns.clear();hitTiles=[];activeRing=null;
+    disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();entities.clear();towns.clear();landmarks.clear();hitTiles=[];activeRing=null;knownTiles.clear();unknownTiles.clear();tileMetadata.clear();tileLabels.clear();
   }
   canvas.addEventListener('webglcontextlost',contextLost);
   canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerCancel);canvas.addEventListener('pointerleave',pointerLeave);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',keyboard);

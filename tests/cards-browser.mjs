@@ -1,3 +1,4 @@
+import {seedRegressionPreferences,afterReload,closeCampaignDialogs,newCampaign,collection,openPanel,revealAction} from './campaign-navigation.mjs';
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
@@ -7,6 +8,7 @@ const GAME = 'banner-season-dynasties-v2';
 const PROFILE = 'banner-season-legacy-v1';
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',headless:true,args:['--no-sandbox']});
 const context = await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
+await seedRegressionPreferences(context);
 const page = await context.newPage();
 page.setDefaultTimeout(10000);
 const errors=[],results=[];
@@ -15,14 +17,14 @@ page.on('console',m=>{if(m.type()==='error'&&!m.location().url.includes('favicon
 const state=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),GAME);
 const profile=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),PROFILE);
 async function test(name,fn){try{await fn();results.push({name,passed:true});console.log('PASS '+name)}catch(e){results.push({name,passed:false,error:e.message});console.log('FAIL '+name+': '+e.message);await page.screenshot({path:`/tmp/banner-cards-fail-${results.filter(r=>!r.passed).length}.png`,fullPage:true}).catch(()=>{})}}
-async function action(name,id){let q=`[data-action="${name}"]`;if(id!==undefined)q+=`[data-id="${id}"]`;await page.locator(q).filter({visible:true}).first().click()}
-async function close(){if(await page.locator('#game-dialog').evaluate(e=>e.open))await page.locator('[data-close]').click()}
-async function cards(){await close();await page.locator('#legacy-cards').click()}
+async function action(name,id){let q=`[data-action="${name}"]`;if(id!==undefined)q+=`[data-id="${id}"]`;await revealAction(page,name,q);await page.locator(q).filter({visible:true}).first().click()}
+async function close(){await closeCampaignDialogs(page)}
+async function cards(){await close();await collection(page)}
 async function engineInfo(){return page.evaluate(async k=>{const E=await import('./engine.mjs');const s=JSON.parse(localStorage.getItem(k));return {loadout:E.loadoutInfo(s),modifiers:E.cardModifiers(s),ambition:E.cardAmbitionProgress(s),catalog:E.CARD_CATALOG,limits:E.CARD_LIMITS}},GAME)}
-async function replaceCampaign(fn){const s=await state();fn(s);await page.evaluate(({k,s})=>localStorage.setItem(k,JSON.stringify(s)),{k:GAME,s});await page.reload();return s}
+async function replaceCampaign(fn){const s=await state();fn(s);await page.evaluate(({k,s})=>localStorage.setItem(k,JSON.stringify(s)),{k:GAME,s});await page.reload();await afterReload(page);return s}
 async function idle(){await page.waitForFunction(()=>!document.querySelector('#phase').textContent.includes('moving'))}
 
-await page.goto(BASE,{waitUntil:'networkidle'});
+await page.goto(BASE,{waitUntil:'networkidle'});await newCampaign(page);
 
 
 let catalog=[],starters=[],chosen=[],oldGame=null,earnedId=null,sealedModifiers=null,sealedAttrs=null;
@@ -31,7 +33,7 @@ await test('collection is discoverable and new campaign offers optional inherita
   await action('startCampaign');
   catalog=(await engineInfo()).catalog;starters=catalog.filter(c=>c.starter);
   assert.ok(catalog.length>=14);assert.equal(starters.length,5);
-  assert.equal(await page.locator('#legacy-cards').isVisible(),true);
+  assert.equal(await page.locator('#main-menu #legacy-cards').count(),1); // Entry now lives in the main menu; the collection itself is open below.
   assert.equal(await page.locator('#game-dialog').evaluate(e=>e.open),true);
   assert.match(await page.locator('#dialog-content').innerText(),/1 heirloom, 2 teachings, 1 ambition/);
   assert.equal(await page.locator('.legacy-card').count(),catalog.length);
@@ -72,7 +74,7 @@ await test('sealing activates exactly the chosen loadout and reload cannot stack
   assert.equal(await page.locator('[data-action="sealCards"]').count(),0);
   assert.equal(await page.locator('[data-action="toggleCard"]:not(:disabled)').count(),0);
   oldGame=structuredClone(await state());
-  await page.reload();await cards();assert.equal((await engineInfo()).loadout.sealed,true);
+  await page.reload();await afterReload(page);await cards();assert.equal((await engineInfo()).loadout.sealed,true);
   assert.deepEqual((await engineInfo()).modifiers,sealedModifiers);
   assert.deepEqual((await state()).people.map(p=>p.attrs),sealedAttrs);
   await action('skipCards');
@@ -85,20 +87,20 @@ await test('a real shrine visit unlocks a permanent card without interrupting pl
   assert.ok((await profile()).unlocked.includes(earnedId));
   assert.ok((await state()).legacy.unlocked.includes(earnedId));
   assert.equal(await page.locator('#game-dialog').evaluate(e=>e.open),false);
-  assert.equal(await page.locator('#card-notices').isVisible(),true);
+  await openPanel(page,'journal');assert.equal(await page.locator('#card-notices').isVisible(),true);
   assert.ok((await page.locator('#card-notices').innerText()).includes(catalog.find(c=>c.id===earnedId).name));
 });
 await test('NEW campaign preserves collection, resets loadout and can use earned card',async()=>{
-  await page.locator('#restart').click();assert.match(await page.locator('#dialog-content').innerText(),/collection/);
+  await newCampaign(page);assert.match(await page.locator('#dialog-content').innerText(),/collection/);
   await action('startCampaign');assert.equal((await state()).year,1);assert.equal((await engineInfo()).loadout.sealed,false);
   assert.ok((await profile()).unlocked.includes(earnedId));assert.ok((await state()).legacy.unlocked.includes(earnedId));
   assert.equal(await page.locator(`[data-action="toggleCard"][data-id="${earnedId}"]`).isDisabled(),false);
   await action('toggleCard',earnedId);await action('sealCards');
   assert.deepEqual((await engineInfo()).loadout.cards,[earnedId]);
-  await page.reload();assert.ok((await profile()).unlocked.includes(earnedId));assert.equal((await engineInfo()).loadout.sealed,true);
+  await page.reload();await afterReload(page);assert.ok((await profile()).unlocked.includes(earnedId));assert.equal((await engineInfo()).loadout.sealed,true);
 });
 await test('export carries profile and importing an older campaign cannot erase it',async()=>{
-  await page.locator('[data-tab="chronicle"]').click();
+  await openPanel(page,'chronicle');
   const promise=page.waitForEvent('download');await action('exportSave');const download=await promise;
   const exported=JSON.parse(await readFile(await download.path(),'utf8'));
   assert.equal(exported.version,2);assert.ok(exported.legacyProfile.unlocked.includes(earnedId));
@@ -107,7 +109,7 @@ await test('export carries profile and importing an older campaign cannot erase 
   assert.ok((await profile()).unlocked.includes(earnedId),'merely selecting import never clears collection');
   await page.locator('#confirm-import').click();
   assert.ok((await profile()).unlocked.includes(earnedId));assert.ok((await state()).legacy.unlocked.includes(earnedId));
-  await page.reload();assert.ok((await profile()).unlocked.includes(earnedId));
+  await page.reload();await afterReload(page);assert.ok((await profile()).unlocked.includes(earnedId));
 });
 await test('combat forecast remains honest with an active sealed inheritance',async()=>{
   await replaceCampaign(s=>{
@@ -144,23 +146,23 @@ await test('mobile collection fits, filters remain keyboard usable, and can be s
 });
 await test('corrupt profile is preserved and explicit recovery keeps earned cards',async()=>{
   const malformed='{"version":1,"unlocked":"unreadable earned collection"}';
-  await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key:PROFILE,raw:malformed});await page.reload();await cards();
+  await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key:PROFILE,raw:malformed});await page.reload();await afterReload(page);await cards();
   assert.match(await page.locator('#dialog-content').innerText(),/needs recovery/);
   const values=await page.evaluate(()=>Object.values(localStorage));assert.ok(values.includes(malformed));
   const downloadPromise=page.waitForEvent('download');await action('exportProfileBackup');const d=await downloadPromise;assert.equal(await readFile(await d.path(),'utf8'),malformed);
   await action('recoverProfile');assert.ok((await profile()).unlocked.includes(earnedId));
   assert.ok(await page.evaluate(raw=>Object.values(localStorage).includes(raw),malformed));
-  await page.reload();assert.ok((await profile()).unlocked.includes(earnedId));
+  await page.reload();await afterReload(page);assert.ok((await profile()).unlocked.includes(earnedId));
 });
 await test('a current unsealed ruler can choose a card earned during this campaign',async()=>{
   const isolated=await browser.newContext({viewport:{width:1440,height:1000}}),p=await isolated.newPage();
-  p.on('pageerror',e=>errors.push(e.message));
+  await seedRegressionPreferences(isolated);p.on('pageerror',e=>errors.push(e.message));
   try{
-    await p.goto(BASE,{waitUntil:'networkidle'});await p.locator('[data-action="startCampaign"]').click();await p.locator('[data-action="skipCards"]').click();
-    await p.evaluate(async key=>{const E=await import('./engine.mjs');const s=E.fresh({difficulty:'gentle',fog:false});const shrine=s.pois.find(p=>p.type==='shrine');s.enemies=[];s.armies[0].x=shrine.x;s.armies[0].y=shrine.y;localStorage.setItem(key,JSON.stringify(s))},GAME);await p.reload();
+    await p.goto(BASE,{waitUntil:'networkidle'});await newCampaign(p);await p.locator('[data-action="startCampaign"]').click();await p.locator('[data-action="skipCards"]').click();
+    await p.evaluate(async key=>{const E=await import('./engine.mjs');const s=E.fresh({difficulty:'gentle',fog:false});const shrine=s.pois.find(p=>p.type==='shrine');s.enemies=[];s.armies[0].x=shrine.x;s.armies[0].y=shrine.y;localStorage.setItem(key,JSON.stringify(s))},GAME);await p.reload();await afterReload(p);await openPanel(p,'journal');
     const shrineId=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).pois.find(p=>p.type==='shrine').id,GAME);
     await p.locator(`[data-action="visit"][data-id="${shrineId}"]`).click();await p.waitForFunction(()=>!document.querySelector('#phase').textContent.includes('moving'));
-    await p.locator('#legacy-cards').click();await p.locator(`[data-action="toggleCard"][data-id="${earnedId}"]`).click();
+    await collection(p);await p.locator(`[data-action="toggleCard"][data-id="${earnedId}"]`).click();
     await p.setViewportSize({width:390,height:844});await p.locator('.legacy-card').last().scrollIntoViewIfNeeded();
     const panel=await p.locator('.legacy-seal-panel').boundingBox(),dialog=await p.locator('#game-dialog').boundingBox();
     assert.ok(panel.y>=dialog.y&&panel.y<dialog.y+90,'seal controls stick near the dialog top');
