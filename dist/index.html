@@ -1,1 +1,47 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#214b41"><title>Banner Season · A realm across generations</title><link rel="stylesheet" href="style.css"></head><body><header><a class="brand" href="./"><span class="crest">✣</span><span>Banner Season<small>A REALM ACROSS GENERATIONS</small></span></a><div class="top-meta"><span class="prototype">PLAYABLE STUDY · 01</span><button id="help">How to play</button><button id="restart" title="Start a new household">New game</button></div></header><main><section class="realm"><div class="realm-head"><div><div class="eyebrow">THE WILLOW VALLEY</div><h1>A realm worth inheriting.</h1></div><div class="year"><small>YEAR</small><strong id="year">01</strong><span id="generation">Generation I</span></div></div><div class="map-wrap"><div class="map-label"><span class="dot"></span> <span id="phase">Your move</span><span class="map-gold" id="gold"></span></div><svg id="map" viewBox="0 0 820 550" role="group" aria-label="Willow Valley tactical map"></svg><div class="legend"><span><i class="blue"></i> Your household</span><span><i class="red"></i> Rival banners</span><span><i class="outline"></i> Available action</span></div></div><div class="army-panel"><div id="commander"></div><div class="army-stats"><small>ARMY STRENGTH</small><strong id="strength"></strong><div class="bar"><span id="strength-bar"></span></div></div><div class="movement"><small>ACTION POINTS</small><div id="ap"></div></div><button class="primary" id="end-year">End year <span>→</span></button></div><div class="status" id="status" role="status" aria-live="polite"></div><div class="map-foot"><span>Plains 1 · Forests 2 · Attacks 2</span><span>Rivals respond after each map action.</span></div></section><aside><div class="tabs" role="tablist"><button class="active" id="house-tab" role="tab" aria-selected="true">Household</button><button id="journal-tab" role="tab" aria-selected="false">Chronicle</button></div><section id="house"><div class="side-heading"><div><div class="eyebrow">THE HOUSE OF WILLOW</div><h2>Who carries the banner?</h2></div><span id="court" class="badge"></span></div><div class="lineage" id="lineage"></div><div class="section-label">THE NEXT GENERATION <span id="child-count"></span></div><div id="children"></div><div class="family-actions"><button id="birth">＋ Welcome a child</button><button id="retire">Pass on the banner →</button></div><p class="fine" id="family-hint"></p><div class="note"><span>✣</span><div><strong>Ambition runs in the family.</strong><p>Choosing an heir can upset their siblings. At 70 resentment, they gather supporters. At 90, an unresolved warning becomes a revolt next year.</p></div></div></section><section id="journal" hidden><div class="side-heading"><div class="eyebrow">THE STORY SO FAR</div><h2>A history in the making.</h2></div><div id="events"></div></section></aside></main><footer><span>BUILD A REALM. RAISE A FAMILY. LEAVE A LEGACY.</span><span id="save-status">Progress saved on this device</span></footer><dialog id="help-dialog"><button class="close" aria-label="Close help">×</button><div class="eyebrow">WELCOME TO WILLOW VALLEY</div><h2>One year. Many decisions.</h2><p>Lead Hana’s household through a small campaign and into the next generation.</p><ol><li><strong>Move on the map.</strong> Select a neighbouring outlined tile. Each army gets 8 action points per year. Plains cost 1, forests 2, and attacks 2.</li><li><strong>Expect a response.</strong> After your action, each rival acts once. Ending the year lets rivals finish their remaining actions. Combat happens on the map; attack again if defenders survive.</li><li><strong>Choose an heir.</strong> Children can be designated at 16 and inherit at 18. You have 2 court decisions per year. Recognition costs 12 gold and lowers resentment.</li><li><strong>Build the next generation.</strong> Welcome a child every 4 years while the ruler is 18–55 (up to 4 current children). Retire into mentorship or prepare for succession at age 72.</li><li><strong>Claim Cedar Keep.</strong> Capture towns for income and recover near them. After victory, continue your family’s story.</li></ol><p class="fine">This first study uses fixed lifespan and predictable combat to make the turn and succession systems easy to test. Movement never changes anyone’s age.</p><button class="primary close-help">Begin your story →</button></dialog><dialog id="reset-dialog"><h2>Start a new household?</h2><p>This replaces the current game saved on this device.</p><div class="dialog-actions"><button id="cancel-reset">Keep playing</button><button class="primary" id="confirm-reset">Start new game</button></div></dialog><script type="module" src="app.mjs"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#214b41">
+  <meta name="description" content="Lead a household across generations. Explore, build alliances, raise heirs and leave a lasting realm.">
+  <title>Banner Season · Dynasties</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23234c40'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-size='45' fill='%23e6c88e'%3E✣%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="crest">✣</span><span>Banner Season<small>A REALM ACROSS GENERATIONS</small></span></a>
+    <div class="top-meta"><span class="prototype">DYNASTIES · PLAYABLE STUDY 02</span><button id="help">How to play</button><button id="restart">New campaign</button></div>
+  </header>
+  <main class="workspace">
+    <section class="realm" aria-label="Campaign map">
+      <div class="realm-head"><div><div class="eyebrow" id="region-name">THE WILLOW VALLEY</div><h1>A realm worth inheriting.</h1></div><div class="year"><small>YEAR</small><strong id="year">01</strong><span id="generation">Generation 1</span></div></div>
+      <div class="objective-strip" id="objective"></div>
+      <div class="map-wrap">
+        <div class="map-toolbar"><span><i class="dot"></i> <span id="phase">Your move</span></span><span id="gold" class="map-gold"></span><div class="zoom-controls"><button id="zoom-out" aria-label="Zoom map out">−</button><button id="zoom-reset" aria-label="Reset map zoom">1×</button><button id="zoom-in" aria-label="Zoom map in">+</button></div></div>
+        <div class="map-viewport"><svg id="map" viewBox="0 0 900 650" role="group" aria-label="Tactical realm map"></svg></div>
+        <div class="map-legend legend"><span><i class="blue"></i> Household</span><span><i class="red"></i> Rivals</span><span><i class="outline"></i> Reachable</span><span>Tap a tile to plan</span></div>
+      </div>
+      <div class="route-card"><div id="route-info"><strong>Your next move</strong><p>Select a tile to preview the route or battle.</p></div><button id="confirm-route" class="primary" disabled>Choose a destination</button><button id="cancel-route" hidden>Stop journey</button></div>
+      <div class="army-switcher" id="army-switcher" aria-label="Select an army"></div>
+      <div class="army-panel"><button id="commander" class="commander-button" aria-label="Inspect army commander"></button><div class="army-stats"><small>ARMY STRENGTH</small><strong id="strength"></strong><div class="bar"><span id="strength-bar"></span></div></div><div class="movement"><small>ACTION POINTS</small><div id="ap"></div></div><button class="primary" id="end-year">End year <span>→</span></button></div>
+      <div class="army-tools" id="army-tools"></div>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <div class="map-foot"><span>Movement never ages a hero.</span><span>Rivals respond after each map action.</span></div>
+      <div id="event-banner" class="event-banner" hidden></div>
+      <div id="nearby" class="nearby-grid"></div>
+    </section>
+    <aside class="sidebar">
+      <div class="tabs" role="tablist" aria-label="Realm management"><button data-tab="household" role="tab" aria-selected="true" aria-controls="panel-household" class="active">Household</button><button data-tab="realm" role="tab" aria-selected="false" aria-controls="panel-realm">Realm</button><button data-tab="chronicle" role="tab" aria-selected="false" aria-controls="panel-chronicle">Chronicle</button></div>
+      <section id="panel-household" class="panel" role="tabpanel" aria-label="Household"></section>
+      <section id="panel-realm" class="panel" role="tabpanel" aria-label="Realm" hidden></section>
+      <section id="panel-chronicle" class="panel" role="tabpanel" aria-label="Chronicle" hidden></section>
+    </aside>
+  </main>
+  <footer><span>BUILD A REALM. RAISE A FAMILY. LEAVE A LEGACY.</span><span id="save-status">Progress saved on this device</span></footer>
+  <dialog id="game-dialog" class="modal" aria-labelledby="dialog-title"><div class="dialog-head"><div><div id="dialog-eyebrow" class="eyebrow"></div><h2 id="dialog-title"></h2></div><button data-close aria-label="Close dialog">×</button></div><p id="dialog-feedback" class="status" role="status" aria-live="polite" hidden></p><div id="dialog-content" class="dialog-content"></div></dialog>
+  <input id="import-file" type="file" accept="application/json,.json" hidden>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

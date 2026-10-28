@@ -1,0 +1,10 @@
+{
+  "name": "banner-season-dynasties",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/qa-simulation.test.mjs",
+    "test:browser": "node tests/browser-qa.mjs",
+    "dev": "python -m http.server 4173 --bind 127.0.0.1 --directory dist"
+  }
+}

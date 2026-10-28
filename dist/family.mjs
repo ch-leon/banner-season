@@ -1,0 +1,702 @@
+import {
+  clamp, rnd, uid, note, person, ruler, living, ownedCities,
+  isBlocked, distance, canPlay, normalizePerson
+} from './core.mjs';
+
+const ATTRIBUTES = ['leadership', 'martial', 'stewardship', 'diplomacy'];
+const ROLES = ['Commander', 'Governor', 'Diplomat', 'Mentor', 'Child'];
+const NAMES = ['Sora', 'Nao', 'Haru', 'Mei', 'Koa', 'Rin', 'Toma', 'Emi', 'Kiri', 'Jun', 'Aya', 'Riku', 'Nori', 'Suzu', 'Kai', 'Fumi'];
+const TRAITS = ['Thoughtful', 'Ambitious', 'Spirited', 'Steadfast'];
+const AMBITIONS = {
+  Ambitious: 'Lead an army', Thoughtful: 'Govern a town',
+  Spirited: 'Win renown', Steadfast: 'Keep the family together'
+};
+const COSTS = {
+  chooseHeir: [1, 0], honor: [1, 12], birth: [1, 0], succeed: [1, 0],
+  educate: [1, 0], assignRole: [1, 0], promise: [1, 0], marry: [1, 20],
+  transferHeirloom: [1, 0], memorial: [1, 20]
+};
+
+function available(p) {
+  return !!p && p.role !== 'Deceased' && p.role !== 'Rebel' && !p.exiled;
+}
+function away(s, p) { return (p?.awayUntil || 0) >= s.year; }
+function leading(s, id) { return (s.armies || []).find(a => a.leaderId === id); }
+function onExpedition(s, id) { return s.expedition?.party?.includes(id); }
+function grow(p, attr, amount = 1) { p.attrs[attr] = clamp(p.attrs[attr] + amount, 1, 12); }
+function deed(p, text) { if (!p.deeds.includes(text)) p.deeds.push(text); }
+function addGrievance(s, p, reason, amount) {
+  p.resentment = clamp(p.resentment + amount);
+  p.stress = clamp(p.stress + Math.ceil(amount / 4));
+  p.grievances.push({year: s.year, reason, resolved: false});
+  p.grievances = p.grievances.slice(-12);
+}
+function settleGrievances(p) {
+  for (const grievance of p.grievances) {
+    if (typeof grievance === 'object') grievance.resolved = true;
+  }
+  p.warned = false;
+  p.warningYear = null;
+}
+function occupiedOffice(s, p) {
+  return (s.cities || []).find(c => c.governorId === p.id);
+}
+function clearOffice(s, id) {
+  for (const city of s.cities || []) if (city.governorId === id) city.governorId = null;
+}
+function readyForRule(s, p) {
+  return available(p) && p.age >= 18 && !away(s, p) && !onExpedition(s, p.id);
+}
+
+export function children(s, parentId = s.ruler) {
+  return living(s).filter(p => p.parent === parentId);
+}
+
+export function initFamily(s) {
+  s.people = [
+    normalizePerson({id: 'hana', name: 'Hana', age: 42, role: 'Ruler', trait: 'Steadfast',
+      attrs: {leadership: 5, martial: 4, stewardship: 4, diplomacy: 4},
+      ambition: 'Leave a realm worth inheriting', deeds: ['Founder of House Willow']}),
+    normalizePerson({id: 'ren', name: 'Ren', age: 19, parent: 'hana', role: 'Child', trait: 'Ambitious',
+      attrs: {leadership: 4, martial: 5, stewardship: 2, diplomacy: 2},
+      resentment: 12, ambition: 'Lead an army', education: 'martial'}),
+    normalizePerson({id: 'aki', name: 'Aki', age: 16, parent: 'hana', role: 'Child', trait: 'Thoughtful',
+      attrs: {leadership: 3, martial: 2, stewardship: 5, diplomacy: 4},
+      ambition: 'Govern a town', education: 'stewardship'}),
+    normalizePerson({id: 'yui', name: 'Yui', age: 10, parent: 'hana', role: 'Child', trait: 'Spirited',
+      attrs: {leadership: 2, martial: 3, stewardship: 2, diplomacy: 3},
+      ambition: 'Win renown', education: 'leadership'})
+  ];
+  for (const p of s.people) {
+    p.bonds = Object.fromEntries(s.people.filter(q => q.id !== p.id).map(q => [q.id, q.id === p.parent ? 25 : 10]));
+  }
+  s.ruler = 'hana';
+  s.heir = null;
+  s.heirlooms = [{id: 'willow-standard', name: 'The Willow Standard', holderId: 'hana',
+    bonus: 1, appliedBonus: 1, history: [{year: s.year, text: 'Hana raised it over Willow Home.'}]}];
+  grow(s.people[0], 'leadership');
+  s.traditions ||= {valor: 0, care: 0, craft: 0};
+  s.memorials ||= [];
+  s.milestones ||= [];
+}
+
+/** UI and tests share the same guards/costs as the mutations. */
+export function familyActionInfo(s, action, id = null, arg = null) {
+  if (arg == null && action === 'resolveClaim') arg = 'pardon';
+  const p = person(s, id);
+  const r = ruler(s);
+  const [court, gold] = COSTS[action] || [1, 0];
+  const info = {allowed: true, cost: {court, gold}, label: action, reason: ''};
+  const deny = reason => ({...info, allowed: false, reason});
+  if (!canPlay(s)) return deny('This campaign has ended. Continue the dynasty to act again.');
+  if (!r || r.role === 'Deceased') return deny('The household has no living ruler.');
+  if (action === 'resolveClaim') info.cost.gold = arg === 'pardon' ? 20 : arg === 'grant' ? 30 : 0;
+  if (action === 'recover') info.cost.gold = arg === 'festival' ? 12 : arg === 'training' ? 8 : 0;
+
+  if (!['birth', 'succeed', 'transferHeirloom', 'memorial', 'resolveClaim'].includes(action)) {
+    if (!available(p)) return deny('Choose a living member of the household.');
+    if (away(s, p)) return deny(`${p.name} is away until after year ${p.awayUntil}.`);
+    if (onExpedition(s, p.id)) return deny(`${p.name} must return from the expedition first.`);
+  }
+
+  switch (action) {
+    case 'chooseHeir':
+      info.label = 'Name heir';
+      if (p.parent !== s.ruler) return deny('Choose one of the current ruler’s children.');
+      if (p.age < 16) return deny('A child can be designated heir at age 16.');
+      if (s.heir === id) return deny(`${p.name} is already the designated heir.`);
+      info.reason = '1 court decision. Passed-over siblings gain resentment.';
+      break;
+    case 'honor':
+      info.label = 'Recognise at court';
+      if (p.id === s.ruler) return deny('The ruler cannot award themselves recognition.');
+      info.reason = '12 gold + 1 court decision. Reduce resentment by 28 and improve leadership.';
+      break;
+    case 'birth': {
+      info.label = 'Welcome a child';
+      if (away(s, r) || onExpedition(s, r.id)) return deny('The ruler must return home first.');
+      if (r.age < 18 || r.age > 55) return deny('Rulers may welcome children from ages 18 to 55.');
+      if (s.year - (s.lastBirth ?? -4) < 4) return deny(`Another child can join in ${4 - (s.year - s.lastBirth)} years.`);
+      if (children(s).filter(c => !c.exiled).length >= 4) return deny('This household already has four living children.');
+      info.reason = r.spouse && available(person(s, r.spouse))
+        ? '1 court decision. Welcome a child into the current ruler’s family.'
+        : '1 court decision. Adopt a child into the current ruler’s family.';
+      break;
+    }
+    case 'succeed': {
+      info.label = 'Pass on the banner';
+      const h = person(s, s.heir);
+      if (!readyForRule(s, h)) return deny('Designate an available heir aged 18 or older.');
+      if (away(s, r) || onExpedition(s, r.id)) return deny('The ruler must return before retiring.');
+      info.reason = '1 court decision. The heir inherits; the current ruler becomes a mentor.';
+      break;
+    }
+    case 'educate':
+      info.label = 'Choose education';
+      if (!ATTRIBUTES.includes(arg)) return deny('Choose leadership, martial, stewardship or diplomacy.');
+      if (p.age >= 18) return deny('Adults develop through their roles and training; education is for children.');
+      if (p.education === arg) return deny(`${p.name} already studies ${arg}.`);
+      info.reason = '1 court decision. Improve this attribute now and through childhood.';
+      break;
+    case 'assignRole': {
+      const role = typeof arg === 'object' ? arg?.role : arg;
+      const cityId = typeof arg === 'object' ? arg?.cityId : null;
+      info.label = role === 'Child' ? 'Return to court' : `Appoint ${role || 'role'}`;
+      if (!ROLES.includes(role)) return deny('Choose commander, governor, diplomat or mentor.');
+      if (p.id === s.ruler) return deny('The ruler already serves as head of the household.');
+      if (p.age < 18) return deny('Family members take adult roles at age 18.');
+      if (role === 'Mentor' && p.age < 35) return deny('Mentors need at least 35 years of experience.');
+      if (leading(s, p.id) && role !== 'Commander') return deny('This hero commands an army and must keep that command.');
+      const city = (s.cities || []).find(c => c.id === cityId);
+      if (role === 'Governor') {
+        if (!city || city.owner !== 'you') return deny('Choose a friendly town.');
+        if (city.governorId && city.governorId !== p.id) return deny(`${city.name} already has a governor.`);
+      }
+      if (p.role === role && (role !== 'Governor' || occupiedOffice(s, p)?.id === cityId)) return deny(`${p.name} already holds this post.`);
+      info.reason = role === 'Governor' ? '1 court decision. Stewardship adds yearly town income.'
+        : role === 'Diplomat' ? '1 court decision. Diplomacy improves foreign relations each year.'
+        : role === 'Mentor' ? '1 court decision. Every third year, the mentor improves a younger pupil.'
+        : role === 'Commander' ? '1 court decision. This hero becomes available to lead a recruited army.'
+        : '1 court decision. Release this hero’s civil appointment.';
+      break;
+    }
+    case 'promise':
+      info.label = 'Make a promise';
+      if (p.age < 16 || p.id === s.ruler) return deny('Promises are made to family members aged 16 or older.');
+      if (!['estate', 'command', 'education'].includes(arg || 'estate')) return deny('Promise an estate, an army command or further education.');
+      if (p.promise && !p.promise.fulfilled && !p.promise.broken) return deny('An earlier promise is still outstanding.');
+      if ((arg || 'estate') === 'estate' && occupiedOffice(s, p)) return deny(`${p.name} already governs a town; promise something they do not yet have.`);
+      if ((arg || 'estate') === 'estate' && leading(s, p.id)) return deny('An active commander cannot also hold a governorship. Offer recognition or education instead.');
+      if (arg === 'command' && leading(s, p.id)) return deny(`${p.name} already commands an army.`);
+      if (arg === 'education' && p.attrs[p.education] > 10) return deny('This attribute is too advanced to promise two further levels.');
+      info.reason = '1 court decision. Reduce resentment now; fulfil within three years or face a grievance.';
+      break;
+    case 'resolveClaim':
+      info.label = arg === 'grant' ? 'Grant an estate' : arg === 'exile' ? 'Send into exile' : 'Offer reconciliation';
+      if (!p || p.role === 'Deceased' || p.exiled || p.id === s.ruler) return deny('Choose a living claimant in the realm.');
+      if (away(s, p)) return deny('The claimant is abroad and cannot negotiate yet.');
+      if (p.role !== 'Rebel' && p.resentment < 70) return deny('Negotiation opens when a claimant gathers supporters at 70 resentment.');
+      if (!['pardon', 'exile', 'grant'].includes(arg || 'pardon')) return deny('Choose reconciliation, exile or a land grant.');
+      if (arg === 'grant' && leading(s, p.id)) return deny('An active army commander cannot also become governor. Reconciliation can settle this claim.');
+      if (arg === 'grant' && !grantCity(s, p)) return deny('An unassigned friendly or claimant-held town is needed for a land grant.');
+      info.reason = arg === 'exile' ? '1 court decision. The claimant leaves permanently, strengthens Cedar, and any rebel towns are ceded.'
+        : arg === 'grant' ? '30 gold + 1 court decision. Restore peace and appoint the claimant governor.'
+        : '20 gold + 1 court decision. Dismiss rebel forces and reconcile the claimant.';
+      break;
+    case 'marry':
+      info.label = 'Arrange marriage';
+      if (p.age < 18) return deny('Marriage is available at age 18.');
+      if (p.spouse && person(s, p.spouse)?.role !== 'Deceased') return deny(`${p.name} is already married.`);
+      if (!(s.rivals || []).some(v => v.id === (arg || 'cedar'))) return deny('Choose an existing rival household for the alliance.');
+      info.reason = '20 gold + 1 court decision. A spouse joins the family, relations improve and a three-year truce begins.';
+      break;
+    case 'recover':
+      info.label = arg === 'festival' ? 'Attend a festival' : arg === 'training' ? 'Train together' : 'Rest and recover';
+      if (!['rest', 'festival', 'training'].includes(arg || 'rest')) return deny('Choose rest, a festival or training.');
+      if (arg === 'training' && p.age < 12) return deny('Formal training begins at age 12.');
+      if (arg === 'training' && p.injury > 0) return deny('Recover from injury before training.');
+      if ((arg || 'rest') === 'rest' && p.stress === 0 && p.injury === 0) return deny(`${p.name} is already rested and healthy.`);
+      info.reason = arg === 'festival' ? '12 gold + 1 court decision. Ease household stress and strengthen family bonds.'
+        : arg === 'training' ? '8 gold + 1 court decision. Improve the chosen attribute and gain confidence.'
+        : '1 court decision. Reduce stress by 25 and injury recovery time by two years.';
+      break;
+    case 'transferHeirloom': {
+      info.label = 'Pass on heirloom';
+      const item = (s.heirlooms || []).find(h => h.id === id);
+      const recipient = person(s, arg);
+      if (!item) return deny('Choose a family heirloom.');
+      if (!available(recipient) || recipient.age < 16 || away(s, recipient) || onExpedition(s, recipient.id)) return deny('Choose an available family member aged 16 or older.');
+      if (item.holderId === arg) return deny(`${recipient.name} already carries this heirloom.`);
+      const holder = person(s, item.holderId);
+      if (holder?.role === 'Rebel' || holder?.exiled) return deny('Reconcile with the current holder before recovering their heirloom.');
+      if (holder && (away(s, holder) || onExpedition(s, holder.id))) return deny('The current holder must return before passing on the heirloom.');
+      info.reason = '1 court decision. Transfer the heirloom’s leadership bonus and record its history.';
+      break;
+    }
+    case 'memorial':
+      info.label = 'Build a memorial';
+      if (!p || (p.role !== 'Deceased' && p.role !== 'Mentor')) return deny('Commemorate a deceased hero or a retired mentor.');
+      if ((s.memorials || []).some(m => m.personId === id)) return deny(`${p.name} already has a memorial.`);
+      info.reason = '20 gold + 1 court decision. Preserve this life’s story, calm the household and strengthen its traditions.';
+      break;
+    default: return deny('Unknown family action.');
+  }
+  if (s.court < info.cost.court) return deny(`Requires ${info.cost.court} court decision; more become available next year.`);
+  if (s.gold < info.cost.gold) return deny(`Requires ${info.cost.gold} gold.`);
+  return info;
+}
+
+function pay(s, action, id, arg) {
+  const info = familyActionInfo(s, action, id, arg);
+  if (!info.allowed) return false;
+  s.court -= info.cost.court;
+  s.gold -= info.cost.gold;
+  return true;
+}
+
+export function chooseHeir(s, id) {
+  if (!pay(s, 'chooseHeir', id)) return false;
+  const heir = person(s, id);
+  const previous = person(s, s.heir);
+  s.heir = id;
+  heir.resentment = clamp(heir.resentment - 25);
+  heir.bonds[s.ruler] = clamp((heir.bonds[s.ruler] || 0) + 15, -100, 100);
+  settleGrievances(heir);
+  for (const sibling of children(s)) {
+    if (sibling.id === id || sibling.age < 16 || !available(sibling)) continue;
+    addGrievance(s, sibling, `Passed over when ${heir.name} was named heir`, sibling.trait === 'Ambitious' ? 22 : 12);
+    sibling.bonds[id] = clamp((sibling.bonds[id] || 0) - 15, -100, 100);
+  }
+  if (previous && previous.id !== id && available(previous)) {
+    addGrievance(s, previous, 'The promised inheritance was withdrawn', 12);
+  }
+  note(s, `${heir.name} is named heir. Their siblings will remember the choice.`, 'family');
+  return true;
+}
+
+export function honor(s, id) {
+  if (!pay(s, 'honor', id)) return false;
+  const p = person(s, id);
+  p.resentment = clamp(p.resentment - 28);
+  p.stress = clamp(p.stress - 10);
+  p.recognisedUntil = s.year + 2;
+  p.bonds[s.ruler] = clamp((p.bonds[s.ruler] || 0) + 12, -100, 100);
+  grow(p, 'leadership');
+  if (p.resentment < 70) settleGrievances(p);
+  s.traditions.care++;
+  note(s, `${p.name} receives public recognition. Resentment falls by 28 and leadership improves.`, 'family');
+  return true;
+}
+
+export function birth(s) {
+  if (!pay(s, 'birth')) return false;
+  const r = ruler(s);
+  const spouse = person(s, r.spouse);
+  const id = uid(s, 'child');
+  const trait = TRAITS[Math.floor(rnd(s) * TRAITS.length)];
+  let name = NAMES[Math.floor(rnd(s) * NAMES.length)];
+  if (living(s).some(p => p.name === name)) name += ` ${s.nextId}`;
+  const attrs = {};
+  for (const key of ATTRIBUTES) {
+    attrs[key] = clamp(Math.floor((r.attrs[key] + (spouse?.attrs[key] || 3)) / 5) + (rnd(s) < .3 ? 1 : 0), 1, 4);
+  }
+  const child = normalizePerson({id, name, age: 0, parent: r.id, otherParent: available(spouse) ? spouse.id : null,
+    trait, attrs, role: 'Child', ambition: AMBITIONS[trait], education: 'leadership', bornYear: s.year});
+  child.adopted = !available(spouse);
+  child.bonds[r.id] = 35;
+  if (available(spouse)) child.bonds[spouse.id] = 35;
+  for (const sibling of children(s)) {
+    child.bonds[sibling.id] = 15;
+    sibling.bonds[id] = 15;
+  }
+  s.people.push(child);
+  s.lastBirth = s.year;
+  s.traditions.care++;
+  note(s, `${r.name}${available(spouse) ? ` and ${spouse.name} welcome` : ' adopts'} ${name}. A new branch of the family begins.`, 'family');
+  return true;
+}
+
+export function educate(s, id, attribute) {
+  if (!pay(s, 'educate', id, attribute)) return false;
+  const p = person(s, id);
+  p.education = attribute;
+  grow(p, attribute);
+  p.bonds[s.ruler] = clamp((p.bonds[s.ruler] || 0) + 5, -100, 100);
+  note(s, `${p.name} begins studying ${attribute}. Childhood lessons will shape their adult strengths.`, 'family');
+  return true;
+}
+
+export function assignRole(s, id, role, cityId = null) {
+  if (!pay(s, 'assignRole', id, {role, cityId})) return false;
+  const p = person(s, id);
+  clearOffice(s, id);
+  p.role = role;
+  if (role === 'Governor') {
+    const city = s.cities.find(c => c.id === cityId);
+    city.governorId = id;
+    city.history ||= [];
+    city.history.push({year: s.year, text: `${p.name} was appointed governor.`});
+    deed(p, `Governor of ${city.name}`);
+  }
+  const fulfilledAmbition = (p.ambition === 'Govern a town' && role === 'Governor')
+    || (p.ambition === 'Lead an army' && role === 'Commander')
+    || (p.ambition === 'Keep the family together' && role === 'Mentor');
+  p.resentment = clamp(p.resentment - (fulfilledAmbition ? 20 : 8));
+  if (p.resentment < 70) { p.warned = false; p.warningYear = null; }
+  fulfilPromise(s, p);
+  note(s, `${p.name} ${role === 'Child' ? 'returns to court' : `becomes ${role.toLowerCase()}`}${role === 'Governor' ? ` of ${s.cities.find(c => c.id === cityId).name}` : ''}.${fulfilledAmbition ? ' A personal ambition is fulfilled.' : ''}`, 'family');
+  return true;
+}
+
+export function promise(s, id, type = 'estate') {
+  if (!pay(s, 'promise', id, type)) return false;
+  const p = person(s, id);
+  p.promise = {type, due: s.year + 3, fulfilled: false, broken: false,
+    attribute: p.education, initialValue: p.attrs[p.education]};
+  p.resentment = clamp(p.resentment - 18);
+  if (p.resentment < 70) p.warned = false;
+  note(s, `${ruler(s).name} promises ${p.name} ${type === 'estate' ? 'a governorship' : type === 'command' ? 'an army command' : 'further education'} by year ${p.promise.due}.`, 'family');
+  return true;
+}
+
+function fulfilPromise(s, p) {
+  const pledge = p.promise;
+  if (!pledge || pledge.fulfilled || pledge.broken) return;
+  const fulfilled = pledge.type === 'estate' ? !!occupiedOffice(s, p)
+    : pledge.type === 'command' ? !!leading(s, p.id)
+    : (p.attrs[pledge.attribute] || 0) >= (pledge.initialValue || 0) + 2;
+  if (fulfilled) {
+    pledge.fulfilled = true;
+    p.resentment = clamp(p.resentment - 20);
+    p.bonds[s.ruler] = clamp((p.bonds[s.ruler] || 0) + 15, -100, 100);
+    settleGrievances(p);
+    note(s, `The promise to ${p.name} is kept. Trust in the ruler grows.`, 'family');
+  }
+}
+
+function grantCity(s, p) {
+  const faction = 'rebel-' + p.id;
+  return (s.cities || []).find(c => c.owner === faction)
+    || ownedCities(s).find(c => !c.governorId || c.governorId === p.id);
+}
+
+function dismissRebellion(s, p, cede = false) {
+  const faction = 'rebel-' + p.id;
+  s.enemies = (s.enemies || []).filter(e => e.faction !== faction && e.id !== p.id);
+  for (const city of s.cities || []) {
+    if (city.owner === faction) {
+      city.owner = cede ? 'cedar' : 'you';
+      city.guard = cede ? 30 : 0;
+      city.history ||= [];
+      city.history.push({year: s.year, text: cede ? 'Ceded to Cedar after the claimant’s exile.' : 'Returned peacefully to House Willow.'});
+    }
+  }
+}
+
+export function resolveClaim(s, id, choice = 'pardon') {
+  if (!pay(s, 'resolveClaim', id, choice)) return false;
+  const p = person(s, id);
+  const previousRole = p.role;
+  const city = choice === 'grant' ? grantCity(s, p) : null;
+  if (choice !== 'pardon' || previousRole === 'Rebel') clearOffice(s, id);
+  dismissRebellion(s, p, choice === 'exile');
+  if (choice === 'exile') {
+    p.role = 'Rebel';
+    p.exiled = true;
+    p.resentment = 100;
+    s.armies = (s.armies || []).filter(a => a.leaderId !== id);
+    if (s.heir === id) s.heir = null;
+    for (const rival of s.rivals || []) rival.relation = clamp(rival.relation - 20, -100, 100);
+    const cedarArmy = (s.enemies || []).find(e => e.faction === 'cedar');
+    if (cedarArmy) cedarArmy.hp = clamp(cedarArmy.hp + 20);
+    deed(p, `Exiled in year ${s.year}`);
+    note(s, `${p.name} leaves the realm in exile. Cedar welcomes the claimant; relations fall and its army gains supporters.`, 'politics');
+  } else {
+    p.role = city ? 'Governor' : previousRole === 'Rebel' ? 'Child' : previousRole;
+    p.resentment = choice === 'grant' ? 10 : 25;
+    p.stress = clamp(p.stress - 20);
+    p.bonds[s.ruler] = 15;
+    settleGrievances(p);
+    if (city) {
+      city.owner = 'you'; city.guard = 0; city.governorId = id;
+      city.history ||= [];
+      city.history.push({year: s.year, text: `${p.name} received this governorship to settle a claim.`});
+      deed(p, `Governor of ${city.name}`);
+      fulfilPromise(s, p);
+    }
+    note(s, `${p.name} accepts ${city ? `the governorship of ${city.name}` : 'reconciliation'}. Rebel forces stand down.`, 'politics');
+  }
+  return true;
+}
+
+export function marry(s, id, alliance = 'cedar') {
+  if (!pay(s, 'marry', id, alliance)) return false;
+  const p = person(s, id);
+  const house = s.rivals.find(v => v.id === alliance);
+  let name = NAMES[Math.floor(rnd(s) * NAMES.length)];
+  if (living(s).some(q => q.name === name)) name += ' of ' + house.name.replace(/^House /, '');
+  const partner = normalizePerson({id: uid(s, 'spouse'), name, age: Math.max(18, p.age + Math.floor(rnd(s) * 7) - 3),
+    role: 'Diplomat', trait: 'Thoughtful', spouse: p.id, marriedInto: true, originHouse: alliance,
+    attrs: {leadership: 3, martial: 2, stewardship: 3, diplomacy: 4}, ambition: 'Keep peace between our houses'});
+  partner.bonds[p.id] = 45;
+  p.bonds[partner.id] = 45;
+  p.spouse = partner.id;
+  s.people.push(partner);
+  house.relation = clamp(house.relation + 25, -100, 100);
+  house.truceUntil = Math.max(house.truceUntil || 0, s.year + 3);
+  p.resentment = clamp(p.resentment - 10);
+  p.stress = clamp(p.stress - 10);
+  deed(p, `Marriage alliance with ${house.name}`);
+  note(s, `${p.name} marries ${partner.name} of ${house.name}. Their spouse joins the household as a diplomat; a three-year truce is agreed.`, 'family');
+  return true;
+}
+
+export function recover(s, id, activity = 'rest') {
+  if (!pay(s, 'recover', id, activity)) return false;
+  const p = person(s, id);
+  if (activity === 'festival') {
+    for (const member of living(s).filter(available)) {
+      member.stress = clamp(member.stress - 15);
+      member.resentment = clamp(member.resentment - 5);
+      member.bonds[p.id] = clamp((member.bonds[p.id] || 0) + 8, -100, 100);
+    }
+    s.traditions.care += 2;
+    note(s, `${p.name} hosts a festival. The household’s stress falls and family bonds strengthen.`, 'recovery');
+  } else if (activity === 'training') {
+    grow(p, p.education);
+    p.stress = clamp(p.stress - 8);
+    s.traditions.valor++;
+    if (p.attrs[p.education] >= 8 && !p.quirks.includes('Disciplined')) p.quirks.push('Disciplined');
+    note(s, `${p.name} trains in ${p.education}. Practice builds skill and confidence.`, 'recovery');
+  } else {
+    p.stress = clamp(p.stress - 25);
+    p.injury = Math.max(0, p.injury - 2);
+    s.traditions.care++;
+    note(s, `${p.name} rests. Stress falls by 25 and injuries heal two years sooner.`, 'recovery');
+  }
+  return true;
+}
+
+function moveHeirloom(s, item, recipient, reason) {
+  const holder = person(s, item.holderId);
+  if (holder && item.appliedBonus) holder.attrs.leadership = clamp(holder.attrs.leadership - item.appliedBonus, 1, 12);
+  const before = recipient.attrs.leadership;
+  grow(recipient, 'leadership', Number(item.bonus) || 1);
+  item.appliedBonus = recipient.attrs.leadership - before;
+  item.holderId = recipient.id;
+  item.history ||= [];
+  item.history.push({year: s.year, text: `${recipient.name} received ${item.name}${reason ? ` ${reason}` : ''}.`});
+}
+
+export function transferHeirloom(s, itemId, personId) {
+  if (!pay(s, 'transferHeirloom', itemId, personId)) return false;
+  const item = s.heirlooms.find(h => h.id === itemId);
+  const recipient = person(s, personId);
+  moveHeirloom(s, item, recipient, 'from the household');
+  recipient.resentment = clamp(recipient.resentment - 10);
+  note(s, `${recipient.name} now carries ${item.name}. Its history continues in new hands.`, 'legacy');
+  return true;
+}
+
+export function memorial(s, personId) {
+  if (!pay(s, 'memorial', personId)) return false;
+  const p = person(s, personId);
+  const town = ownedCities(s)[0];
+  s.memorials.push({id: uid(s, 'memorial'), personId, name: `${p.name}’s memorial`, year: s.year,
+    cityId: town?.id || null, deeds: [...p.deeds], text: p.deeds[0] || 'A life in service to House Willow'});
+  s.traditions.care += 3;
+  for (const member of living(s).filter(available)) {
+    member.stress = clamp(member.stress - 10);
+    member.resentment = clamp(member.resentment - 8);
+  }
+  if (town) {
+    town.history ||= [];
+    town.history.push({year: s.year, text: `A memorial to ${p.name} was built here.`});
+  }
+  note(s, `A memorial honours ${p.name}. Their deeds become part of the household’s shared history.`, 'legacy');
+  return true;
+}
+
+export function succeed(s, forced = false) {
+  const heir = person(s, s.heir);
+  if (!canPlay(s) || !readyForRule(s, heir)) return false;
+  const old = ruler(s);
+  if (!old || old.id === heir.id) return false;
+  if (!forced && !pay(s, 'succeed')) return false;
+  const siblings = children(s, old.id);
+  clearOffice(s, heir.id);
+  const inheritedArmy = (s.armies || []).find(a => a.leaderId === old.id);
+  const heirArmy = (s.armies || []).find(a => a.leaderId === heir.id);
+  if (inheritedArmy && heirArmy) {
+    heirArmy.hp = clamp(Math.max(heirArmy.hp, inheritedArmy.hp));
+    s.armies = s.armies.filter(a => a.id !== inheritedArmy.id);
+    if (s.selectedArmy === inheritedArmy.id) s.selectedArmy = heirArmy.id;
+  } else if (inheritedArmy) inheritedArmy.leaderId = heir.id;
+  old.role = forced ? 'Deceased' : 'Mentor';
+  if (forced) old.diedYear = s.year;
+  heir.role = 'Ruler';
+  heir.resentment = 0;
+  settleGrievances(heir);
+  s.ruler = heir.id;
+  s.heir = null;
+  s.generation++;
+  s.lastBirth = s.year - 4;
+  grow(heir, old.education || 'leadership');
+  for (const sibling of siblings) {
+    if (sibling.id === heir.id || !available(sibling) || sibling.age < 16) continue;
+    const bond = sibling.bonds[heir.id] || 0;
+    if (bond >= 35 || sibling.role === 'Governor' || sibling.role === 'Mentor') {
+      sibling.resentment = clamp(sibling.resentment - 8);
+      deed(sibling, `Supported ${heir.name}’s succession`);
+    } else addGrievance(s, sibling, `${heir.name} inherited the banner`, sibling.trait === 'Ambitious' ? 20 : 10);
+  }
+  for (const item of s.heirlooms || []) if (item.holderId === old.id) moveHeirloom(s, item, heir, `on succeeding ${old.name}`);
+  s.milestones.push({year: s.year, generation: s.generation, text: `${heir.name} succeeded ${old.name}.`});
+  deed(heir, `Became ruler in year ${s.year}`);
+  if (forced) mourn(s, old);
+  note(s, `${heir.name} inherits the banner. ${forced ? `${old.name} is remembered.` : `${old.name} stays as a mentor.`} Generation ${s.generation} begins.`, 'succession');
+  return true;
+}
+
+function mourn(s, deceased) {
+  for (const p of living(s).filter(available)) {
+    if (p.parent === deceased.id || p.spouse === deceased.id || (p.bonds[deceased.id] || 0) >= 30) {
+      p.stress = clamp(p.stress + 12);
+    }
+  }
+}
+
+function removeDeadCommand(s, deceased) {
+  clearOffice(s, deceased.id);
+  const army = leading(s, deceased.id);
+  if (!army) return;
+  const replacement = living(s).find(p => available(p) && p.age >= 18 && !away(s, p)
+    && !leading(s, p.id) && !onExpedition(s, p.id) && ['Child', 'Commander'].includes(p.role));
+  if (replacement) {
+    replacement.role = 'Commander';
+    army.leaderId = replacement.id;
+    note(s, `${replacement.name} takes command of ${deceased.name}’s surviving army.`, 'family');
+  } else {
+    s.armies = s.armies.filter(a => a.id !== army.id);
+    if (s.selectedArmy === army.id) s.selectedArmy = s.armies[0]?.id || null;
+    note(s, `${deceased.name}’s soldiers return home; no adult commander is available.`, 'family');
+  }
+}
+
+function revolt(s, p) {
+  const faction = 'rebel-' + p.id;
+  if ((s.enemies || []).some(e => e.faction === faction)) return;
+  const oldArmy = leading(s, p.id);
+  const city = occupiedOffice(s, p);
+  const origin = oldArmy || city || ownedCities(s)[0] || {x: 0, y: 0};
+  const candidates = (s.map || []).filter(t => !isBlocked(s, t.x, t.y)
+    && !(s.armies || []).some(a => a.leaderId !== p.id && a.x === t.x && a.y === t.y)
+    && !(s.enemies || []).some(e => e.x === t.x && e.y === t.y));
+  candidates.sort((a, b) => distance(a, origin) - distance(b, origin));
+  const tile = candidates[0];
+  if (!tile) return;
+  p.role = 'Rebel';
+  p.rebelYear = s.year;
+  p.supporters = clamp(20 + p.attrs.leadership * 5 + (oldArmy ? 25 : city ? 20 : 0));
+  s.enemies.push({id: p.id, faction, name: `${p.name}’s claim`, leaderId: p.id,
+    x: tile.x, y: tile.y, hp: oldArmy?.hp || clamp(45 + p.supporters / 3, 45, 85),
+    ap: s.settings?.actions || 8, troops: oldArmy?.troops || {spear: 40, bow: 35, horse: 25}});
+  if (oldArmy) {
+    s.armies = s.armies.filter(a => a.id !== oldArmy.id);
+    if (s.selectedArmy === oldArmy.id) s.selectedArmy = s.armies[0]?.id || null;
+  }
+  if (city) {
+    city.owner = faction; city.governorId = null; city.guard = 30;
+    city.history ||= [];
+    city.history.push({year: s.year, text: `${p.name} raised a rebel banner here.`});
+  }
+  if (s.heir === p.id) s.heir = null;
+  deed(p, `Raised a claim in year ${s.year}`);
+  note(s, `${p.name} raises a rebel banner${city ? ` over ${city.name}` : ''}. Their supporters now march against the household. Reconciliation is still possible.`, 'revolt');
+}
+
+function fulfilledAmbition(p) {
+  return (p.ambition === 'Govern a town' && p.role === 'Governor')
+    || (p.ambition === 'Lead an army' && p.role === 'Commander')
+    || (p.ambition === 'Keep the family together' && ['Mentor', 'Diplomat'].includes(p.role))
+    || (p.ambition === 'Win renown' && p.deeds.length > 0);
+}
+
+export function yearFamily(s) {
+  if (!canPlay(s)) return;
+  const oldRulerId = s.ruler;
+  for (const p of living(s)) {
+    normalizePerson(p);
+    p.age++;
+    if (p.injury > 0 && !onExpedition(s, p.id)) p.injury--;
+    if (!onExpedition(s, p.id)) p.stress = clamp(p.stress - (p.role === 'Mentor' ? 8 : 3));
+    if (p.age === 16) note(s, `${p.name} turns 16 and can now be named heir.`, 'family');
+    if (p.age === 18) {
+      grow(p, p.education);
+      if (!p.quirks.includes('Coming of age')) p.quirks.push('Coming of age');
+      note(s, `${p.name} comes of age. Adult appointments and marriage are now possible.`, 'family');
+    }
+    if (p.age >= 6 && p.age < 18 && p.age % 3 === 0) grow(p, p.education);
+    if (!available(p)) continue;
+    if (p.role === 'Governor') {
+      const city = occupiedOffice(s, p);
+      if (!city || city.owner !== 'you') {
+        clearOffice(s, p.id); p.role = 'Child';
+        addGrievance(s, p, 'Lost their governorship', 8);
+      } else if (!away(s, p)) {
+        const bonus = p.attrs.stewardship + Math.floor(s.traditions.craft / 5);
+        s.gold += bonus;
+        if (s.year % 4 === 0) grow(p, 'stewardship');
+        s.traditions.craft++;
+        note(s, `${p.name}’s stewardship brings ${bonus} extra gold from ${city.name}.`, 'realm');
+      }
+    }
+    if (p.role === 'Diplomat' && !away(s, p)) {
+      for (const rival of s.rivals || []) rival.relation = clamp(rival.relation + Math.max(1, Math.floor(p.attrs.diplomacy / 2)), -100, 100);
+      if (s.year % 4 === 0) grow(p, 'diplomacy');
+    }
+    if (p.role === 'Mentor' && !away(s, p) && s.year % 3 === 0) {
+      const pupil = children(s).filter(c => available(c) && c.age < p.age && !away(s, c))
+        .sort((a, b) => a.attrs[a.education] - b.attrs[b.education])[0];
+      if (pupil) {
+        grow(pupil, pupil.education);
+        pupil.bonds[p.id] = clamp((pupil.bonds[p.id] || 0) + 8, -100, 100);
+        note(s, `${p.name} mentors ${pupil.name}; their ${pupil.education} improves.`, 'family');
+      }
+    }
+    fulfilPromise(s, p);
+    if (p.promise && !p.promise.fulfilled && !p.promise.broken && s.year > p.promise.due) {
+      p.promise.broken = true;
+      addGrievance(s, p, `The promised ${p.promise.type} never arrived`, 30);
+      note(s, `The promise to ${p.name} is broken. Resentment rises sharply.`, 'politics');
+    }
+    if (p.id !== s.ruler && p.age >= 16 && p.parent && p.id !== s.heir && !away(s, p)) {
+      let change = p.parent === s.ruler && s.heir ? (p.trait === 'Ambitious' ? 7 : 3)
+        : p.grievances.some(g => typeof g === 'object' && !g.resolved) ? 3 : 0;
+      if (fulfilledAmbition(p)) change -= 3;
+      if ((p.recognisedUntil || 0) >= s.year) change -= 5;
+      if ((p.bonds[s.ruler] || 0) >= 35) change -= 2;
+      p.resentment = clamp(p.resentment + change);
+      p.supporters = Math.round(p.resentment * .3 + p.attrs.leadership * 3 + (p.role === 'Commander' ? 15 : p.role === 'Governor' ? 10 : 0));
+      if (p.warned && p.warningYear !== s.year && p.resentment >= 90) {
+        revolt(s, p);
+      } else if (p.resentment >= 70 && !p.warned) {
+        p.warned = true; p.warningYear = s.year;
+        note(s, `${p.name} is gathering supporters (${p.resentment} resentment). Recognition, a kept promise or negotiation could prevent a revolt next year.`, 'warning');
+      } else if (p.resentment < 70) {
+        p.warned = false; p.warningYear = null;
+      }
+    }
+    if (p.stress >= 70 && !p.quirks.includes('Wary')) {
+      p.quirks.push('Wary');
+      p.resentment = clamp(p.resentment + 5);
+      note(s, `${p.name} becomes wary after years of strain. Rest or a family festival may help.`, 'recovery');
+    }
+  }
+
+  const lifespan = clamp(s.settings?.lifespan || 72, 50, 100);
+  const r = ruler(s);
+  if (r.age >= lifespan) {
+    if (!succeed(s, true)) {
+      r.role = 'Deceased'; r.diedYear = s.year;
+      mourn(s, r);
+      removeDeadCommand(s, r);
+      s.campaign.ended = true;
+      s.campaign.reason = `${r.name} died without an available adult designated heir. The household’s rule ends.`;
+      note(s, s.campaign.reason, 'ending');
+      return;
+    }
+  } else if (r.age >= lifespan - 7 && (r.age === lifespan - 7 || !readyForRule(s, person(s, s.heir)))) {
+    note(s, `${r.name} is ${r.age}. Prepare an adult heir before age ${lifespan}, or pass on the banner while they can still mentor.`, 'warning');
+  }
+  for (const p of living(s)) {
+    if (p.id === s.ruler || p.id === oldRulerId || p.age < lifespan + 4) continue;
+    if (p.role === 'Rebel' && !p.exiled) dismissRebellion(s, p);
+    p.role = 'Deceased'; p.diedYear = s.year;
+    mourn(s, p);
+    removeDeadCommand(s, p);
+    for (const item of s.heirlooms || []) if (item.holderId === p.id) moveHeirloom(s, item, ruler(s), `in memory of ${p.name}`);
+    if (s.heir === p.id) s.heir = null;
+    note(s, `${p.name} dies at ${p.age}. Their deeds remain in the family’s history.`, 'family');
+  }
+}

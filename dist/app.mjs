@@ -1,15 +1,549 @@
 import * as E from './engine.mjs';
-const $=id=>document.getElementById(id),KEY='banner-season-generations-v1';let s=E.fresh(),busy=false,first=true;
-try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved?.version===1&&Array.isArray(saved.people)&&saved.army){s=saved;first=false}}catch{}
-const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function portrait(p){const old=p.age>55;return `<svg class="portrait" viewBox="0 0 50 50" aria-hidden="true"><rect width="50" height="50" fill="${p.trait==='Ambitious'?'#e6d8b8':'#d8e5d5'}"/><path d="M7 51Q10 32 25 32T43 51" fill="${p.role==='Ruler'?'#39706a':'#7b8162'}"/><ellipse cx="25" cy="24" rx="11" ry="13" fill="#d9af86"/><path d="M14 23Q8 6 25 8Q41 6 37 25L32 16Q24 22 16 18Z" fill="${old?'#a3a396':'#37483f'}"/><circle cx="21" cy="25" r="1" fill="#35463d"/><circle cx="30" cy="25" r="1" fill="#35463d"/><path d="M22 31h6" stroke="#976d51"/><path d="M14 12Q25 4 36 13" stroke="#be9d61" stroke-width="3" fill="none"/></svg>`}
-function xy(x,y){return {x:410+(x-y)*40,y:54+(x+y)*25}}
-function tree(x,y){return `<path d="M${x} ${y-36}l-12 22h7l-11 13h32l-11-13h7Z" fill="#52795b"/><path d="M${x} ${y-35}v34h16l-11-13h7Z" fill="#3d634b"/><path d="M${x-2} ${y-1}v7h4v-7" fill="#8d7855"/>`}
-function town(c,p){const color=c.owner==='you'?'#397d77':c.owner==='rival'?'#b56851':'#9a8c66';return `<g pointer-events="none"><path d="M${p.x-18} ${p.y-18}h36v24h-36Z" fill="#e6d5ae"/><path d="M${p.x-25} ${p.y-18}l25-15 25 15-7 5h-36Z" fill="${color}"/><path d="M${p.x-5} ${p.y-3}h10v9h-10Z" fill="#857b5b"/><path d="M${p.x+24} ${p.y-32}v36" stroke="#736d4f" stroke-width="2"/><path d="M${p.x+25} ${p.y-31}h16v13l-8-3-8 3Z" fill="${color}"/></g>`}
-function unit(a,player=false){const p=xy(a.x,a.y),color=player?'#347b77':'#b36852';return `<g class="unit"><ellipse cx="${p.x}" cy="${p.y+3}" rx="18" ry="7" fill="#29483c33"/><path d="M${p.x-12} ${p.y-3}l5-22h14l7 22Z" fill="${color}"/><circle cx="${p.x}" cy="${p.y-29}" r="7" fill="#d7b38b"/><path d="M${p.x-8} ${p.y-31}q8-17 16 0Z" fill="#344e46"/><path d="M${p.x+13} ${p.y+3}v-46" stroke="#595f43" stroke-width="2"/><path d="M${p.x+14} ${p.y-42}h17v20l-8-3-9 3Z" fill="${color}"/><text x="${p.x+22}" y="${p.y-28}" text-anchor="middle" fill="#efdfb5" font-size="11">✣</text><rect x="${p.x-17}" y="${p.y+7}" width="34" height="13" rx="4" fill="${color}"/><text class="unit-label" x="${p.x}" y="${p.y+17}" text-anchor="middle">${a.hp}</text></g>`}
-function map(){let html='<ellipse cx="410" cy="302" rx="325" ry="185" fill="#8da48a22"/>';for(let y=0;y<E.SIZE;y++)for(let x=0;x<E.SIZE;x++){const p=xy(x,y),t=E.terrain(x,y),c=s.cities.find(c=>c.x===x&&c.y===y),available=E.legal(s,x,y)&&E.actionCost(s,x,y)<=s.army.ap&&!busy;const fill=t==='water'?'#9bbcb6':t==='mountain'?'#bcc3a7':t==='forest'?'#97ae7d':(x+y)%2?'#c7d5a4':'#d3dcaf';html+=`<g class="tile" data-x="${x}" data-y="${y}" role="button" tabindex="${available?0:-1}" aria-label="${esc(c?.name||t)}, column ${x+1}, row ${y+1}${available?', '+E.actionCost(s,x,y)+' action points':''}"><path d="M${p.x-40} ${p.y}l40 25 40-25v10l-40 25-40-25Z" fill="${t==='water'?'#789b97':'#a3b18a'}"/><path class="tile-face" d="M${p.x} ${p.y-25}l40 25-40 25-40-25Z" fill="${fill}" stroke="${available?'#d8a44f':'#b6c69a'}" stroke-width="${available?2.7:.8}"/>`;if(t==='water')html+=`<path d="M${p.x-10} ${p.y}l12 6 12-6" fill="none" stroke="#cadfd1" stroke-width="2"/>`;if(t==='forest'&&!c)html+=tree(p.x-10,p.y-2)+tree(p.x+12,p.y+5);if(t==='mountain')html+=`<path d="M${p.x-25} ${p.y+5}l25-49 26 49Z" fill="#939d88"/><path d="M${p.x} ${p.y-44}l26 49-26-10Z" fill="#788c7e"/><path d="M${p.x} ${p.y-44}l10 19-10-4-10 4Z" fill="#eeeedc"/>`;if(x===4&&(y===4||y===7)&&!c)html+=`<path d="M${p.x-28} ${p.y+7}l56-14" stroke="#b29969" stroke-width="17"/><path d="M${p.x-28} ${p.y+1}l56-14" stroke="#867d56" stroke-width="2"/>`;if(c)html+=town(c,p);if(available)html+=`<circle cx="${p.x}" cy="${p.y+13}" r="3" fill="#fff7d2"/>`;html+='</g>'}for(const c of s.cities){const p=xy(c.x,c.y);html+=`<text class="tile-label" text-anchor="middle" x="${p.x}" y="${p.y+25}">${c.name}</text>`}const units=[...s.enemies.map(e=>({...e,player:false})),{...s.army,player:true}].filter(a=>a.hp>0).sort((a,b)=>(a.x+a.y)-(b.x+b.y));for(const a of units)html+=unit(a,a.player);$('map').innerHTML=html;}
-function render(){const r=E.ruler(s);$('year').textContent=String(s.year).padStart(2,'0');$('generation').textContent='Generation '+s.generation;$('gold').textContent='◈ '+s.gold+' gold';$('phase').textContent=s.over?'The story ends':busy?'Rivals are responding…':s.army.ap?'Your move':'Ready for next year';$('commander').innerHTML=portrait(r)+`<div><strong>${esc(r.name)}’s banner</strong><small>Age ${r.age} · Leadership ${r.skill}</small></div>`;$('strength').textContent=s.army.hp+' / 100';$('strength-bar').style.width=s.army.hp+'%';$('ap').innerHTML=Array.from({length:8},(_,i)=>`<i class="${i<s.army.ap?'filled':''}"></i>`).join('');$('ap').ariaLabel=s.army.ap+' of 8 action points';$('end-year').disabled=busy||s.over;$('status').textContent=s.last;$('court').textContent=s.court+' court decisions left';const heir=s.people.find(p=>p.id===s.heir);const mentor=s.people.find(p=>p.role==='Mentor');$('lineage').innerHTML=`<strong>${esc(r.name)}, ${r.age}</strong> · ${esc(r.trait)} ruler<br>Designated heir: <strong>${heir?esc(heir.name)+', '+heir.age:'Not yet chosen'}</strong>${mentor?'<br>'+esc(mentor.name)+' serves as mentor.':''}`;const kids=E.children(s);$('child-count').textContent=kids.length+' CHILDREN';const relatives=s.people.filter(p=>p.role==='Child'&&p.parent!==s.ruler);$('children').innerHTML=[...kids,...relatives].map(p=>{const isHeir=s.heir===p.id,isChild=p.parent===s.ruler;return `<article class="child ${isHeir?'heir':''}"><div class="child-top">${portrait(p)}<div class="child-title"><h3>${esc(p.name)}</h3><small>Age ${p.age} · ${p.trait} · Leadership ${p.skill}${isChild?'':' · Relative'}</small></div>${isHeir?'<span class="heir-tag">HEIR</span>':''}</div><div class="resentment ${p.resentment>=70?'danger':''}"><span>${p.resentment>=70?'Gathering supporters':p.resentment>=40?'Feels overlooked':'Resentment'}</span><span>${p.resentment} / 100</span></div><div class="bar"><span style="width:${p.resentment}%"></span></div><div class="child-buttons">${isChild?`<button data-heir="${p.id}" ${busy||s.over||p.age<16||!s.court||isHeir?'disabled':''}>${isHeir?'Chosen heir':p.age<16?'Eligible at 16':'Name heir'}</button>`:''}<button data-honor="${p.id}" ${busy||s.over||s.gold<12||!s.court?'disabled':''}>Recognise · 12 ◈</button></div></article>`}).join('')||'<p class="empty">A new generation begins.<br>Welcome a child to grow your household.</p>';$('birth').disabled=busy||s.over||!s.court||r.age>55||r.age<18||s.year-s.lastBirth<4||kids.length>=4;$('retire').disabled=busy||s.over||!heir||heir.age<18;$('family-hint').textContent=`Heirs: designate at 16, inherit at 18. Children: one every 4 years, ruler ages 18–55. ${s.year-s.lastBirth<4?'Next child in '+(4-(s.year-s.lastBirth))+' years.':''}`;$('events').innerHTML=s.log.map(e=>`<div class="event"><small>YEAR ${e.year}</small>${esc(e.text)}</div>`).join('');map();try{localStorage.setItem(KEY,JSON.stringify(s))}catch{$('save-status').textContent='Saving unavailable · progress lasts this session'}}
-async function move(x,y){if(busy||!E.act(s,x,y))return;busy=true;render();await new Promise(r=>setTimeout(r,420));E.npc(s);busy=false;render();}
-$('map').addEventListener('click',e=>{const tile=e.target.closest('[data-x]');if(tile)move(+tile.dataset.x,+tile.dataset.y)});$('map').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const tile=e.target.closest('[data-x]');if(tile){e.preventDefault();move(+tile.dataset.x,+tile.dataset.y)}}});
-$('children').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;if(b.dataset.heir)E.chooseHeir(s,b.dataset.heir);if(b.dataset.honor)E.honor(s,b.dataset.honor);render()};$('birth').onclick=()=>{if(!busy)E.birth(s);render()};$('retire').onclick=()=>{if(!busy)E.succeed(s);render()};$('end-year').onclick=()=>{if(!busy)E.endYear(s);render()};
-function tab(house){$('house').hidden=!house;$('journal').hidden=house;for(const [id,active]of [['house-tab',house],['journal-tab',!house]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-selected',active)}}$('house-tab').onclick=()=>tab(true);$('journal-tab').onclick=()=>tab(false);$('help').onclick=()=>$('help-dialog').showModal();document.querySelectorAll('.close,.close-help').forEach(b=>b.onclick=()=>$('help-dialog').close());$('restart').onclick=()=>$('reset-dialog').showModal();$('cancel-reset').onclick=()=>$('reset-dialog').close();$('confirm-reset').onclick=()=>{if(busy)return;s=E.fresh();$('reset-dialog').close();tab(true);render()};render();if(first)$('help-dialog').showModal();
+import { renderMap } from './map-view.mjs';
+
+const $ = id => document.getElementById(id);
+const KEY = 'banner-season-dynasties-v2';
+const LEGACY_KEY = 'banner-season-generations-v1';
+const BACKUP_KEY = KEY + '-unreadable-backup';
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const titleCase = text => String(text ?? '').replace(/(^|[-_ ])\w/g, c => c.replace(/[-_]/g,' ').toUpperCase());
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const living = p => p.role !== 'Deceased';
+const named = id => s.people.find(p => p.id === id)?.name || 'Unknown';
+const isEnded = () => Boolean(s.campaign?.ended);
+let s = E.fresh();
+let activeTab = 'household';
+let selectedTile = null;
+let busy = false;
+let stopJourney = false;
+let zoom = 1;
+let dialogMode = null;
+let firstVisit = true;
+let lastFeedback = '';
+let lastBattleStamp = '';
+let battleUntil = 0;
+let saveBlocked = false;
+
+function validateSave(value) {
+  if (!value || typeof value !== 'object' || value.version !== 2) throw new Error('Choose a Banner Season Dynasties save.');
+  for (const key of ['people','armies','enemies','cities','map','explored','rivals','pois','log','heirlooms','quests']) {
+    if (!Array.isArray(value[key]) || value[key].length > 20000) throw new Error(`The save has invalid ${key}.`);
+  }
+  if (!Number.isInteger(value.year) || value.year < 1 || value.year > 100000 || !Number.isInteger(value.generation) || value.generation < 1) throw new Error('The save has an invalid calendar.');
+  if (!Number.isFinite(value.gold) || value.gold < 0 || !Number.isFinite(value.court) || value.court < 0) throw new Error('The save has invalid resources.');
+  if (!value.settings || !value.campaign || !value.traditions || !Array.isArray(value.memorials) || !Array.isArray(value.milestones)) throw new Error('The save is incomplete.');
+  if (!['valley','highlands','crossroads'].includes(value.settings.scenario) || !['gentle','standard','hard'].includes(value.settings.difficulty) || !['legacy','unify','prosper'].includes(value.settings.ambition)) throw new Error('Unknown campaign settings.');
+  if (!Number.isInteger(value.mapSize) || value.mapSize < 3 || value.mapSize > 30 || value.map.length !== value.mapSize ** 2) throw new Error('The save has an invalid map.');
+  const validPosition = item => Number.isInteger(item.x) && Number.isInteger(item.y) && item.x >= 0 && item.y >= 0 && item.x < value.mapSize && item.y < value.mapSize;
+  for (const group of ['map','armies','enemies','cities','pois']) if (value[group].some(item => !item || !validPosition(item))) throw new Error('The save contains an invalid map position.');
+  if (value.map.some(t => !['plain','forest','mountain','water'].includes(t.terrain))) throw new Error('Unknown terrain in save.');
+  const ids = new Set();
+  for (const p of value.people) {
+    if (!p || typeof p.id !== 'string' || ids.has(p.id) || typeof p.name !== 'string' || !Number.isFinite(p.age) || p.age < 0 || !p.attrs || !['leadership','martial','stewardship','diplomacy'].every(k => Number.isFinite(p.attrs[k]))) throw new Error('The save contains an invalid family member.');
+    if (!Array.isArray(p.grievances) || !Array.isArray(p.quirks) || !Array.isArray(p.deeds) || !p.bonds || typeof p.bonds !== 'object') throw new Error('The family history is incomplete.');
+    ids.add(p.id);
+  }
+  if (!ids.has(value.ruler) || value.armies.some(a => !ids.has(a.leaderId) || !Number.isFinite(a.hp) || !Number.isFinite(a.ap) || !a.troops)) throw new Error('The save is missing a ruler or commander.');
+  if (value.heir && !ids.has(value.heir)) throw new Error('The save is missing its designated heir.');
+  const historyEntry = item => typeof item === 'string' || (item && typeof item === 'object' && ['text','name','reason'].some(k => typeof item[k] === 'string'));
+  for (const p of value.people) {
+    if (typeof p.role !== 'string' || typeof p.trait !== 'string' || !Number.isFinite(p.resentment) || !Number.isFinite(p.stress) || !Number.isFinite(p.injury)) throw new Error('The save has invalid character conditions.');
+    if (p.quirks.some(q => typeof q !== 'string' && (!q || typeof q.name !== 'string')) || p.deeds.some(d => !historyEntry(d)) || p.grievances.some(g => !historyEntry(g))) throw new Error('The save has invalid character history.');
+    if (Object.values(p.bonds).some(n => !Number.isFinite(n))) throw new Error('The save has invalid family relationships.');
+  }
+  if (value.rivals.some(r => !r || typeof r.id !== 'string' || typeof r.name !== 'string' || !r.ruler || !r.heir || typeof r.ruler.name !== 'string' || typeof r.heir.name !== 'string' || !Number.isFinite(r.ruler.age) || !Number.isFinite(r.heir.age) || !Number.isFinite(r.relation))) throw new Error('The save has invalid rival households.');
+  if (value.cities.some(c => typeof c.owner !== 'string' || !Array.isArray(c.history) || c.history.some(h=>!historyEntry(h)))) throw new Error('The save has invalid settlement history.');
+  if (value.heirlooms.some(h => !h || typeof h.id !== 'string' || typeof h.name !== 'string' || !Array.isArray(h.history) || h.history.some(e=>!historyEntry(e)))) throw new Error('The save has invalid heirlooms.');
+  if (value.quests.some(q => !q || typeof q.title !== 'string' || typeof q.description !== 'string')) throw new Error('The save has invalid objectives.');
+  if (value.memorials.some(m => !m || (typeof m !== 'string' && typeof m !== 'object'))) throw new Error('The save has invalid memorials.');
+  if (value.event && (!Array.isArray(value.event.choices) || typeof value.event.title !== 'string' || value.event.choices.some(c=>!c||typeof c.id!=='string'||typeof c.label!=='string'||typeof c.detail!=='string'))) throw new Error('The save has an invalid event.');
+  return value;
+}
+
+try {
+  const stored = localStorage.getItem(KEY);
+  if (stored) { s = validateSave(E.migrate(JSON.parse(stored))); firstVisit = false; }
+} catch (error) {
+  saveBlocked = true;
+  try { const raw=localStorage.getItem(KEY); if(raw)localStorage.setItem(BACKUP_KEY,raw); } catch {}
+  lastFeedback = 'Your saved campaign could not be loaded. It has been preserved as a backup; export it from Chronicle before starting over.';
+}
+
+function save() {
+  if(saveBlocked){$('save-status').textContent='Previous save preserved · start a new campaign to enable saving';return;}
+  try { localStorage.setItem(KEY, JSON.stringify(s)); $('save-status').textContent = 'Progress saved on this device'; }
+  catch { $('save-status').textContent = 'Saving unavailable · export your campaign to keep it'; }
+}
+
+function portrait(p, large = false) {
+  if (!p) return '';
+  const old = p.age >= 55;
+  const child = p.age < 16;
+  const color = p.role === 'Rebel' ? '#a6624f' : p.role === 'Ruler' ? '#39766b' : p.trait === 'Ambitious' ? '#a28a51' : '#7c8d68';
+  return `<svg class="portrait ${large ? 'portrait-large' : ''}" viewBox="0 0 50 50" aria-hidden="true"><rect width="50" height="50" fill="${p.trait === 'Ambitious' ? '#e5d9b9' : '#dbe7d6'}"/><path d="M7 51Q10 33 25 33T43 51" fill="${color}"/><ellipse cx="25" cy="${child ? 26 : 24}" rx="${child ? 10 : 11}" ry="${child ? 11 : 13}" fill="#d9af86"/><path d="M14 23Q8 6 25 8Q41 6 37 25L32 16Q24 22 16 18Z" fill="${old ? '#a4a598' : '#35483e'}"/><circle cx="21" cy="26" r="1" fill="#35463d"/><circle cx="30" cy="26" r="1" fill="#35463d"/><path d="M22 31h6" stroke="#976d51"/><path d="M14 12Q25 4 36 13" stroke="#bd9c60" stroke-width="3" fill="none"/></svg>`;
+}
+
+function button(label, action, id = '', options = {}) {
+  const { disabled = false, reason = '', primary = false, arg = '', className = '' } = options;
+  return `<button data-action="${esc(action)}" data-id="${esc(id)}" data-arg="${esc(arg)}" class="${primary ? 'primary ' : ''}${esc(className)}" ${disabled ? 'disabled' : ''} ${reason ? `title="${esc(reason)}"` : ''}>${esc(label)}</button>`;
+}
+
+function familyInfo(action, id, arg) {
+  if (E.familyActionInfo) return E.familyActionInfo(s, action, id, arg);
+  return { allowed: !isEnded() && !busy, cost: {}, reason: '', label: titleCase(action) };
+}
+
+function familyButton(label, action, id = '', arg = '', options = {}) {
+  const info = familyInfo(action, id, arg);
+  const rawArg = typeof arg === 'object' ? JSON.stringify(arg) : arg;
+  return button(label, action, id, { ...options, arg: rawArg, disabled: busy || !info.allowed, reason: info.reason });
+}
+
+function costText(cost = {}) {
+  if(typeof cost === 'string')return cost;
+  return [cost.gold ? `${cost.gold} gold` : '', cost.court ? `${cost.court} court decision${cost.court !== 1 ? 's' : ''}` : '', cost.ap ? `${cost.ap} AP` : ''].filter(Boolean).join(' · ') || 'No cost';
+}
+
+function detailAction(label, action, id, arg = '', description = '') {
+  const info = familyInfo(action, id, arg);
+  return `<div class="action-card"><div><strong>${esc(label)}</strong><p>${esc(description || info.reason)}</p><small>${esc(costText(info.cost))}</small></div>${familyButton(label, action, id, arg)}</div>`;
+}
+
+function currentArmy() { return E.activeArmy(s) || s.armies[0]; }
+function currentPerson() { return E.person(s, currentArmy()?.leaderId); }
+function nearHome(army = currentArmy()) { return army && s.cities.some(c => c.owner === 'you' && E.distance(c, army) <= 1); }
+function previewSelected() { return selectedTile && currentArmy() ? E.preview(s, selectedTile.x, selectedTile.y) : null; }
+
+function render() {
+  const ruler = E.ruler(s);
+  const army = currentArmy();
+  const commander = E.person(s, army?.leaderId);
+  const preview = previewSelected();
+  $('region-name').textContent = { valley: 'THE WILLOW VALLEY', highlands: 'THE AMBER HIGHLANDS', crossroads: 'THE OLD CROSSROADS' }[s.settings.scenario] || 'THE WILLOW VALLEY';
+  $('year').textContent = String(s.year).padStart(2, '0');
+  $('generation').textContent = `Generation ${s.generation}`;
+  $('gold').textContent = `◈ ${Math.floor(s.gold)} gold · ${s.court} court`;
+  $('phase').textContent = isEnded() ? 'A chapter closes' : busy ? 'Armies are moving…' : army?.ap ? 'Your move' : 'Army has spent its actions';
+  const progress = E.objectiveProgress(s);
+  $('objective').innerHTML = `<div><span class="eyebrow">${esc(s.settings.ambition === 'legacy' ? 'DYNASTY AMBITION' : 'CAMPAIGN AMBITION')}</span><strong>${esc(progress.title)}</strong><small>${esc(progress.detail)}</small></div><span class="badge">${esc(progress.current)} / ${esc(progress.target)}</span>`;
+  const battleStamp = s.lastBattle ? `${s.year}:${JSON.stringify(s.lastBattle)}` : '';
+  if(battleStamp && battleStamp !== lastBattleStamp){lastBattleStamp=battleStamp;battleUntil=Date.now()+700;setTimeout(()=>{if(Date.now()>=battleUntil)render();},750);}
+  $('map').innerHTML = renderMap(s, { preview, selectedTile, reachable: army ? E.reachable(s) : [], busy, battle:Date.now()<battleUntil?s.lastBattle:null });
+  applyZoom();
+  renderRoute(preview);
+  $('army-switcher').innerHTML = s.armies.map(a => button(`${named(a.leaderId)} · ${a.hp} strength · ${a.ap} AP`, 'selectArmy', a.id, { disabled: busy, className: a.id === s.selectedArmy ? 'active' : '' })).join('');
+  $('commander').innerHTML = portrait(commander) + `<span><strong>${esc(commander?.name || 'No commander')}’s banner</strong><small>${commander ? `Age ${commander.age} · ${esc(commander.role)}` : 'Raise an army at a friendly town'}</small></span>`;
+  $('commander').disabled = !commander;
+  $('strength').textContent = army ? `${Math.round(army.hp)} / 100` : '—';
+  $('strength-bar').style.width = `${army?.hp || 0}%`;
+  $('ap').innerHTML = Array.from({ length: s.settings.actions || 8 }, (_, i) => `<i class="${i < (army?.ap || 0) ? 'filled' : ''}"></i>`).join('');
+  $('ap').setAttribute('aria-label', `${army?.ap || 0} of ${s.settings.actions} action points`);
+  $('restart').disabled = busy;
+  $('end-year').disabled = busy || isEnded() || Boolean(s.expedition);
+  $('end-year').title = s.expedition ? 'Return from the expedition before ending the year.' : s.event ? 'Resolve the current household event before the next year.' : 'Rivals finish their actions. Everyone ages one year.';
+  $('end-year').textContent = s.event ? 'Resolve event →' : 'End year →';
+  $('army-tools').innerHTML = army ? [
+    button('Army orders', 'armyDialog', army.id, { disabled: busy || isEnded() }),
+    button('Scout · 2 AP', 'scout', army.id, { disabled: busy || isEnded() || army.ap < 2 || army.hp <= 0 || !s.map.some(t=>E.distance(t,army)<=4&&!s.explored.includes(`${t.x},${t.y}`)), reason: 'Reveal a wider area around this army.' }),
+    button('Rest · 2 AP', 'restArmy', army.id, { disabled: busy || isEnded() || army.ap < 2 || !nearHome(army) || army.restedYear === s.year || (army.hp>=100&&!commander?.stress&&!commander?.injury), reason: 'Once per year near a friendly town; restore strength and recover stress/injury.' }),
+    button('Reinforce · 15 ◈', 'reinforce', army.id, { disabled: busy || isEnded() || army.ap < 2 || s.gold < 15 || army.hp >= 100 || !nearHome(army), reason: '15 gold + 2 AP; near a friendly town, restore 35 strength.' })
+  ].join('') : '';
+  $('status').textContent = lastFeedback || s.last || '';
+  renderEventBanner();
+  renderNearby();
+  renderHousehold();
+  renderRealm();
+  renderChronicle();
+  for (const name of ['household', 'realm', 'chronicle']) {
+    $(`panel-${name}`).hidden = name !== activeTab;
+    const tab = document.querySelector(`[data-tab="${name}"]`);
+    tab.classList.toggle('active', name === activeTab);
+    tab.setAttribute('aria-selected', String(name === activeTab));
+  }
+  save();
+}
+
+function renderRoute(preview) {
+  const tile = selectedTile && s.map.find(t => t.x === selectedTile.x && t.y === selectedTile.y);
+  const city = selectedTile && s.cities.find(c => c.x === selectedTile.x && c.y === selectedTile.y);
+  const poi = selectedTile && s.pois.find(p => p.x === selectedTile.x && p.y === selectedTile.y);
+  if (preview) {
+    $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.dealt !== undefined ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} AP${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
+  } else if (selectedTile) {
+    const revealed = s.explored.includes(`${selectedTile.x},${selectedTile.y}`) || !s.settings.fog;
+    $('route-info').innerHTML = `<strong>${revealed ? esc(city?.name || poi?.name || titleCase(tile?.terrain || 'Tile')) : 'Unexplored country'}</strong><p>${isEnded() ? 'Continue the campaign or start a new household.' : revealed ? 'No available route with this army. Try a closer tile, a different army or a new year.' : 'Move to the edge of known territory or scout to discover this land.'}</p>`;
+  } else {
+    $('route-info').innerHTML = '<strong>Your next move</strong><p>Choose a tile to see its route, cost and combat forecast.</p>';
+  }
+  $('confirm-route').disabled = busy || isEnded() || !preview || Boolean(s.expedition);
+  $('confirm-route').textContent = preview ? `${preview.kind === 'attack' ? 'Attack' : 'Travel'} · ${preview.cost} AP →` : 'Choose a destination';
+  $('confirm-route').hidden = busy;
+  $('cancel-route').hidden = !busy;
+}
+
+function renderEventBanner() {
+  const event = s.event;
+  const expedition = s.expedition;
+  const visible = Boolean(event || expedition || (s.campaign.won && !s.campaign.continued) || isEnded());
+  $('event-banner').hidden = !visible;
+  if (expedition) $('event-banner').innerHTML = `<div><strong>An expedition is underway</strong><p>Depth ${expedition.depth}. Return safely or press farther into the ruins.</p></div>${button('Open expedition', 'expeditionDialog')}`;
+  else if (isEnded() || (s.campaign.won && !s.campaign.continued)) $('event-banner').innerHTML = `<div><strong>${s.campaign.won ? 'Your ambition is fulfilled' : 'Your dynasty’s chapter ends'}</strong><p>${esc(s.campaign.reason)}</p></div>${button('View your legacy', 'campaignDialog')}`;
+  else if (event) $('event-banner').innerHTML = `<div><small class="eyebrow">A HOUSEHOLD DECISION</small><strong>${esc(event.title)}</strong><p>${esc(event.text)}</p></div>${button('Make a choice', 'eventDialog')}`;
+}
+
+function renderNearby() {
+  const army = currentArmy();
+  if (!army) { $('nearby').innerHTML = ''; return; }
+  const nearby = s.pois.filter(p => E.distance(p, army) <= 1 && !p.done);
+  $('nearby').innerHTML = nearby.map(p => `<article class="quest-card"><div class="eyebrow">${esc(titleCase(p.type))} · NEARBY</div><h3>${esc(p.name)}</h3><p>${p.type === 'ruin' ? 'Choose up to three heroes for a dangerous expedition.' : p.type === 'shrine' ? 'Recover strength and quiet troubled minds.' : p.type === 'watchtower' ? 'Survey the surrounding country.' : 'Escort the caravan and earn its gratitude.'}</p>${button(p.type === 'ruin' ? 'Plan expedition · 2 AP' : 'Visit · 2 AP', p.type === 'ruin' ? 'planExpedition' : 'visit', p.id, { disabled: busy || isEnded() || army.ap < 2 || Boolean(s.expedition) })}</article>`).join('');
+}
+
+function personCard(p) {
+  const heir = s.heir === p.id;
+  const status = p.role === 'Deceased' ? 'Remembered' : p.role === 'Rebel' ? 'In rebellion' : p.resentment >= 70 ? 'Gathering supporters' : p.resentment >= 40 ? 'Feels overlooked' : 'Resentment';
+  return `<article class="person-card child ${heir ? 'heir' : ''}"><div class="child-top">${portrait(p)}<div class="child-title"><h3>${esc(p.name)}</h3><small>Age ${p.age} · ${esc(p.role)} · ${esc(p.trait)}</small></div>${heir ? '<span class="heir-tag">HEIR</span>' : ''}</div><div class="stat-grid compact"><span title="Leadership">⚑ ${p.attrs.leadership}</span><span title="Martial">⚔ ${p.attrs.martial}</span><span title="Stewardship">⌂ ${p.attrs.stewardship}</span><span title="Diplomacy">☷ ${p.attrs.diplomacy}</span></div>${living(p) ? `<div class="resentment ${p.resentment >= 70 ? 'danger' : ''}"><span>${status}</span><span>${p.resentment} / 100</span></div><div class="bar"><span style="width:${p.resentment}%"></span></div><div class="chips">${p.injury ? `<span class="chip danger">Injured · ${p.injury}y</span>` : ''}${p.stress >= 40 ? `<span class="chip warning">Stress ${p.stress}</span>` : ''}${p.promise && !p.promise.fulfilled ? '<span class="chip">Promise outstanding</span>' : ''}</div>` : ''}<div class="child-buttons">${button('Inspect & guide', 'personDialog', p.id)}${p.parent === s.ruler && living(p) && p.role !== 'Rebel' ? familyButton(heir ? 'Chosen heir' : 'Name heir', 'chooseHeir', p.id) : ''}</div></article>`;
+}
+
+function renderHousehold() {
+  const ruler = E.ruler(s);
+  const children = E.children(s);
+  const others = s.people.filter(p => living(p) && p.id !== s.ruler && p.parent !== s.ruler && p.role !== 'Spouse');
+  $('panel-household').innerHTML = `<div class="side-heading"><div class="eyebrow">THE HOUSE OF WILLOW</div><h2>Who carries the banner?</h2><span class="badge">${s.court} court decisions left</span></div><div class="ruler-card"><div class="child-top">${portrait(ruler)}<div><strong>${esc(ruler.name)}, ${ruler.age}</strong><small>${esc(ruler.trait)} ruler · Generation ${s.generation}</small></div>${button('Inspect', 'personDialog', ruler.id)}</div><p>Designated heir: <strong>${s.heir ? `${esc(named(s.heir))}, ${E.person(s, s.heir)?.age}` : 'Not yet chosen'}</strong></p><div class="card-actions">${familyButton('Welcome a child', 'birth')}${familyButton('Pass on the banner', 'succeed')}</div><small class="fine">${esc(familyInfo('birth').reason)} ${esc(familyInfo('succeed').reason)}</small></div><div class="section-label">THE NEXT GENERATION <span>${children.length} CHILDREN</span></div>${children.length ? children.map(personCard).join('') : '<p class="empty">A new household begins. Welcome a child or arrange a marriage to prepare its future.</p>'}${others.length ? `<details class="family-others"><summary>Extended household · ${others.length}</summary>${others.map(personCard).join('')}</details>` : ''}<div class="family-actions">${button('View family tree & heirlooms', 'treeDialog')}${button('Raise another army', 'recruitDialog', '', { disabled: busy || isEnded() })}</div><div class="note"><span>✣</span><div><strong>Ambition runs in the family.</strong><p>Promises, roles and recognition matter. Inspect a relative to see what they want—and what might turn their loyalty.</p></div></div>`;
+}
+
+function renderRealm() {
+  const towns = s.cities.filter(c => c.owner === 'you');
+  const known = s.cities.filter(c => c.owner !== 'you' && (!s.settings.fog || s.explored.includes(`${c.x},${c.y}`)));
+  $('panel-realm').innerHTML = `<div class="side-heading"><div class="eyebrow">LAND & ALLIANCES</div><h2>A place in the world.</h2><span class="badge">${towns.length} settlements · ${Math.floor(s.gold)} gold</span></div><div class="section-label">YOUR SETTLEMENTS</div>${towns.map(c => `<article class="town-card"><div class="card-heading"><h3>${esc(c.name)}</h3><span class="chip">${esc(titleCase(c.specialty))}</span></div><p>Governor: ${c.governorId ? esc(named(c.governorId)) : 'Unappointed'}</p><p class="fine">${esc(Array.isArray(c.history) ? c.history.at(-1)?.text || c.history.at(-1) || 'A settlement with a future to write.' : '')}</p>${button('Manage settlement', 'cityDialog', c.id)}</article>`).join('') || '<p class="empty">Reclaim a settlement to restore your realm.</p>'}${known.length ? `<details><summary>Known neighbours · ${known.length}</summary>${known.map(c => `<div class="event"><strong>${esc(c.name)}</strong><p>${esc(titleCase(c.owner))} · ${c.guard} defenders</p>${button('Show on map', 'focusCity', c.id)}</div>`).join('')}</details>` : ''}<div class="section-label">RIVAL DYNASTIES</div>${s.rivals.map(r => `<article class="rival-card"><div class="card-heading"><h3>${esc(r.name)}</h3><span class="chip ${r.relation < 0 ? 'danger' : ''}">${r.relation >= 0 ? 'Friendly' : 'Wary'} · ${r.relation}</span></div><p><strong>${esc(r.ruler.name)}, ${r.ruler.age}</strong> · ${esc(r.ruler.trait)}</p><p class="fine">Heir: ${esc(r.heir.name)}, ${r.heir.age}<br>${esc(r.goal)}${r.truceUntil >= s.year ? `<br>Peace holds through year ${r.truceUntil}.` : '<br>No truce is in force.'}</p>${button('Open diplomacy', 'diplomacyDialog', r.id)}</article>`).join('')}<div class="section-label">OPPORTUNITIES</div>${s.quests.map(q => `<article class="quest-card"><strong>${q.done ? '✓ ' : ''}${esc(q.title)}</strong><p>${esc(q.description)}</p><small>${q.done ? 'Completed' : `Reward: ${esc(typeof q.reward === 'object' ? Object.entries(q.reward).map(([k,v])=>v+' '+k).join(', ') : q.reward+' gold')}`}</small></article>`).join('')}`;
+}
+
+function renderChronicle() {
+  $('panel-chronicle').innerHTML = `<div class="side-heading"><div class="eyebrow">THE STORY SO FAR</div><h2>A history in the making.</h2></div><div class="stat-grid traditions">${Object.entries(s.traditions).map(([key, n]) => `<div class="stat"><strong>${n}</strong><small>${esc(titleCase(key))}</small></div>`).join('')}</div><div class="card-actions">${button('Yearly report', 'yearDialog')}${button('Dynasty chronicle', 'summaryDialog')}</div><div class="card-actions">${button('Export save', 'exportSave')}${button('Import save', 'importSave')}</div>${hasBackupSave() ? `<div class="note"><p>A previous unreadable save is preserved.</p>${button('Export recovery backup','exportBackup')}</div>`:''}${hasLegacySave() ? `<div class="note"><p>Your original prototype save is available.</p>${button('Import earlier household', 'legacyImport')}</div>` : ''}<div class="section-label">DEEDS & DECISIONS</div>${s.log.slice(0,80).map(e => `<div class="event"><small>YEAR ${e.year} · ${esc(titleCase(e.type || 'Story'))}</small>${esc(e.text)}</div>`).join('')}`;
+}
+
+function showDialog(mode, title, content, eyebrow = '', id = null) {
+  dialogMode = { mode, id };
+  $('dialog-feedback').hidden=true;
+  $('dialog-title').textContent = title;
+  $('dialog-eyebrow').textContent = eyebrow;
+  $('dialog-content').innerHTML = content;
+  if (!$('game-dialog').open) $('game-dialog').showModal();
+}
+function closeDialog() { $('game-dialog').close(); dialogMode = null; }
+function refreshDialog() {
+  if (!dialogMode || !$('game-dialog').open) return;
+  const { mode, id } = dialogMode;
+  if (mode === 'person') personDialog(id);
+  else if (mode === 'city') cityDialog(id);
+  else if (mode === 'diplomacy') diplomacyDialog(id);
+  else if (mode === 'army') armyDialog();
+  else if (mode === 'tree') treeDialog();
+  else if (mode === 'expedition') expeditionDialog();
+  else if (mode === 'event') { if (s.event) eventDialog(); else closeDialog(); }
+  else if (mode === 'report') yearDialog();
+}
+
+function personDialog(id) {
+  const p = E.person(s, id);
+  if (!p) return;
+  const heir = s.heir === id;
+  const traits = Array.isArray(p.quirks) ? p.quirks.map(q => typeof q === 'string' ? q : q.name).join(', ') : '';
+  const stats = Object.entries(p.attrs).map(([key, n]) => `<div class="stat"><strong>${n}</strong><small>${esc(titleCase(key))}</small></div>`).join('');
+  const roleOptions = ['Governor','Commander','Diplomat','Mentor','Child'].map(role => `<option value="${role}">${role==='Child'?'Return to court':role}</option>`).join('');
+  const townOptions = s.cities.filter(c => c.owner === 'you').map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const bonds = Object.entries(p.bonds || {}).map(([other, value]) => `<span class="chip">${esc(named(other))}: ${esc(typeof value === 'object' ? value.label || value.value || JSON.stringify(value) : value)}</span>`).join('');
+  let actions = '';
+  if (living(p) && p.role !== 'Rebel' && !p.exiled) {
+    actions = `<div class="action-grid">${p.parent === s.ruler ? detailAction(heir ? 'Designated heir' : 'Designate heir', 'chooseHeir', id, '', 'A child may be designated at 16 and inherit at 18.') : ''}${detailAction('Recognise at court', 'honor', id, '', 'Give responsibility and recognition to soothe resentment.')}${detailAction('Promise an estate', 'promise', id, 'estate', 'A promise buys goodwill, but must be kept.')}${detailAction('Promise a command', 'promise', id, 'command', 'Commit to giving this relative a military future.')}${detailAction('Promise an education', 'promise', id, 'education', 'Promise to improve their chosen field of study.')}</div><h3>Guide their future</h3><div class="form-grid"><label>Education<select id="education-choice">${['leadership','martial','stewardship','diplomacy'].map(attr => `<option value="${attr}" ${p.education === attr ? 'selected' : ''}>${titleCase(attr)}</option>`).join('')}</select></label>${button('Set education · 1 court', 'educationSelected', id, { disabled: busy || isEnded() || s.court < 1 })}</div><div class="form-grid"><label>Appointment<select id="role-choice">${roleOptions}</select></label><label>Settlement (governor)<select id="role-city">${townOptions || '<option value="">No friendly town</option>'}</select></label>${button('Appoint · 1 court', 'roleSelected', id, { disabled: busy || isEnded() || p.age < 18 || s.court < 1 })}</div><p class="fine">Commanders can lead new armies. Governors improve their town, diplomats strengthen relations, and mentors develop the next generation.</p>${p.resentment>=70?`<h3>Resolve their claim</h3><div class="action-grid">${detailAction('Offer reconciliation','resolveClaim',id,'pardon')}${detailAction('Grant an estate','resolveClaim',id,'grant')}${detailAction('Send into exile','resolveClaim',id,'exile')}</div>`:''}<h3>Rest & relationships</h3><div class="action-grid">${detailAction('Rest at court', 'recover', id, 'rest')}${detailAction('Attend a festival', 'recover', id, 'festival')}${detailAction('Train together', 'recover', id, 'training')}${detailAction('Arrange a marriage', 'marry', id, s.rivals[0]?.id || 'cedar', p.spouse ? `Married to ${named(p.spouse)}.` : 'An adult marriage strengthens ties with a neighbouring house.')}${p.role==='Mentor'?detailAction('Build a memorial','memorial',id):''}</div>`;
+  } else if (p.role === 'Rebel' && !p.exiled) {
+    actions = `<h3>Settle the claim</h3><p>Their banner is raised. Negotiate a place in the realm or remove their claim.</p><div class="action-grid">${detailAction('Offer a pardon', 'resolveClaim', id, 'pardon')}${detailAction('Grant an estate', 'resolveClaim', id, 'grant')}${detailAction('Exile the claimant', 'resolveClaim', id, 'exile')}</div>`;
+  } else actions = p.exiled ? '<p class="warning">This relative lives in exile. Their part in your court is over.</p>' : detailAction('Build a memorial', 'memorial', id);
+  showDialog('person', `${p.name}, ${p.age}`, `<div class="person-hero">${portrait(p, true)}<div><span class="badge">${esc(p.role)}${heir ? ' · HEIR' : ''}</span><p>${esc(p.trait)} · ${esc(p.ambition || 'A life still unfolding')}</p><small>Parent: ${p.parent ? esc(named(p.parent)) : 'Founder'}${p.spouse ? ` · Spouse: ${esc(named(p.spouse))}` : ''}</small></div></div><div class="stat-grid">${stats}</div><div class="stat-grid"><div class="stat"><strong>${p.resentment}</strong><small>Resentment</small></div><div class="stat"><strong>${p.stress}</strong><small>Stress</small></div><div class="stat"><strong>${p.injury || 'None'}</strong><small>Injury · years</small></div></div>${traits ? `<p><strong>Quirks:</strong> ${esc(traits)}</p>` : ''}${p.promise ? `<p class="warning"><strong>Promise:</strong> ${esc(p.promise.type)} · ${p.promise.fulfilled ? 'fulfilled' : `due year ${p.promise.due}`}</p>` : ''}${p.grievances.length ? `<details open><summary>What they remember</summary><ul>${p.grievances.map(g => `<li>${esc(typeof g === 'string' ? g : g.reason || g.text)}${g.year ? ` · year ${g.year}` : ''}</li>`).join('')}</ul></details>` : ''}${bonds ? `<div class="chips">${bonds}</div>` : ''}${p.deeds.length ? `<details><summary>Deeds & honours</summary><ul>${p.deeds.map(d => `<li>${esc(typeof d === 'string' ? d : d.text || d.name)}</li>`).join('')}</ul></details>` : ''}${actions}`, 'A LIFE IN YOUR HOUSEHOLD', id);
+  updatePersonControls(id);
+}
+
+function updatePersonControls(id) {
+  const update=()=>{
+    const edu=document.querySelector('[data-action="educationSelected"]');
+    const role=document.querySelector('[data-action="roleSelected"]');
+    if(edu){const info=familyInfo('educate',id,$('education-choice').value);edu.disabled=busy||!info.allowed;edu.title=info.reason;}
+    if(role){const info=familyInfo('assignRole',id,{role:$('role-choice').value,cityId:$('role-city').value||null});role.disabled=busy||!info.allowed;role.title=info.reason;let hint=$('role-requirement');if(!hint){hint=document.createElement('p');hint.id='role-requirement';hint.className='fine';role.after(hint);}hint.textContent=info.reason;}
+  };
+  for(const field of ['education-choice','role-choice','role-city'])if($(field))$(field).onchange=update;
+  update();
+}
+
+function treeDialog() {
+  const depth = p => { let n = 0, current = p; const seen = new Set(); while (current?.parent && !seen.has(current.id) && n < 8) { seen.add(current.id); n++; current = E.person(s, current.parent); } return n; };
+  const people = [...s.people].sort((a,b) => depth(a) - depth(b) || b.age - a.age);
+  const peopleOptions = s.people.filter(p => living(p) && p.role !== 'Rebel' && p.age>=16 && !p.exiled).map(p => `<option value="${esc(p.id)}">${esc(p.name)}, ${p.age}</option>`).join('');
+  showDialog('tree', 'The House of Willow', `<p>Parents, children and the objects that connect their lives.</p><div class="tree-list">${people.map(p => `<div class="tree-node" style="--depth:${depth(p)}">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>${p.age} · ${esc(p.role)}${p.parent ? ` · child of ${esc(named(p.parent))}` : ' · founder'}${p.spouse ? ` · married to ${esc(named(p.spouse))}` : ''}</small></div>${button('Inspect', 'personDialog', p.id)}</div>`).join('')}</div><h3>Heirlooms</h3>${s.heirlooms.map(item => `<article class="town-card"><strong>${esc(item.name)}</strong><p>Carried by ${esc(named(item.holderId))} · ${esc(typeof item.bonus === 'object' ? Object.entries(item.bonus).map(([k,v]) => `${titleCase(k)} +${v}`).join(', ') : item.bonus)}</p><p class="fine">${esc(item.history.map(h => typeof h === 'string' ? h : h.text).join(' · '))}</p><div class="form-grid"><label>Pass to<select id="heirloom-${esc(item.id)}">${peopleOptions}</select></label>${button('Pass heirloom · 1 court', 'heirloomSelected', item.id, { disabled: busy || isEnded() || s.court < 1 })}</div></article>`).join('') || '<p class="fine">An expedition may uncover a keepsake worth passing on.</p>'}<h3>Memorials</h3>${s.memorials.map(m => `<p>${esc(typeof m === 'string' ? m : m.name || m.text || `In memory of ${named(m.personId)}`)}</p>`).join('') || '<p class="fine">Fallen family members can be honoured from their character page.</p>'}`, 'GENERATIONS & LEGACY');
+}
+
+function armyDialog() {
+  const a = currentArmy(); if (!a) return;
+  showDialog('army', `${named(a.leaderId)}’s army`, `<div class="stat-grid"><div class="stat"><strong>${a.hp}</strong><small>Strength</small></div><div class="stat"><strong>${a.ap}</strong><small>Action points</small></div><div class="stat"><strong>${a.veteran}</strong><small>Veteran rank</small></div></div><h3>Composition</h3><p>Spears resist cavalry, bows pressure spears, and cavalry reach bow formations. Terrain and your commander also shape the outcome.</p><div class="stat-grid">${Object.entries(a.troops).map(([type, amount]) => `<div class="stat"><strong>${amount}</strong><small>${titleCase(type)}</small></div>`).join('')}</div><div class="card-actions">${['balanced','spear','bow','horse'].map(type => button(`${titleCase(type)} · 8 ◈`, 'setTroops', a.id, { arg: type, disabled: busy || isEnded() || s.gold < 8 || !nearHome(a), reason: 'Reorganise near a friendly town.' })).join('')}</div><p class="fine">Composition represents troop shares. Army strength determines how many remain fit to fight.</p><h3>Standing orders</h3><label>Retreat when strength falls below<select id="retreat-threshold">${[0,25,40].map(n => `<option value="${n}" ${a.retreatAt === n ? 'selected' : ''}>${n===0?'Never retreat automatically':n+'% strength'}</option>`).join('')}</select></label>${button('Set retreat order', 'retreatSelected', a.id, { disabled: busy || isEnded() })}<p class="fine">A safe retreat preserves your commander and surviving troops. Avoid getting cut off from friendly settlements.</p>`, 'COMMAND & PREPARATION', a.id);
+}
+
+function recruitDialog() {
+  const available = s.people.filter(p => living(p) && !p.exiled && !(p.awayUntil>=s.year) && p.age >= 18 && ['Child','Commander'].includes(p.role) && !s.armies.some(a => a.leaderId === p.id));
+  const towns = s.cities.filter(c => c.owner === 'you' && !s.armies.some(a => a.x === c.x && a.y === c.y));
+  showDialog('recruit', 'Raise a family banner', `<p>Give an adult relative command of an army. Recruitment costs <strong>25 gold and one court decision</strong>.</p><div class="form-grid"><label>Commander<select id="recruit-person">${available.map(p => `<option value="${esc(p.id)}">${esc(p.name)} · martial ${p.attrs.martial} · leadership ${p.attrs.leadership}</option>`).join('') || '<option value="">No eligible adult</option>'}</select></label><label>Recruit at<select id="recruit-city">${towns.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') || '<option value="">No unoccupied friendly town</option>'}</select></label></div><p class="fine">Commanders must be an adult child or appointed commander, not already leading an army. The town’s tile must be free.</p>${button('Raise army · 25 ◈ + 1 court', 'recruitSelected', '', { primary: true, disabled: busy || isEnded() || !available.length || !towns.length || s.gold < 25 || s.court < 1 })}`, 'A NEW COMMAND');
+}
+
+function cityDialog(id) {
+  const c = s.cities.find(c => c.id === id); if (!c) return;
+  const benefits = { balanced: 'A flexible settlement with steady income.', fortress: 'Stronger defence for armies fighting here.', trade: 'Six extra gold each year.', training: 'Better army recovery and nearby combat training.' };
+  showDialog('city', c.name, `<span class="badge">${esc(titleCase(c.owner))} · ${esc(titleCase(c.specialty))}</span><p>Governor: <strong>${c.governorId ? esc(named(c.governorId)) : 'Unappointed'}</strong></p><p>${esc(benefits[c.specialty])}</p>${c.owner === 'you' ? `<h3>Choose a specialisation</h3><div class="action-grid">${Object.entries(benefits).map(([type, text]) => `<div class="action-card"><div><strong>${titleCase(type)}</strong><p>${text}</p><small>25 gold · 1 court decision</small></div>${button(c.specialty === type ? 'Current' : 'Choose', 'specialize', c.id, { arg: type, disabled: busy || isEnded() || s.gold < 25 || s.court < 1 || c.specialty === type })}</div>`).join('')}</div><p class="fine">Appoint a governor from a family member’s character page.</p>` : ''}<h3>Settlement history</h3><ul>${c.history.map(h => `<li>${esc(typeof h === 'string' ? h : h.text || h.reason)}</li>`).join('') || '<li>Its next chapter has yet to be written.</li>'}</ul>${button('Show on map', 'focusCity', id)}`, 'A SETTLEMENT IN YOUR REALM', id);
+}
+
+function diplomacyDialog(id) {
+  const r = s.rivals.find(r => r.id === id); if (!r) return;
+  const choices = [
+    ['trade','Open trade','Improve relations and establish recurring income.'],
+    ['truce','Negotiate a truce','Five years of peace to recover and prepare.'],
+    ['alliance','Form an alliance','Ten years of peace between friendly houses.'],
+    ['hostage','Send an honoured guest','A free adult relative spends three years abroad to secure goodwill and peace.']
+  ];
+  showDialog('diplomacy', r.name, `<p><strong>${esc(r.ruler.name)}, ${r.ruler.age}</strong> · ${esc(r.ruler.trait)}</p><p>Heir: ${esc(r.heir.name)}, ${r.heir.age}. ${esc(r.goal)}</p><span class="badge">Relations ${r.relation}${r.truceUntil >= s.year ? ` · peace through year ${r.truceUntil}` : ' · no truce'}</span><div class="action-grid">${choices.map(([act,label,text]) => {
+    const info=E.campaignActionInfo(s,act,id);
+    return `<div class="action-card"><div><strong>${esc(act==='hostage'?info.label:label)}</strong><p>${esc(info.allowed?text:info.reason)}</p><small>${esc(costText(info.cost))}</small></div>${button(label,'diplomacy',id,{arg:act,disabled:busy||!info.allowed,reason:info.reason})}</div>`;
+  }).join('')}</div>`, 'RELATIONS BETWEEN HOUSES', id);
+}
+
+function planExpedition(id) {
+  const poi = s.pois.find(p => p.id === id); if (!poi) return;
+  const adults = s.people.filter(p => living(p) && p.age >= 18 && !p.injury && p.role !== 'Rebel' && !(p.awayUntil >= s.year) && !p.exiled && p.stress < 90);
+  const leaderId = currentArmy()?.leaderId;
+  showDialog('planExpedition', poi.name, `<p>Select one to three adult heroes. Entry costs <strong>2 action points</strong>. Each deeper search costs another point and brings greater danger.</p><div class="party-picker">${adults.map(p => `<label class="party-choice"><input type="checkbox" name="expedition-party" value="${esc(p.id)}" ${p.id === leaderId ? 'checked' : ''}>${portrait(p)}<span><strong>${esc(p.name)}, ${p.age}</strong><small>Martial ${p.attrs.martial} · Stress ${p.stress}</small></span></label>`).join('')}</div><p class="fine">Injured heroes, relatives abroad, and heroes at 90 stress cannot join. Come home with your discoveries before the year ends.</p>${button('Enter the ruins · 2 AP', 'startExpeditionSelected', id, { primary: true, disabled: busy || isEnded() || !adults.length || (currentArmy()?.ap || 0) < 2 })}`, 'PREPARE AN EXPEDITION', id);
+  const update=()=>{const ids=[...document.querySelectorAll('[name="expedition-party"]:checked')].map(i=>i.value);const info=E.campaignActionInfo(s,'expedition',{poiId:id,partyIds:ids,armyId:s.selectedArmy});const b=document.querySelector('[data-action="startExpeditionSelected"]');b.disabled=busy||!info.allowed;b.title=info.reason;};
+  document.querySelectorAll('[name="expedition-party"]').forEach(i=>i.onchange=update);update();
+}
+
+function expeditionDialog() {
+  const ex = s.expedition; if (!ex) { closeDialog(); return; }
+  const a = s.armies.find(a => a.id === ex.armyId);
+  const poi = s.pois.find(p => p.id === ex.poiId);
+  showDialog('expedition', poi?.name || 'Into the ruins', `<div class="stat-grid"><div class="stat"><strong>${ex.depth}</strong><small>Depth reached</small></div><div class="stat"><strong>${esc(typeof ex.loot === 'number' ? ex.loot : JSON.stringify(ex.loot))}</strong><small>Loot carried</small></div><div class="stat"><strong>${a?.ap || 0}</strong><small>Actions remaining</small></div></div><p>The farther you go, the more your party risks. Returning secures what you have found.</p>${!E.campaignActionInfo(s,'push').allowed?`<p class="fine">${esc(E.campaignActionInfo(s,'push').reason)}</p>`:''}<div class="party-picker">${ex.party.map(id => { const p = E.person(s,id); return p ? `<div class="party-choice">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>Stress ${p.stress}${p.injury ? ` · Injury ${p.injury} years` : ''}</small></div></div>` : ''; }).join('')}</div><p class="status">${esc(s.last)}</p><div class="dialog-actions">${button('Return with discoveries', 'expeditionChoice', '', { arg: 'return', primary: true, disabled: busy })}${button('Push deeper · 1 AP', 'expeditionChoice', '', { arg: 'push', disabled: busy || !E.campaignActionInfo(s,'push').allowed, reason:E.campaignActionInfo(s,'push').reason })}</div>`, 'RISK & REWARD');
+}
+
+function eventChoices() {
+  if (!s.event) return '';
+  return `<div class="action-grid">${s.event.choices.map(c => {const cost=c.id==='festival'?12:s.event.id==='crossroads'&&c.id==='roads'?10:0;return `<div class="action-card"><div><strong>${esc(c.label)}</strong><p>${esc(c.detail)}</p>${s.gold<cost?`<small class="warning">Requires ${cost} gold.</small>`:''}</div>${button('Choose', 'resolveEvent', c.id, { disabled: busy || isEnded() || s.gold<cost })}</div>`;}).join('')}</div>`;
+}
+function eventDialog() {
+  if (!s.event) return;
+  showDialog('event', s.event.title, `<p>${esc(s.event.text)}</p>${eventChoices()}`, `A DECISION IN YEAR ${s.year}`);
+}
+function yearDialog() {
+  showDialog('report', `Year ${s.year}`, `<p>Everyone is one year older. The choices you made are becoming the history of your house.</p><ul class="report-list">${(s.yearReport || []).map(line => `<li>${esc(typeof line === 'string' ? line : line.text || JSON.stringify(line))}</li>`).join('') || '<li>Your first year is still unfolding.</li>'}</ul>${s.event ? `<h3>${esc(s.event.title)}</h3><p>${esc(s.event.text)}</p>${eventChoices()}` : '<p class="fine">Your household has no unresolved event.</p>'}<div class="dialog-actions">${button('Return to the realm', 'closeDialog', '', { primary: true })}</div>`, 'THE YEAR IN REVIEW');
+}
+function summaryDialog() {
+  showDialog('summary', 'The chronicle of Willow', `<pre class="campaign-summary">${esc(E.campaignSummary(s))}</pre>${button('Download chronicle', 'downloadChronicle')}`, 'A REALM REMEMBERS');
+}
+function campaignDialog() {
+  showDialog('campaign', s.campaign.won ? 'An ambition fulfilled.' : 'A dynasty remembered.', `<p>${esc(s.campaign.reason)}</p><pre class="campaign-summary">${esc(E.campaignSummary(s))}</pre><div class="dialog-actions">${button('Download chronicle', 'downloadChronicle')}${s.campaign.won ? button('Continue the family story', 'continueCampaign', '', { primary: true }) : ''}${button('Begin another dynasty', 'setupDialog')}</div>`, 'YOUR LEGACY');
+}
+
+function helpDialog() {
+  showDialog('help', 'One year. Many decisions.', `<p>Build a realm across the lives of its heroes. The calendar advances only when you end the year.</p><ol><li><strong>Plan on the map.</strong> Choose an army, then select a tile. Review the route or combat forecast and confirm. Rivals respond after each movement step or attack.</li><li><strong>Spend the year wisely.</strong> Plains usually cost 1 AP, forests 2 and attacks 2. Roads help travel. Scout to reveal country; retreat and recover near friendly towns.</li><li><strong>Guide your household.</strong> Inspect relatives to choose education, appoint roles, recognise achievements, make promises or arrange marriages. Court decisions refresh yearly.</li><li><strong>Prepare an heir.</strong> Designate a child from age 16; they may inherit from 18. Retire voluntarily or prepare for the ruler’s final year. The next ruler can build a family of their own.</li><li><strong>Listen to grievances.</strong> Unfulfilled promises and succession decisions leave memories. A warned, deeply resentful relative may rebel. Negotiation can settle the claim.</li><li><strong>Shape the realm.</strong> Specialise towns, raise additional armies, negotiate with rival dynasties, and send small parties into ruins.</li><li><strong>Leave a legacy.</strong> Your campaign ambition gives the household a goal. On success, read its chronicle or continue the family’s story.</li></ol><p class="fine">Progress saves on this device. Export your save from the Chronicle tab to keep a backup or move devices. This study uses visible, simplified rules so we can discover what makes generations interesting.</p>${button('Return to the realm', 'closeDialog', '', { primary: true })}`, 'BANNER SEASON · DYNASTIES');
+}
+
+function setupDialog() {
+  const settings = s.settings;
+  showDialog('setup', firstVisit ? 'Begin a dynasty.' : 'A new family story.', `<p>Choose the country, the pressure on your household, and the legacy you want to leave.</p><div class="form-grid"><label>Starting country<select id="setup-scenario"><option value="valley" ${settings.scenario === 'valley' ? 'selected' : ''}>Willow Valley · rivers & villages</option><option value="highlands" ${settings.scenario === 'highlands' ? 'selected' : ''}>Amber Highlands · hills & forests</option><option value="crossroads" ${settings.scenario === 'crossroads' ? 'selected' : ''}>Old Crossroads · connected roads</option></select></label><label>Campaign pressure<select id="setup-difficulty"><option value="gentle" ${settings.difficulty === 'gentle' ? 'selected' : ''}>Gentle · room to grow</option><option value="standard" ${settings.difficulty === 'standard' ? 'selected' : ''}>Standard · a contested realm</option><option value="hard" ${settings.difficulty === 'hard' ? 'selected' : ''}>Hard · ambitious neighbours</option></select></label><label>Dynasty ambition<select id="setup-ambition"><option value="legacy" ${settings.ambition === 'legacy' ? 'selected' : ''}>Endure · three generations</option><option value="unify" ${settings.ambition === 'unify' ? 'selected' : ''}>Unite · claim every settlement</option><option value="prosper" ${settings.ambition === 'prosper' ? 'selected' : ''}>Prosper · wealth & three towns</option></select></label></div><details><summary>Adjust the pace</summary><div class="form-grid"><label>Actions per army each year<select id="setup-actions">${[6,8,10,12].map(n => `<option value="${n}" ${settings.actions === n ? 'selected' : ''}>${n} action points</option>`).join('')}</select></label><label>Ruler’s final year<select id="setup-lifespan">${[60,72,84].map(n => `<option value="${n}" ${settings.lifespan === n ? 'selected' : ''}>Age ${n}</option>`).join('')}</select></label><label class="checkbox-label"><input type="checkbox" id="setup-fog" ${settings.fog ? 'checked' : ''}> Discover the map as you explore</label></div><p class="fine">These settings tune the campaign’s pace. A move never spends a year of life.</p></details>${!firstVisit ? '<p class="warning">Starting replaces the current Dynasties save on this device. Export it first if you want to keep it.</p>' : ''}<div class="dialog-actions">${!firstVisit ? button('Export current save', 'exportSave') : ''}${button('Start campaign →', 'startCampaign', '', { primary: true })}</div>${hasLegacySave() ? `<p class="fine">Your earlier prototype save is still preserved.</p>${button('Import earlier household instead', 'legacyImport')}` : ''}`, 'CHOOSE YOUR BEGINNING');
+}
+
+function applyZoom() {
+  const w = 900 / zoom, h = 650 / zoom;
+  let cx = 450, cy = 325;
+  if (zoom > 1 && selectedTile) {
+    // Renderer uses an isometric centre; keep zoom centred within the map bounds.
+    cx = Math.max(w / 2, Math.min(900 - w / 2, 450 + (selectedTile.x - selectedTile.y) * 38));
+    cy = Math.max(h / 2, Math.min(650 - h / 2, 64 + (selectedTile.x + selectedTile.y) * 24));
+  }
+  $('map').setAttribute('viewBox', `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
+  $('zoom-reset').textContent = `${zoom.toFixed(1).replace('.0','')}×`;
+  $('zoom-out').disabled = zoom <= 1;
+  $('zoom-in').disabled = zoom >= 2;
+}
+
+function hasBackupSave(){try{return Boolean(localStorage.getItem(BACKUP_KEY));}catch{return false;}}
+function hasLegacySave() { try { return Boolean(localStorage.getItem(LEGACY_KEY)); } catch { return false; } }
+function feedback(text) { lastFeedback = text; $('status').textContent = text; if($('game-dialog').open){$('dialog-feedback').textContent=text;$('dialog-feedback').hidden=false;} }
+function download(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function mutate(fn, { response = false, close = false } = {}) {
+  if (busy) return false;
+  lastFeedback = ''; $('dialog-feedback').hidden=true;
+  let ok;
+  try { ok = fn(); } catch (error) { console.error(error); feedback('That action could not be completed. Your campaign is still open.'); return false; }
+  if (!ok) { render(); refreshDialog(); feedback('That choice is not available right now. Check the requirements and remaining resources.'); return false; }
+  if (close) closeDialog();
+  if (response && !isEnded()) {
+    busy = true; render(); refreshDialog();
+    if($('game-dialog').open){$('dialog-content').querySelectorAll('button,input,select').forEach(control=>control.disabled=true);$('dialog-feedback').textContent='Rival armies are responding…';$('dialog-feedback').hidden=false;}
+    await sleep(220);
+    E.npc(s);
+    busy = false;
+  }
+  render(); refreshDialog();
+  if (isEnded() || (s.campaign.won && !s.campaign.continued)) campaignDialog();
+  return true;
+}
+
+async function confirmJourney() {
+  if (busy || isEnded() || s.expedition) return;
+  const initial = previewSelected();
+  if (!initial) return;
+  const armyId = s.selectedArmy;
+  const route = initial.path?.length ? initial.path : [{ ...selectedTile }];
+  busy = true; stopJourney = false; lastFeedback = '';
+  render();
+  for (let i = 0; i < route.length; i++) {
+    if (stopJourney || isEnded()) break;
+    const army = s.armies.find(a => a.id === armyId);
+    const step = route[i];
+    if (!army || army.hp <= 0 || !E.act(s, step.x, step.y, armyId)) break;
+    render();
+    await sleep(220);
+    E.npc(s);
+    render();
+    await sleep(220);
+    const moved = s.armies.find(a => a.id === armyId);
+    if (!moved || moved.x !== step.x || moved.y !== step.y || moved.hp <= 0) break;
+    const danger = s.enemies.some(e => E.distance(e, moved) <= 1 && !(s.rivals.find(r => r.id === e.faction)?.truceUntil >= s.year));
+    if (danger && i < route.length - 1) { lastFeedback = 'Journey paused: a rival is nearby. Review your next move.'; break; }
+  }
+  busy = false; selectedTile = null;
+  render();
+  if (isEnded() || (s.campaign.won && !s.campaign.continued)) campaignDialog();
+}
+
+async function handleAction(action, id, rawArg) {
+  let arg = rawArg;
+  if (rawArg?.startsWith('{')) { try { arg = JSON.parse(rawArg); } catch { return; } }
+  const p = id ? E.person(s, id) : null;
+  const guardedFamily=['chooseHeir','honor','birth','succeed','promise','resolveClaim','marry','recover','memorial'];
+  if(guardedFamily.includes(action)){const info=familyInfo(action,id,arg);if(!info.allowed){feedback(info.reason);return;}}
+  switch (action) {
+    case 'closeDialog': closeDialog(); return;
+    case 'personDialog': personDialog(id); return;
+    case 'treeDialog': treeDialog(); return;
+    case 'cityDialog': cityDialog(id); return;
+    case 'diplomacyDialog': diplomacyDialog(id); return;
+    case 'armyDialog': armyDialog(); return;
+    case 'recruitDialog': recruitDialog(); return;
+    case 'planExpedition': planExpedition(id); return;
+    case 'expeditionDialog': expeditionDialog(); return;
+    case 'eventDialog': eventDialog(); return;
+    case 'yearDialog': yearDialog(); return;
+    case 'summaryDialog': summaryDialog(); return;
+    case 'campaignDialog': campaignDialog(); return;
+    case 'setupDialog': setupDialog(); return;
+    case 'selectArmy': if (!busy) { E.selectArmy(s, id); selectedTile = null; lastFeedback = ''; render(); } return;
+    case 'focusCity': {
+      const c = s.cities.find(c => c.id === id); if (!c) return;
+      selectedTile = { x:c.x, y:c.y }; closeDialog(); render(); $('map').scrollIntoView({ behavior:'smooth', block:'center' }); return;
+    }
+    case 'exportBackup': {try{const backup=localStorage.getItem(BACKUP_KEY);if(backup)download('banner-season-recovery-backup.json',backup,'application/json');}catch{}return;}
+    case 'exportSave': download(`banner-season-year-${s.year}.json`, JSON.stringify(s,null,2), 'application/json'); return;
+    case 'downloadChronicle': download('willow-dynasty-chronicle.txt', E.campaignSummary(s), 'text/plain'); return;
+    case 'importSave': $('import-file').click(); return;
+    case 'legacyImport': {
+      showDialog('legacyConfirm', 'Return to your earlier household?', '<p>This imports your original prototype family into the expanded realm. Your original save stays untouched; the current Dynasties campaign is replaced.</p><div class="dialog-actions">'+button('Export current save','exportSave')+button('Import household','legacyConfirm','',{primary:true})+'</div>', 'EARLIER PROTOTYPE'); return;
+    }
+    case 'legacyConfirm': {
+      try { const legacy=JSON.parse(localStorage.getItem(LEGACY_KEY)); const imported=validateSave(E.migrate(legacy));s=imported;saveBlocked=false;firstVisit=false; selectedTile=null; closeDialog(); lastFeedback='Your earlier household has arrived in the expanded realm.'; render(); } catch { feedback('That earlier save could not be imported. The original remains untouched.'); } return;
+    }
+    case 'startCampaign': {
+      if (busy) return;
+      s=E.fresh({scenario:$('setup-scenario').value,difficulty:$('setup-difficulty').value,ambition:$('setup-ambition').value,actions:Number($('setup-actions').value),lifespan:Number($('setup-lifespan').value),fog:$('setup-fog').checked});
+      firstVisit=false; saveBlocked=false; selectedTile=null; activeTab='household'; zoom=1; lastFeedback='A new household begins. Choose a destination or inspect your family.'; closeDialog(); render(); return;
+    }
+    case 'chooseHeir': await mutate(()=>E.chooseHeir(s,id)); return;
+    case 'honor': await mutate(()=>E.honor(s,id)); return;
+    case 'birth': await mutate(()=>E.birth(s)); return;
+    case 'succeed': await mutate(()=>E.succeed(s)); return;
+    case 'promise': await mutate(()=>E.promise(s,id,arg)); return;
+    case 'resolveClaim': await mutate(()=>E.resolveClaim(s,id,arg)); return;
+    case 'marry': await mutate(()=>E.marry(s,id,arg)); return;
+    case 'recover': await mutate(()=>E.recover(s,id,arg)); return;
+    case 'memorial': await mutate(()=>E.memorial(s,id)); return;
+    case 'educationSelected': await mutate(()=>E.educate(s,id,$('education-choice').value)); return;
+    case 'roleSelected': await mutate(()=>E.assignRole(s,id,$('role-choice').value,$('role-city').value||null)); return;
+    case 'heirloomSelected': await mutate(()=>E.transferHeirloom(s,id,$(`heirloom-${id}`).value)); return;
+    case 'setTroops': await mutate(()=>E.setTroops(s,id,arg)); return;
+    case 'retreatSelected': await mutate(()=>E.setRetreat(s,id,Number($('retreat-threshold').value))); return;
+    case 'recruitSelected': await mutate(()=>E.recruitArmy(s,$('recruit-person').value,$('recruit-city').value),{close:true}); return;
+    case 'specialize': await mutate(()=>E.specialize(s,id,arg)); return;
+    case 'scout': await mutate(()=>E.scout(s,id),{response:true}); return;
+    case 'restArmy': await mutate(()=>E.restArmy(s,id),{response:true}); return;
+    case 'reinforce': await mutate(()=>E.reinforce(s,id),{response:true}); return;
+    case 'visit': await mutate(()=>E.visit(s,id),{response:true}); return;
+    case 'diplomacy': await mutate(()=>E.diplomacy(s,id,arg)); return;
+    case 'startExpeditionSelected': {
+      const ids=[...document.querySelectorAll('[name="expedition-party"]:checked')].map(input=>input.value);
+      if(ids.length<1||ids.length>3){feedback('Choose between one and three heroes for the expedition.');return;}
+      if(await mutate(()=>E.startExpedition(s,id,ids),{response:true})) expeditionDialog(); return;
+    }
+    case 'expeditionChoice': {
+      await mutate(()=>E.expeditionChoice(s,arg),{response:arg==='push'}); if(s.expedition)expeditionDialog();else closeDialog(); return;
+    }
+    case 'resolveEvent': await mutate(()=>E.resolveEvent(s,id)); return;
+    case 'continueCampaign': await mutate(()=>E.continueCampaign(s),{close:true}); return;
+  }
+}
+
+$('map').addEventListener('click', event => {
+  if (busy) return;
+  const ownArmy=event.target.closest('[data-army]');
+  if(ownArmy && s.armies.some(a=>a.id===ownArmy.dataset.army)){E.selectArmy(s,ownArmy.dataset.army);selectedTile=null;lastFeedback='';render();return;}
+  const tile=event.target.closest('[data-x][data-y]');
+  if(tile){selectedTile={x:Number(tile.dataset.x),y:Number(tile.dataset.y)};lastFeedback='';render();}
+});
+$('map').addEventListener('keydown', event => {
+  if(event.key==='Enter'||event.key===' '){const tile=event.target.closest('[data-x][data-y]');if(tile){event.preventDefault();tile.dispatchEvent(new MouseEvent('click',{bubbles:true}));if(!$('confirm-route').disabled)$('confirm-route').focus();}}
+});
+document.querySelector('.tabs').addEventListener('keydown',event=>{const tabs=[...document.querySelectorAll('[data-tab]')],index=tabs.indexOf(event.target);if(index<0)return;let next=index;if(event.key==='ArrowRight')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else return;event.preventDefault();activeTab=tabs[next].dataset.tab;render();tabs[next].focus();});
+$('confirm-route').onclick=confirmJourney;
+$('cancel-route').onclick=()=>{stopJourney=true;feedback('Stopping after the current response.');};
+$('end-year').onclick=()=>{
+  if(busy||isEnded())return;
+  if(s.event){eventDialog();return;}
+  if(s.expedition){expeditionDialog();return;}
+  lastFeedback='';
+  if(E.endYear(s)){selectedTile=null;render();if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();else yearDialog();}
+  else{render();feedback(s.last||'Resolve the current decision before ending the year.');}
+};
+$('commander').onclick=()=>{const p=currentPerson();if(p)personDialog(p.id);};
+$('help').onclick=helpDialog;
+$('restart').onclick=()=>{if(!busy)setupDialog();};
+$('zoom-in').onclick=()=>{zoom=Math.min(2,zoom+.25);applyZoom();};
+$('zoom-out').onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom();};
+$('zoom-reset').onclick=()=>{zoom=1;applyZoom();};
+$('game-dialog').addEventListener('close',()=>{dialogMode=null;});
+document.addEventListener('click',event=>{
+  const closer=event.target.closest('[data-close]');if(closer){closeDialog();return;}
+  const tab=event.target.closest('[data-tab]');if(tab){activeTab=tab.dataset.tab;render();return;}
+  const target=event.target.closest('[data-action]');if(target&&!target.disabled)handleAction(target.dataset.action,target.dataset.id,target.dataset.arg);
+});
+$('import-file').addEventListener('change',async event=>{
+  const file=event.target.files?.[0];event.target.value='';if(!file)return;
+  try{
+    if(file.size>2*1024*1024)throw new Error('Choose a save smaller than 2 MB.');
+    const value=JSON.parse(await file.text());
+    const imported=E.migrate(value);
+    validateSave(imported);
+    if(busy)throw new Error('Finish the current army movement before importing.');
+    // Keep the imported value in memory until the player confirms replacement.
+    const content=`<p>Import year ${imported.year}, generation ${imported.generation}, led by ${esc(imported.people.find(p=>p.id===imported.ruler)?.name)}?</p><p>Your current Dynasties save will be replaced. Export it first if you want to keep it.</p><div class="dialog-actions">${button('Export current save','exportSave')}<button id="confirm-import" class="primary">Import this campaign</button></div>`;
+    showDialog('importConfirm','Continue another family story',content,'IMPORT CAMPAIGN');
+    $('confirm-import').onclick=()=>{s=imported;saveBlocked=false;selectedTile=null;firstVisit=false;lastFeedback='Campaign imported successfully.';closeDialog();render();};
+  }catch(error){showDialog('importError','Could not import that save',`<p>${esc(error.message)}</p><p>Your current campaign has not been changed.</p>${button('Keep playing','closeDialog')}`,'SAVE IMPORT');}
+});
+render();
+if(firstVisit)setupDialog();

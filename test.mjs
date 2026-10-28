@@ -1,9 +1,2 @@
-import assert from 'node:assert/strict';
-import * as E from './dist/engine.mjs';
-let s=E.fresh();const ages=s.people.map(p=>p.age);assert.equal(E.act(s,2,6),true);assert.deepEqual(s.people.map(p=>p.age),ages);assert.ok(s.army.ap<8);const before=s.enemies.map(e=>[e.x,e.y,e.ap]);E.npc(s);assert.notDeepEqual(s.enemies.map(e=>[e.x,e.y,e.ap]),before);assert.deepEqual(s.people.map(p=>p.age),ages);E.endYear(s);assert.equal(s.year,2);assert.deepEqual(s.people.map(p=>p.age),ages.map(a=>a+1));assert.equal(s.army.ap,8);
-s=E.fresh();assert.equal(E.chooseHeir(s,'yui'),false);assert.equal(E.chooseHeir(s,'aki'),true);assert.equal(E.succeed(s),false);s.enemies=[];E.endYear(s);E.endYear(s);assert.equal(E.succeed(s),true);assert.equal(s.ruler,'aki');assert.equal(s.generation,2);assert.equal(s.people[0].role,'Mentor');assert.equal(E.birth(s),true);assert.equal(E.birth(s),false);assert.equal(E.children(s).length,1);
-s=E.fresh();s.enemies=[];E.chooseHeir(s,'aki');s.people.find(p=>p.id==='ren').resentment=85;E.endYear(s);assert.equal(s.people.find(p=>p.id==='ren').role,'Child');assert.equal(s.people.find(p=>p.id==='ren').warned,true);E.endYear(s);assert.equal(s.people.find(p=>p.id==='ren').role,'Rebel');assert.ok(s.enemies.some(e=>e.id==='ren'));
-s=E.fresh();s.enemies=[];E.chooseHeir(s,'aki');const ren=s.people.find(p=>p.id==='ren');ren.resentment=85;E.endYear(s);assert.equal(E.honor(s,'ren'),true);E.endYear(s);assert.equal(ren.role,'Child');assert.ok(ren.resentment<90);
-s=E.fresh();s.enemies=[];s.army={x:6,y:1,hp:100,ap:8};const city=s.cities.find(c=>c.name==='Cedar Keep');city.guard=10;assert.equal(E.act(s,7,1),true);assert.equal(city.owner,'you');assert.equal(s.won,true);
-s=E.fresh();s.enemies=[];s.people[0].age=71;E.endYear(s);assert.equal(s.over,true);s=E.fresh();s.enemies=[];E.chooseHeir(s,'ren');s.people[0].age=71;E.endYear(s);assert.equal(s.ruler,'ren');assert.equal(s.over,false);
-console.log('Passed: yearly aging, NPC response, succession, births, revolt warning, prevention, capture and end-of-life succession.');
+// Original test entry point now runs the expanded acceptance suite.
+import './tests/qa-simulation.test.mjs';
