@@ -4,6 +4,8 @@ import {
 } from './core.mjs';
 import { initFamily, yearFamily } from './family.mjs';
 import { initCampaign, yearCampaign, checkObjective } from './campaign.mjs';
+import {ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
+export * from './cards.mjs';
 export * from './family.mjs';
 export * from './campaign.mjs';
 export { ruler, person, activeArmy, ownedCities, distance } from './core.mjs';
@@ -88,7 +90,7 @@ export function fresh(options={}) {
     ],people:[],rivals:[],pois:[],expedition:null,quests:[],log:[],last:'',lastBattle:null,lastNpc:[],yearReport:[],event:null,
     heirlooms:[],traditions:{valor:0,care:0,craft:0},memorials:[],milestones:[],campaign:{won:false,ended:false,continued:false,reason:''}
   };
-  generateMap(s);initFamily(s);initCampaign(s);
+  generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);
   for(const p of s.pois){const t=tile(s,p.x,p.y);if(t&&isBlocked(s,p.x,p.y)){t.terrain='plain';t.road=false;}}
   if(!s.settings.fog)s.explored=s.map.map(key);else reveal(s,s.armies[0],3);
   for(const c of ownedCities(s))reveal(s,c,2);
@@ -97,13 +99,13 @@ export function fresh(options={}) {
 }
 
 export function terrain(s,x,y) { return tile(s,x,y)?.terrain || 'water'; }
-export function tileCost(s,x,y) { const t=tile(s,x,y);return t?.terrain==='forest'&&!t.road?2:1; }
+export function tileCost(s,x,y,armyId=s.selectedArmy) { const t=tile(s,x,y),leaderId=armyById(s,armyId)?.leaderId||null;return t?.terrain==='forest'&&!t.road?Math.max(1,2-cardModifiers(s,leaderId).forestDiscount):1; }
 function hostileTarget(s,x,y) {
   const e=enemyAt(s,x,y);if(e)return {enemy:e,peace:atPeace(s,e.faction)};
   const c=atCity(s,x,y);if(c&&c.owner!=='you')return {city:c,peace:atPeace(s,c.owner)};
   return null;
 }
-export function actionCost(s,x,y,armyId=s.selectedArmy) { return hostileTarget(s,x,y)?2:tileCost(s,x,y); }
+export function actionCost(s,x,y,armyId=s.selectedArmy) { return hostileTarget(s,x,y)?2:tileCost(s,x,y,armyId); }
 export function legal(s,x,y,armyId=s.selectedArmy) {
   const a=armyById(s,armyId);
   return Boolean(acting(s,a)&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<SIZE&&y<SIZE&&distance(a,{x,y})===1&&!isBlocked(s,x,y)&&!ownedAt(s,x,y,a.id)&&!hostileTarget(s,x,y)?.peace&&a.ap>=actionCost(s,x,y,armyId)&&!(s.expedition?.armyId===a.id));
@@ -117,7 +119,7 @@ function search(s,a,target=null,limit=Infinity,forEnemy=false) {
       const isTarget=target&&n.x===target.x&&n.y===target.y;
       if(forEnemy){if(s.enemies.some(e=>e.id!==a.id&&e.hp>0&&e.x===n.x&&e.y===n.y))continue;if(ownedAt(s,n.x,n.y)&&!isTarget)continue;}
       else {if(ownedAt(s,n.x,n.y,a.id))continue;if(!known(s,n.x,n.y)&&distance(a,n)>1)continue;if(hostileTarget(s,n.x,n.y)&&!isTarget)continue;if(hostileTarget(s,n.x,n.y)?.peace)continue;}
-      const step=forEnemy?tileCost(s,n.x,n.y):actionCost(s,n.x,n.y,a.id);const cost=p.cost+step;
+      const step=forEnemy?tileCost(s,n.x,n.y,null):actionCost(s,n.x,n.y,a.id);const cost=p.cost+step;
       if(cost>limit||cost>=(best.get(key(n))??Infinity))continue;
       best.set(key(n),cost);prev.set(key(n),{x:p.x,y:p.y,step});queue.push({...n,cost});
     }
@@ -149,8 +151,9 @@ function combatNumbers(s,attacker,defender,city=null) {
   const training=ownedCities(s).some(c=>c.specialty==='training'&&distance(c,attacker)<=1)&&Boolean(attacker.leaderId)?2:0;
   const aScale=.55+.45*clamp(attacker.hp)/100,dScale=.55+.45*clamp(defender.hp)/100;
   const counter=advantage(attacker,defender);
-  const dealt=Math.max(6,Math.round((23+aa.martial*2+aa.leadership*.6+(attacker.veteran||0)*1.5+training-aa.injury*2)*aScale*(1+counter*.45)-defense(s,defender,city)));
-  const received=defender.hp<=dealt?0:Math.max(4,Math.round((14+da.martial*1.5+da.leadership*.3-da.injury)*dScale*(1-counter*.3)-defense(s,attacker,atCity(s,attacker.x,attacker.y))));
+  const am=cardModifiers(s,attacker.leaderId||null),dm=cardModifiers(s,defender.leaderId||null);
+  const dealt=Math.max(1,am.attack-dm.damageReduction-(terrain(s,defender.x,defender.y)==='forest'?dm.forestDefense:0)+Math.max(6,Math.round((23+aa.martial*2+aa.leadership*.6+(attacker.veteran||0)*1.5+training-aa.injury*2)*aScale*(1+counter*.45)-defense(s,defender,city))));
+  const received=defender.hp<=dealt?0:Math.max(1,dm.attack-am.damageReduction-(terrain(s,attacker.x,attacker.y)==='forest'?am.forestDefense:0)+Math.max(4,Math.round((14+da.martial*1.5+da.leadership*.3-da.injury)*dScale*(1-counter*.3)-defense(s,attacker,atCity(s,attacker.x,attacker.y)))));
   return {dealt:Math.min(defender.hp,dealt),received:Math.min(attacker.hp,received)};
 }
 export function preview(s,x,y,armyId=s.selectedArmy) {
@@ -167,7 +170,7 @@ function registerBattle(s,a,d,n,name,city=null,enemyAttacking=false) {
   const hero=person(s,a.leaderId);if(hero){hero.stress=clamp(hero.stress+(n.received?8:3));if(a.hp<=25&&n.received)hero.injury=Math.max(hero.injury||0,2);}
   s.lastBattle={x:d.x,y:d.y,attacker:enemyAttacking?name:hero?.name||'Willow army',defender:enemyAttacking?hero?.name||'Willow army':name,dealt:n.dealt,received:n.received,outcome:d.hp<=0?'victory':a.hp<=0?'defeat':'clash'};
   note(s,`${hero?.name||'Your army'} clashes with ${name}: deals ${n.dealt}, loses ${n.received} strength.${d.hp<=0?' The opposing banner falls.':''}`,'battle');
-  if(d.hp<=0){a.veteran=(a.veteran||0)+1;s.traditions.valor++;if(hero){hero.deeds??=[];hero.deeds.push(`Defeated ${name} in Year ${s.year}`);if(a.veteran===3&&!hero.quirks.includes('Battle-tested'))hero.quirks.push('Battle-tested');}}
+  if(d.hp<=0){recordCardEvent(s,'veteran');a.veteran=(a.veteran||0)+1;s.traditions.valor++;if(hero){hero.deeds??=[];hero.deeds.push(`Defeated ${name} in Year ${s.year}`);if(a.veteran===3&&!hero.quirks.includes('Battle-tested'))hero.quirks.push('Battle-tested');}}
   if(a.hp<=a.retreatAt&&n.received)retreat(s,a);
 }
 function retreat(s,a) {
@@ -182,7 +185,7 @@ function capture(s,a,c) {
   const former=c.owner;c.owner='you';c.guard=25;c.governorId=null;s.gold+=15;
   c.history.push(`Captured by ${person(s,a.leaderId)?.name||'Willow'} in Year ${s.year} from ${former}.`);
   const hero=person(s,a.leaderId);if(hero){hero.deeds.push(`Captor of ${c.name}`);hero.attrs.leadership=Math.min(12,hero.attrs.leadership+1);}
-  reveal(s,c,2);note(s,`${c.name} joins your realm. Its banner changes; +15 gold.`,'capture');checkObjective(s);
+  reveal(s,c,2);note(s,`${c.name} joins your realm. Its banner changes; +15 gold.`,'capture');recordCardEvent(s,'capture',{cityId:c.id});checkObjective(s);
 }
 export function act(s,x,y,armyId=s.selectedArmy) {
   if(!legal(s,x,y,armyId))return false;
@@ -286,12 +289,12 @@ export function endYear(s) {
   if(!s.armies.some(a=>a.id===s.selectedArmy))s.selectedArmy=s.armies[0]?.id||null;
   if(!s.campaign.ended){
     for(const a of s.armies){if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0));a.ap=s.settings.actions;reveal(s,a);}
-    const income=ownedCities(s).reduce((n,c)=>n+8+(c.specialty==='trade'?6:0),0);s.gold+=income;
+    const income=ownedCities(s).reduce((n,c)=>n+8+(c.specialty==='trade'?6:0),0);s.gold+=income;recordCardEvent(s,'income',{amount:income});
     for(const c of ownedCities(s))c.guard=Math.min(c.specialty==='fortress'?60:40,c.guard+8);
     for(const e of s.enemies){e.ap=s.settings.actions;e.hp=Math.min(100,e.hp+(s.settings.difficulty==='hard'?10:5));}
     if(!s.armies.some(a=>a.hp>0)&&!ownedCities(s).length){s.campaign.ended=true;s.campaign.reason='Your armies are scattered and no friendly town remains. The realm has fallen.';note(s,s.campaign.reason,'ending');}
     else if(!s.armies.length&&ownedCities(s).length&&ruler(s)?.role!=='Deceased'){const home=ownedCities(s)[0],a=baseArmy(uid(s,'army'),s.ruler,home.x,home.y,50,s.settings.actions);s.armies.push(a);s.selectedArmy=a.id;}
-    if(!s.campaign.ended)yearCampaign(s);
+    if(!s.campaign.ended){applyCardYear(s);yearCampaign(s);}
     if(!s.campaign.ended)note(s,`Year ${s.year} begins. Everyone ages one year; armies refresh. Town income: ${income} gold.`,'year');
   }
   s.yearReport=s.log.filter(e=>e.year===s.year||e.year===startingYear&&['battle','capture','injury'].includes(e.type)).slice(0,24).map(e=>e.text);
@@ -325,7 +328,7 @@ export function migrate(old) {
     for(const item of s.heirlooms)if(typeof item.id!=='string'||typeof item.name!=='string'||!Array.isArray(item.history)||!Number.isFinite(item.bonus))throw new Error('Saved heirloom is invalid.');
     if(s.event&&(!Array.isArray(s.event.choices)||s.event.choices.some(c=>typeof c.id!=='string'||typeof c.label!=='string'||typeof c.detail!=='string')||typeof s.event.id!=='string'||typeof s.event.title!=='string'))throw new Error('Saved event is invalid.');
     if(s.expedition&&(!ids.has(s.expedition.armyId)||!Array.isArray(s.expedition.party)||s.expedition.party.some(id=>!peopleIds.has(id))))throw new Error('Saved expedition is invalid.');
-    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;
+    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);
     return s;
   }
   if(old.version!==1||!Array.isArray(old.people)||!old.army)throw new Error('Unsupported save version.');
@@ -333,5 +336,5 @@ export function migrate(old) {
   s.people=old.people.map(p=>{const q={...p,attrs:{leadership:p.skill||3,martial:p.skill||3,stewardship:3,diplomacy:3},spouse:null,stress:0,injury:0,quirks:[],deeds:[],bonds:{},grievances:[],education:'leadership',ambition:p.trait==='Ambitious'?'Rule a town':'Serve the realm',promise:null};normalizePerson(q);return q;});
   if(!s.people.some(p=>p.id===s.ruler))throw new Error('The legacy save has no ruler.');
   s.armies[0].leaderId=s.ruler;s.armies[0].hp=clamp(Number(old.army.hp)||50);s.armies[0].ap=clamp(Number(old.army.ap)||0,0,s.settings.actions);
-  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');return s;
+  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.legacy;ensureLegacy(s);return s;
 }

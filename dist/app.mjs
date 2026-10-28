@@ -5,6 +5,8 @@ const $ = id => document.getElementById(id);
 const KEY = 'banner-season-dynasties-v2';
 const LEGACY_KEY = 'banner-season-generations-v1';
 const BACKUP_KEY = KEY + '-unreadable-backup';
+const PROFILE_KEY = 'banner-season-legacy-v1';
+const PROFILE_BACKUP_KEY = PROFILE_KEY + '-unreadable-backup';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const titleCase = text => String(text ?? '').replace(/(^|[-_ ])\w/g, c => c.replace(/[-_]/g,' ').toUpperCase());
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -69,9 +71,153 @@ try {
   lastFeedback = 'Your saved campaign could not be loaded. It has been preserved as a backup; export it from Chronicle before starting over.';
 }
 
+// The collection belongs to the browser profile; a campaign only carries a mirror.
+let cardProfile = E.freshCardProfile();
+let profileBlocked = false;
+let profileRecoveryRaw = '';
+let cardFilter = 'all';
+let draftRuler = null;
+let draftCards = new Set();
+let unlockNotices = [];
+let inheritanceRuler = s.ruler;
+let inheritancePrompt = false;
+
+try {
+  const raw = localStorage.getItem(PROFILE_KEY);
+  if (raw) cardProfile = E.normalizeCardProfile(JSON.parse(raw));
+} catch {
+  profileBlocked = true;
+  try {
+    profileRecoveryRaw = localStorage.getItem(PROFILE_KEY) || '';
+    if (profileRecoveryRaw) localStorage.setItem(PROFILE_BACKUP_KEY, profileRecoveryRaw);
+  } catch {}
+}
+if (s.legacyProfile) {
+  try { cardProfile = E.mergeCardProfiles(cardProfile, E.normalizeCardProfile(s.legacyProfile)); } catch {}
+  delete s.legacyProfile;
+}
+
+function syncCards(notify = true) {
+  const result = E.reconcileCards(s, cardProfile);
+  cardProfile = result.profile;
+  if (notify && result.unlocked.length) {
+    const unique = new Map(unlockNotices.map(card => [card.id, card]));
+    for (const card of result.unlocked) unique.set(card.id, card);
+    unlockNotices = [...unique.values()];
+  }
+  if (inheritanceRuler !== s.ruler) {
+    inheritanceRuler = s.ruler;
+    inheritancePrompt = true;
+    draftRuler = null;
+    draftCards = new Set();
+  }
+}
+
+function persistProfile() {
+  if (profileBlocked) return false;
+  try {
+    const stored=localStorage.getItem(PROFILE_KEY);
+    if(stored){
+      try {cardProfile=E.mergeCardProfiles(cardProfile,E.normalizeCardProfile(JSON.parse(stored)));}
+      catch {profileBlocked=true;profileRecoveryRaw=stored;try{localStorage.setItem(PROFILE_BACKUP_KEY,stored);}catch{}return false;}
+    }
+    localStorage.setItem(PROFILE_KEY,JSON.stringify(cardProfile));return true;
+  } catch {return false;}
+}
+function hasProfileBackup(){if(profileRecoveryRaw)return true;try{return Boolean(localStorage.getItem(PROFILE_BACKUP_KEY));}catch{return false;}}
+
+function cardById(id) { return E.CARD_CATALOG.find(card => card.id === id); }
+function currentCardInfo() { return E.loadoutInfo(s); }
+function resetCardDraft() {
+  const info = currentCardInfo();
+  if (draftRuler !== info.rulerId) {
+    draftRuler = info.rulerId;
+    draftCards = new Set(info.cards);
+  }
+  if (info.sealed) draftCards = new Set(info.cards);
+  return info;
+}
+
+function cardProgressMarkup() {
+  const progress = E.cardAmbitionProgress(s);
+  if (!progress) return '';
+  const width = Math.min(100, Math.max(0, progress.current / Math.max(1, progress.target) * 100));
+  return `<div class="legacy-ambition"><div class="card-heading"><strong>${esc(progress.title)}</strong><span class="chip">${progress.claimed ? 'Reward earned' : `${progress.current} / ${progress.target}`}</span></div><p>${esc(progress.detail)}</p><div class="bar"><span style="width:${width}%"></span></div><small>${esc(progress.reward)} · once for this ruler</small></div>`;
+}
+
+function legacySummary() {
+  const info = currentCardInfo();
+  const cards = info.cards.map(cardById).filter(Boolean);
+  return `<section class="legacy-summary" aria-label="Current ruler’s legacy cards"><div class="card-heading"><span class="eyebrow">${info.sealed ? 'SEALED INHERITANCE' : inheritancePrompt ? 'A NEW RULER · A NEW CHOICE' : 'YOUR INHERITANCE'}</span><span class="legacy-count">${cardProfile.unlocked.length} / ${E.CARD_CATALOG.length}</span></div><h3>${info.sealed ? `${esc(E.ruler(s).name)}’s chosen legacy` : 'What will this ruler carry?'}</h3>${info.sealed ? `<div class="legacy-mini-cards">${cards.map(card => `<span class="legacy-mini legacy-${card.type}" title="${esc(card.effect)}">${esc(card.icon)} ${esc(card.name)}</span>`).join('')}</div><p class="fine">Sealed for this ruler. The next successor chooses afresh.</p>` : '<p>Choose up to 1 heirloom, 2 teachings and 1 ambition. Your collection stays with you across new campaigns.</p>'}${cardProgressMarkup()}${button(info.sealed ? 'Inspect legacy cards' : 'Choose legacy cards', 'cardsDialog', '', { disabled: busy, primary: !info.sealed && !isEnded() })}</section>`;
+}
+
+function renderCardNotices() {
+  $('legacy-cards').textContent = `Legacy cards · ${cardProfile.unlocked.length}/${E.CARD_CATALOG.length}`;
+  const visible = !busy && unlockNotices.length > 0;
+  $('card-notices').hidden = !visible;
+  if (visible) $('card-notices').innerHTML = `<span class="legacy-notice-icon" aria-hidden="true">✦</span><div><strong>${unlockNotices.length === 1 ? 'A legacy card unlocked' : `${unlockNotices.length} legacy cards unlocked`}</strong><p>${esc(unlockNotices.map(card => card.name).join(' · '))}</p><small>Available for the next unsealed inheritance or a new campaign.</small></div>${button('View cards', 'cardsDialog')}${button('Dismiss', 'dismissCardNotice', '', { className:'quiet' })}`;
+}
+
+function cardCollectionItem(card, info) {
+  const unlocked = cardProfile.unlocked.includes(card.id);
+  const selected = draftCards.has(card.id);
+  const count = [...draftCards].filter(id => cardById(id)?.type === card.type).length;
+  const full = count >= E.CARD_LIMITS[card.type] && !selected;
+  const discovery = cardProfile.discoveries[card.id];
+  const disabled = !unlocked || info.sealed || busy || isEnded() || full;
+  const label = !unlocked ? 'Locked' : info.sealed ? selected ? 'In sealed inheritance' : 'For a future ruler' : selected ? 'Remove from inheritance' : full ? 'All slots filled' : 'Add to inheritance';
+  const reason = !unlocked ? card.unlock : info.sealed ? 'This ruler’s inheritance is sealed until succession.' : full ? `Remove a ${card.type} before choosing another.` : '';
+  let planningCaution = '';
+  if(!info.sealed&&card.id==='far-horizons'){
+    const remaining=s.quests.filter(quest=>!quest.done&&quest.id!=='succession').length;
+    if(remaining<2)planningCaution=`Only ${remaining} ${remaining===1?'quest remains':'quests remain'} for this ruler in this campaign; this ambition needs 2 new completions. Consider it for a new campaign.`;
+  }
+  if(!info.sealed&&card.id==='first-banner'&&s.cities.length>0&&s.cities.every(city=>city.owner==='you'))planningCaution='Every town already flies your banner. This ambition needs a future capture.';
+  const provenance = discovery ? `${discovery.ruler ? discovery.ruler + ' · ' : ''}${discovery.year ? 'Year ' + discovery.year + ' · ' : ''}${discovery.reason || 'Earned in a previous campaign'}` : card.starter ? 'Part of your starting collection.' : 'Earned through your household’s deeds.';
+  return `<article class="legacy-card legacy-${card.type} ${unlocked ? 'is-unlocked' : 'is-locked'} ${selected ? 'is-selected' : ''}" data-card-id="${esc(card.id)}" aria-labelledby="card-title-${esc(card.id)}"><div class="legacy-card-top"><span>${esc(titleCase(card.type))}</span><span>${selected ? '✓ CHOSEN' : !unlocked ? 'LOCKED' : card.starter ? 'STARTER' : 'EARNED'}</span></div><div class="legacy-card-art" aria-hidden="true"><span>${esc(card.icon || '✣')}</span>${!unlocked ? '<i>◇</i>' : ''}</div><h3 id="card-title-${esc(card.id)}">${esc(card.name)}</h3><p class="legacy-card-effect">${esc(card.effect)}</p><p class="legacy-card-lore">“${esc(card.lore)}”</p>${planningCaution?`<p class="warning" data-ambition-caution="${esc(card.id)}">${esc(planningCaution)}</p>`:''}<div class="legacy-card-evidence"><strong>${unlocked ? 'In your collection' : 'How to unlock'}</strong><p>${esc(unlocked ? provenance : card.unlock)}</p></div><button data-action="toggleCard" data-id="${esc(card.id)}" aria-pressed="${selected}" ${disabled ? 'disabled' : ''} title="${esc(reason)}">${esc(label)}</button></article>`;
+}
+
+function cardsDialog() {
+  syncCards();
+  const info = resetCardDraft();
+  const previousScroll = dialogMode?.mode === 'cards' ? $('game-dialog').scrollTop : 0;
+  const filtered = E.CARD_CATALOG.filter(card => cardFilter === 'all' || card.type === cardFilter);
+  const limits = Object.entries(E.CARD_LIMITS).map(([type, limit]) => {
+    const selected = [...draftCards].map(cardById).filter(card => card?.type === type);
+    const slots = Array.from({length:limit},(_,i)=>`<span class="legacy-slot ${selected[i]?'occupied':''}">${selected[i] ? `${esc(selected[i].icon)} ${esc(selected[i].name)}` : `Empty ${type}`}</span>`).join('');
+    return `<div class="legacy-slot-group legacy-${type}"><div><strong>${titleCase(type)}${type==='teaching'?'s':''}</strong><span>${selected.length} / ${limit}</span></div>${slots}</div>`;
+  }).join('');
+  const archive = Object.entries(s.legacy.loadouts).filter(([id,loadout])=>id!==s.ruler&&loadout.sealed);
+  const recovery = profileBlocked ? `<div class="legacy-recovery"><strong>Your earlier collection needs recovery.</strong><p>The original data is preserved. Known cards from this campaign have been recovered below; the unreadable profile will not be overwritten automatically.</p><div class="card-actions">${button('Export collection backup','exportProfileBackup')}${button('Save recovered collection','recoverProfile')}</div></div>` : '';
+  showDialog('cards', info.sealed ? `${E.ruler(s).name}’s inheritance` : 'Choose what endures.', `<div class="legacy-intro"><p>Deeds unlock cards permanently. Carry a few into each ruler’s life: <strong>1 heirloom, 2 teachings, 1 ambition.</strong></p><span class="badge">${cardProfile.unlocked.length} / ${E.CARD_CATALOG.length} collected</span></div>${recovery}${!profileBlocked&&hasProfileBackup()?`<details><summary>Earlier collection recovery backup</summary><p class="fine">The original unreadable collection remains available for recovery.</p>${button('Export collection backup','exportProfileBackup')}</details>`:''}<div class="legacy-loadout" aria-label="Inheritance slots">${limits}</div><div class="legacy-seal-panel ${info.sealed?'':'is-unsealed'}"><div><strong>${info.sealed ? 'Sealed for this ruler' : 'A draft, until you seal it'}</strong><p>${info.sealed ? 'These cards are active. Newly earned cards wait for your next ruler or campaign.' : 'Selection alone grants no bonuses. Seal once for this ruler; unused slots are allowed. You can also play without cards.'}</p></div>${!info.sealed ? button('Seal inheritance','sealCards','',{primary:true,disabled:busy||isEnded()||draftCards.size===0}) : '<span class="legacy-seal-mark" aria-hidden="true">✣</span>'}</div>${cardProgressMarkup()}<div class="legacy-filters" role="group" aria-label="Filter legacy cards">${[['all','All cards'],['heirloom','Heirlooms'],['teaching','Teachings'],['ambition','Ambitions']].map(([type,label])=>`<button data-card-filter="${type}" aria-pressed="${cardFilter===type}" class="${cardFilter===type?'active':''}">${label}</button>`).join('')}</div><div class="legacy-card-grid">${filtered.map(card=>cardCollectionItem(card,info)).join('')}</div>${archive.length ? `<details class="legacy-archive"><summary>Inheritances of earlier rulers · ${archive.length}</summary>${archive.map(([id,loadout])=>`<div class="event"><strong>${esc(named(id))} · Generation ${loadout.generation}</strong><small>Sealed in year ${loadout.year}</small><p>${esc(loadout.cards.map(id=>cardById(id)?.name||id).join(' · '))}</p></div>`).join('')}</details>` : ''}<div class="legacy-collection-foot"><p class="fine">Your collection is saved on this browser, separately from any campaign. Export a campaign from Chronicle to back up both. Legacy cards are separate from the physical heirlooms carried by individual heroes.</p><div class="dialog-actions">${button('Export campaign & collection','exportSave')}${button(info.sealed?'Return to the realm':'Choose later · play without cards','skipCards')}</div></div>`, 'THE LEGACY COLLECTION');
+  $('game-dialog').scrollTop = previousScroll;
+  persistProfile();
+}
+
+function toggleCard(id) {
+  if (busy || isEnded()) return;
+  const info = resetCardDraft();
+  const card = cardById(id);
+  if (info.sealed || !card || !cardProfile.unlocked.includes(id)) return;
+  if (draftCards.has(id)) draftCards.delete(id);
+  else {
+    const count = [...draftCards].filter(chosen => cardById(chosen)?.type === card.type).length;
+    if (count >= E.CARD_LIMITS[card.type]) return;
+    draftCards.add(id);
+  }
+  cardsDialog();
+}
+
+function campaignExport() {
+  syncCards();
+  persistProfile();
+  return {...s, legacyProfile:E.normalizeCardProfile(cardProfile)};
+}
+
 function save() {
+  const profileSaved=persistProfile();
   if(saveBlocked){$('save-status').textContent='Previous save preserved · start a new campaign to enable saving';return;}
-  try { localStorage.setItem(KEY, JSON.stringify(s)); $('save-status').textContent = 'Progress saved on this device'; }
+  try { localStorage.setItem(KEY, JSON.stringify(s)); $('save-status').textContent = profileBlocked ? 'Campaign saved · collection recovery available' : profileSaved ? 'Campaign & collection saved on this device' : 'Campaign saved · export to back up your collection'; }
   catch { $('save-status').textContent = 'Saving unavailable · export your campaign to keep it'; }
 }
 
@@ -115,6 +261,8 @@ function nearHome(army = currentArmy()) { return army && s.cities.some(c => c.ow
 function previewSelected() { return selectedTile && currentArmy() ? E.preview(s, selectedTile.x, selectedTile.y) : null; }
 
 function render() {
+  syncCards();
+  renderCardNotices();
   const ruler = E.ruler(s);
   const army = currentArmy();
   const commander = E.person(s, army?.leaderId);
@@ -208,7 +356,7 @@ function renderHousehold() {
   const ruler = E.ruler(s);
   const children = E.children(s);
   const others = s.people.filter(p => living(p) && p.id !== s.ruler && p.parent !== s.ruler && p.role !== 'Spouse');
-  $('panel-household').innerHTML = `<div class="side-heading"><div class="eyebrow">THE HOUSE OF WILLOW</div><h2>Who carries the banner?</h2><span class="badge">${s.court} court decisions left</span></div><div class="ruler-card"><div class="child-top">${portrait(ruler)}<div><strong>${esc(ruler.name)}, ${ruler.age}</strong><small>${esc(ruler.trait)} ruler · Generation ${s.generation}</small></div>${button('Inspect', 'personDialog', ruler.id)}</div><p>Designated heir: <strong>${s.heir ? `${esc(named(s.heir))}, ${E.person(s, s.heir)?.age}` : 'Not yet chosen'}</strong></p><div class="card-actions">${familyButton('Welcome a child', 'birth')}${familyButton('Pass on the banner', 'succeed')}</div><small class="fine">${esc(familyInfo('birth').reason)} ${esc(familyInfo('succeed').reason)}</small></div><div class="section-label">THE NEXT GENERATION <span>${children.length} CHILDREN</span></div>${children.length ? children.map(personCard).join('') : '<p class="empty">A new household begins. Welcome a child or arrange a marriage to prepare its future.</p>'}${others.length ? `<details class="family-others"><summary>Extended household · ${others.length}</summary>${others.map(personCard).join('')}</details>` : ''}<div class="family-actions">${button('View family tree & heirlooms', 'treeDialog')}${button('Raise another army', 'recruitDialog', '', { disabled: busy || isEnded() })}</div><div class="note"><span>✣</span><div><strong>Ambition runs in the family.</strong><p>Promises, roles and recognition matter. Inspect a relative to see what they want—and what might turn their loyalty.</p></div></div>`;
+  $('panel-household').innerHTML = `<div class="side-heading"><div class="eyebrow">THE HOUSE OF WILLOW</div><h2>Who carries the banner?</h2><span class="badge">${s.court} court decisions left</span></div><div class="ruler-card"><div class="child-top">${portrait(ruler)}<div><strong>${esc(ruler.name)}, ${ruler.age}</strong><small>${esc(ruler.trait)} ruler · Generation ${s.generation}</small></div>${button('Inspect', 'personDialog', ruler.id)}</div><p>Designated heir: <strong>${s.heir ? `${esc(named(s.heir))}, ${E.person(s, s.heir)?.age}` : 'Not yet chosen'}</strong></p><div class="card-actions">${familyButton('Welcome a child', 'birth')}${familyButton('Pass on the banner', 'succeed')}</div><small class="fine">${esc(familyInfo('birth').reason)} ${esc(familyInfo('succeed').reason)}</small></div>${legacySummary()}<div class="section-label">THE NEXT GENERATION <span>${children.length} CHILDREN</span></div>${children.length ? children.map(personCard).join('') : '<p class="empty">A new household begins. Welcome a child or arrange a marriage to prepare its future.</p>'}${others.length ? `<details class="family-others"><summary>Extended household · ${others.length}</summary>${others.map(personCard).join('')}</details>` : ''}<div class="family-actions">${button('View family tree & heirlooms', 'treeDialog')}${button('Raise another army', 'recruitDialog', '', { disabled: busy || isEnded() })}</div><div class="note"><span>✣</span><div><strong>Ambition runs in the family.</strong><p>Promises, roles and recognition matter. Inspect a relative to see what they want—and what might turn their loyalty.</p></div></div>`;
 }
 
 function renderRealm() {
@@ -223,6 +371,7 @@ function renderChronicle() {
 
 function showDialog(mode, title, content, eyebrow = '', id = null) {
   dialogMode = { mode, id };
+  $('game-dialog').classList.toggle('legacy-modal',mode==='cards');
   $('dialog-feedback').hidden=true;
   $('dialog-title').textContent = title;
   $('dialog-eyebrow').textContent = eyebrow;
@@ -233,7 +382,8 @@ function closeDialog() { $('game-dialog').close(); dialogMode = null; }
 function refreshDialog() {
   if (!dialogMode || !$('game-dialog').open) return;
   const { mode, id } = dialogMode;
-  if (mode === 'person') personDialog(id);
+  if (mode === 'cards') cardsDialog();
+  else if (mode === 'person') personDialog(id);
   else if (mode === 'city') cityDialog(id);
   else if (mode === 'diplomacy') diplomacyDialog(id);
   else if (mode === 'army') armyDialog();
@@ -277,7 +427,7 @@ function treeDialog() {
   const depth = p => { let n = 0, current = p; const seen = new Set(); while (current?.parent && !seen.has(current.id) && n < 8) { seen.add(current.id); n++; current = E.person(s, current.parent); } return n; };
   const people = [...s.people].sort((a,b) => depth(a) - depth(b) || b.age - a.age);
   const peopleOptions = s.people.filter(p => living(p) && p.role !== 'Rebel' && p.age>=16 && !p.exiled).map(p => `<option value="${esc(p.id)}">${esc(p.name)}, ${p.age}</option>`).join('');
-  showDialog('tree', 'The House of Willow', `<p>Parents, children and the objects that connect their lives.</p><div class="tree-list">${people.map(p => `<div class="tree-node" style="--depth:${depth(p)}">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>${p.age} · ${esc(p.role)}${p.parent ? ` · child of ${esc(named(p.parent))}` : ' · founder'}${p.spouse ? ` · married to ${esc(named(p.spouse))}` : ''}</small></div>${button('Inspect', 'personDialog', p.id)}</div>`).join('')}</div><h3>Heirlooms</h3>${s.heirlooms.map(item => `<article class="town-card"><strong>${esc(item.name)}</strong><p>Carried by ${esc(named(item.holderId))} · ${esc(typeof item.bonus === 'object' ? Object.entries(item.bonus).map(([k,v]) => `${titleCase(k)} +${v}`).join(', ') : item.bonus)}</p><p class="fine">${esc(item.history.map(h => typeof h === 'string' ? h : h.text).join(' · '))}</p><div class="form-grid"><label>Pass to<select id="heirloom-${esc(item.id)}">${peopleOptions}</select></label>${button('Pass heirloom · 1 court', 'heirloomSelected', item.id, { disabled: busy || isEnded() || s.court < 1 })}</div></article>`).join('') || '<p class="fine">An expedition may uncover a keepsake worth passing on.</p>'}<h3>Memorials</h3>${s.memorials.map(m => `<p>${esc(typeof m === 'string' ? m : m.name || m.text || `In memory of ${named(m.personId)}`)}</p>`).join('') || '<p class="fine">Fallen family members can be honoured from their character page.</p>'}`, 'GENERATIONS & LEGACY');
+  showDialog('tree', 'The House of Willow', `<p>Parents, children and the objects that connect their lives.</p><div class="tree-list">${people.map(p => `<div class="tree-node" style="--depth:${depth(p)}">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>${p.age} · ${esc(p.role)}${p.parent ? ` · child of ${esc(named(p.parent))}` : ' · founder'}${p.spouse ? ` · married to ${esc(named(p.spouse))}` : ''}</small></div>${button('Inspect', 'personDialog', p.id)}</div>`).join('')}</div><h3>Family heirlooms · carried items</h3>${s.heirlooms.map(item => `<article class="town-card"><strong>${esc(item.name)}</strong><p>Carried by ${esc(named(item.holderId))} · ${esc(typeof item.bonus === 'object' ? Object.entries(item.bonus).map(([k,v]) => `${titleCase(k)} +${v}`).join(', ') : item.bonus)}</p><p class="fine">${esc(item.history.map(h => typeof h === 'string' ? h : h.text).join(' · '))}</p><div class="form-grid"><label>Pass to<select id="heirloom-${esc(item.id)}">${peopleOptions}</select></label>${button('Pass heirloom · 1 court', 'heirloomSelected', item.id, { disabled: busy || isEnded() || s.court < 1 })}</div></article>`).join('') || '<p class="fine">An expedition may uncover a keepsake worth passing on.</p>'}<h3>Memorials</h3>${s.memorials.map(m => `<p>${esc(typeof m === 'string' ? m : m.name || m.text || `In memory of ${named(m.personId)}`)}</p>`).join('') || '<p class="fine">Fallen family members can be honoured from their character page.</p>'}`, 'GENERATIONS & LEGACY');
 }
 
 function armyDialog() {
@@ -336,7 +486,7 @@ function eventDialog() {
   showDialog('event', s.event.title, `<p>${esc(s.event.text)}</p>${eventChoices()}`, `A DECISION IN YEAR ${s.year}`);
 }
 function yearDialog() {
-  showDialog('report', `Year ${s.year}`, `<p>Everyone is one year older. The choices you made are becoming the history of your house.</p><ul class="report-list">${(s.yearReport || []).map(line => `<li>${esc(typeof line === 'string' ? line : line.text || JSON.stringify(line))}</li>`).join('') || '<li>Your first year is still unfolding.</li>'}</ul>${s.event ? `<h3>${esc(s.event.title)}</h3><p>${esc(s.event.text)}</p>${eventChoices()}` : '<p class="fine">Your household has no unresolved event.</p>'}<div class="dialog-actions">${button('Return to the realm', 'closeDialog', '', { primary: true })}</div>`, 'THE YEAR IN REVIEW');
+  showDialog('report', `Year ${s.year}`, `<p>Everyone is one year older. The choices you made are becoming the history of your house.</p><ul class="report-list">${(s.yearReport || []).map(line => `<li>${esc(typeof line === 'string' ? line : line.text || JSON.stringify(line))}</li>`).join('') || '<li>Your first year is still unfolding.</li>'}</ul>${s.event ? `<h3>${esc(s.event.title)}</h3><p>${esc(s.event.text)}</p>${eventChoices()}` : '<p class="fine">Your household has no unresolved event.</p>'}${inheritancePrompt&&!currentCardInfo().sealed?`<div class="legacy-new-ruler"><strong>${esc(E.ruler(s).name)} carries a new banner.</strong><p>A fresh inheritance is available for this ruler.</p>${button('Choose their legacy cards','cardsDialog')}</div>`:''}<div class="dialog-actions">${button('Return to the realm', 'closeDialog', '', { primary: true })}</div>`, 'THE YEAR IN REVIEW');
 }
 function summaryDialog() {
   showDialog('summary', 'The chronicle of Willow', `<pre class="campaign-summary">${esc(E.campaignSummary(s))}</pre>${button('Download chronicle', 'downloadChronicle')}`, 'A REALM REMEMBERS');
@@ -351,7 +501,7 @@ function helpDialog() {
 
 function setupDialog() {
   const settings = s.settings;
-  showDialog('setup', firstVisit ? 'Begin a dynasty.' : 'A new family story.', `<p>Choose the country, the pressure on your household, and the legacy you want to leave.</p><div class="form-grid"><label>Starting country<select id="setup-scenario"><option value="valley" ${settings.scenario === 'valley' ? 'selected' : ''}>Willow Valley · rivers & villages</option><option value="highlands" ${settings.scenario === 'highlands' ? 'selected' : ''}>Amber Highlands · hills & forests</option><option value="crossroads" ${settings.scenario === 'crossroads' ? 'selected' : ''}>Old Crossroads · connected roads</option></select></label><label>Campaign pressure<select id="setup-difficulty"><option value="gentle" ${settings.difficulty === 'gentle' ? 'selected' : ''}>Gentle · room to grow</option><option value="standard" ${settings.difficulty === 'standard' ? 'selected' : ''}>Standard · a contested realm</option><option value="hard" ${settings.difficulty === 'hard' ? 'selected' : ''}>Hard · ambitious neighbours</option></select></label><label>Dynasty ambition<select id="setup-ambition"><option value="legacy" ${settings.ambition === 'legacy' ? 'selected' : ''}>Endure · three generations</option><option value="unify" ${settings.ambition === 'unify' ? 'selected' : ''}>Unite · claim every settlement</option><option value="prosper" ${settings.ambition === 'prosper' ? 'selected' : ''}>Prosper · wealth & three towns</option></select></label></div><details><summary>Adjust the pace</summary><div class="form-grid"><label>Actions per army each year<select id="setup-actions">${[6,8,10,12].map(n => `<option value="${n}" ${settings.actions === n ? 'selected' : ''}>${n} action points</option>`).join('')}</select></label><label>Ruler’s final year<select id="setup-lifespan">${[60,72,84].map(n => `<option value="${n}" ${settings.lifespan === n ? 'selected' : ''}>Age ${n}</option>`).join('')}</select></label><label class="checkbox-label"><input type="checkbox" id="setup-fog" ${settings.fog ? 'checked' : ''}> Discover the map as you explore</label></div><p class="fine">These settings tune the campaign’s pace. A move never spends a year of life.</p></details>${!firstVisit ? '<p class="warning">Starting replaces the current Dynasties save on this device. Export it first if you want to keep it.</p>' : ''}<div class="dialog-actions">${!firstVisit ? button('Export current save', 'exportSave') : ''}${button('Start campaign →', 'startCampaign', '', { primary: true })}</div>${hasLegacySave() ? `<p class="fine">Your earlier prototype save is still preserved.</p>${button('Import earlier household instead', 'legacyImport')}` : ''}`, 'CHOOSE YOUR BEGINNING');
+  showDialog('setup', firstVisit ? 'Begin a dynasty.' : 'A new family story.', `<p>Choose the country, the pressure on your household, and the legacy you want to leave.</p><div class="legacy-preserved"><span aria-hidden="true">✦</span><p><strong>${cardProfile.unlocked.length} legacy cards stay in your collection.</strong><br>Every new campaign keeps your unlocks. Choose a new inheritance after starting.</p></div><div class="form-grid"><label>Starting country<select id="setup-scenario"><option value="valley" ${settings.scenario === 'valley' ? 'selected' : ''}>Willow Valley · rivers & villages</option><option value="highlands" ${settings.scenario === 'highlands' ? 'selected' : ''}>Amber Highlands · hills & forests</option><option value="crossroads" ${settings.scenario === 'crossroads' ? 'selected' : ''}>Old Crossroads · connected roads</option></select></label><label>Campaign pressure<select id="setup-difficulty"><option value="gentle" ${settings.difficulty === 'gentle' ? 'selected' : ''}>Gentle · room to grow</option><option value="standard" ${settings.difficulty === 'standard' ? 'selected' : ''}>Standard · a contested realm</option><option value="hard" ${settings.difficulty === 'hard' ? 'selected' : ''}>Hard · ambitious neighbours</option></select></label><label>Dynasty ambition<select id="setup-ambition"><option value="legacy" ${settings.ambition === 'legacy' ? 'selected' : ''}>Endure · three generations</option><option value="unify" ${settings.ambition === 'unify' ? 'selected' : ''}>Unite · claim every settlement</option><option value="prosper" ${settings.ambition === 'prosper' ? 'selected' : ''}>Prosper · wealth & three towns</option></select></label></div><details><summary>Adjust the pace</summary><div class="form-grid"><label>Actions per army each year<select id="setup-actions">${[6,8,10,12].map(n => `<option value="${n}" ${settings.actions === n ? 'selected' : ''}>${n} action points</option>`).join('')}</select></label><label>Ruler’s final year<select id="setup-lifespan">${[60,72,84].map(n => `<option value="${n}" ${settings.lifespan === n ? 'selected' : ''}>Age ${n}</option>`).join('')}</select></label><label class="checkbox-label"><input type="checkbox" id="setup-fog" ${settings.fog ? 'checked' : ''}> Discover the map as you explore</label></div><p class="fine">These settings tune the campaign’s pace. A move never spends a year of life.</p></details>${!firstVisit ? '<p class="warning">Starting replaces the current Dynasties save on this device. Export it first if you want to keep it.</p>' : ''}<div class="dialog-actions">${!firstVisit ? button('Export current save', 'exportSave') : ''}${button('Start campaign →', 'startCampaign', '', { primary: true })}</div>${hasLegacySave() ? `<p class="fine">Your earlier prototype save is still preserved.</p>${button('Import earlier household instead', 'legacyImport')}` : ''}`, 'CHOOSE YOUR BEGINNING');
 }
 
 function applyZoom() {
@@ -430,6 +580,13 @@ async function handleAction(action, id, rawArg) {
   const guardedFamily=['chooseHeir','honor','birth','succeed','promise','resolveClaim','marry','recover','memorial'];
   if(guardedFamily.includes(action)){const info=familyInfo(action,id,arg);if(!info.allowed){feedback(info.reason);return;}}
   switch (action) {
+    case 'cardsDialog': cardsDialog(); return;
+    case 'toggleCard': toggleCard(id); return;
+    case 'dismissCardNotice': unlockNotices=[];renderCardNotices();return;
+    case 'skipCards': inheritancePrompt=false;closeDialog();render();return;
+    case 'sealCards': {if(busy)return;syncCards();if(E.sealLoadout(s,[...draftCards])){inheritancePrompt=false;lastFeedback='Inheritance sealed. These cards stay with this ruler until succession.';render();cardsDialog();}else feedback('Choose unlocked cards within the slot limits before sealing.');return;}
+    case 'exportProfileBackup': {let raw=profileRecoveryRaw;try{raw=localStorage.getItem(PROFILE_BACKUP_KEY)||raw;}catch{}if(raw)download('banner-season-collection-recovery.json',raw,'application/json');return;}
+    case 'recoverProfile': {syncCards();try{localStorage.setItem(PROFILE_KEY,JSON.stringify(cardProfile));profileBlocked=false;}catch{}if(!persistProfile()){profileBlocked=true;feedback('The collection could not be saved. Export your campaign to keep recovered cards.');}else{render();cardsDialog();feedback('Recovered cards saved. Your original backup remains available.');}return;}
     case 'closeDialog': closeDialog(); return;
     case 'personDialog': personDialog(id); return;
     case 'treeDialog': treeDialog(); return;
@@ -450,24 +607,25 @@ async function handleAction(action, id, rawArg) {
       selectedTile = { x:c.x, y:c.y }; closeDialog(); render(); $('map').scrollIntoView({ behavior:'smooth', block:'center' }); return;
     }
     case 'exportBackup': {try{const backup=localStorage.getItem(BACKUP_KEY);if(backup)download('banner-season-recovery-backup.json',backup,'application/json');}catch{}return;}
-    case 'exportSave': download(`banner-season-year-${s.year}.json`, JSON.stringify(s,null,2), 'application/json'); return;
+    case 'exportSave': download(`banner-season-year-${s.year}.json`, JSON.stringify(campaignExport(),null,2), 'application/json'); return;
     case 'downloadChronicle': download('willow-dynasty-chronicle.txt', E.campaignSummary(s), 'text/plain'); return;
     case 'importSave': $('import-file').click(); return;
     case 'legacyImport': {
       showDialog('legacyConfirm', 'Return to your earlier household?', '<p>This imports your original prototype family into the expanded realm. Your original save stays untouched; the current Dynasties campaign is replaced.</p><div class="dialog-actions">'+button('Export current save','exportSave')+button('Import household','legacyConfirm','',{primary:true})+'</div>', 'EARLIER PROTOTYPE'); return;
     }
     case 'legacyConfirm': {
-      try { const legacy=JSON.parse(localStorage.getItem(LEGACY_KEY)); const imported=validateSave(E.migrate(legacy));s=imported;saveBlocked=false;firstVisit=false; selectedTile=null; closeDialog(); lastFeedback='Your earlier household has arrived in the expanded realm.'; render(); } catch { feedback('That earlier save could not be imported. The original remains untouched.'); } return;
+      try { const legacy=JSON.parse(localStorage.getItem(LEGACY_KEY)); const imported=validateSave(E.migrate(legacy));syncCards();persistProfile();s=imported;draftRuler=null;saveBlocked=false;firstVisit=false; selectedTile=null; closeDialog(); lastFeedback='Your earlier household has arrived in the expanded realm.'; render(); } catch { feedback('That earlier save could not be imported. The original remains untouched.'); } return;
     }
     case 'startCampaign': {
       if (busy) return;
+      syncCards();persistProfile();
       s=E.fresh({scenario:$('setup-scenario').value,difficulty:$('setup-difficulty').value,ambition:$('setup-ambition').value,actions:Number($('setup-actions').value),lifespan:Number($('setup-lifespan').value),fog:$('setup-fog').checked});
-      firstVisit=false; saveBlocked=false; selectedTile=null; activeTab='household'; zoom=1; lastFeedback='A new household begins. Choose a destination or inspect your family.'; closeDialog(); render(); return;
+      firstVisit=false; saveBlocked=false; selectedTile=null; activeTab='household'; zoom=1; lastFeedback='A new household begins. Your legacy collection is preserved.';draftRuler=null;inheritanceRuler=s.ruler;inheritancePrompt=true;unlockNotices=[];closeDialog();render();cardsDialog();return;
     }
     case 'chooseHeir': await mutate(()=>E.chooseHeir(s,id)); return;
     case 'honor': await mutate(()=>E.honor(s,id)); return;
     case 'birth': await mutate(()=>E.birth(s)); return;
-    case 'succeed': await mutate(()=>E.succeed(s)); return;
+    case 'succeed': if(await mutate(()=>E.succeed(s))){if(!isEnded()&&!(s.campaign.won&&!s.campaign.continued))cardsDialog();}return;
     case 'promise': await mutate(()=>E.promise(s,id,arg)); return;
     case 'resolveClaim': await mutate(()=>E.resolveClaim(s,id,arg)); return;
     case 'marry': await mutate(()=>E.marry(s,id,arg)); return;
@@ -521,6 +679,7 @@ $('end-year').onclick=()=>{
 };
 $('commander').onclick=()=>{const p=currentPerson();if(p)personDialog(p.id);};
 $('help').onclick=helpDialog;
+$('legacy-cards').onclick=cardsDialog;
 $('restart').onclick=()=>{if(!busy)setupDialog();};
 $('zoom-in').onclick=()=>{zoom=Math.min(2,zoom+.25);applyZoom();};
 $('zoom-out').onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom();};
@@ -529,6 +688,7 @@ $('game-dialog').addEventListener('close',()=>{dialogMode=null;});
 document.addEventListener('click',event=>{
   const closer=event.target.closest('[data-close]');if(closer){closeDialog();return;}
   const tab=event.target.closest('[data-tab]');if(tab){activeTab=tab.dataset.tab;render();return;}
+  const filter=event.target.closest('[data-card-filter]');if(filter){cardFilter=filter.dataset.cardFilter;cardsDialog();return;}
   const target=event.target.closest('[data-action]');if(target&&!target.disabled)handleAction(target.dataset.action,target.dataset.id,target.dataset.arg);
 });
 $('import-file').addEventListener('change',async event=>{
@@ -536,14 +696,17 @@ $('import-file').addEventListener('change',async event=>{
   try{
     if(file.size>2*1024*1024)throw new Error('Choose a save smaller than 2 MB.');
     const value=JSON.parse(await file.text());
+    const incomingProfile=value.legacyProfile===undefined?null:E.normalizeCardProfile(value.legacyProfile);
     const imported=E.migrate(value);
+    delete imported.legacyProfile;
     validateSave(imported);
     if(busy)throw new Error('Finish the current army movement before importing.');
     // Keep the imported value in memory until the player confirms replacement.
-    const content=`<p>Import year ${imported.year}, generation ${imported.generation}, led by ${esc(imported.people.find(p=>p.id===imported.ruler)?.name)}?</p><p>Your current Dynasties save will be replaced. Export it first if you want to keep it.</p><div class="dialog-actions">${button('Export current save','exportSave')}<button id="confirm-import" class="primary">Import this campaign</button></div>`;
+    const content=`<p>Import year ${imported.year}, generation ${imported.generation}, led by ${esc(imported.people.find(p=>p.id===imported.ruler)?.name)}?</p><p>Your current Dynasties save will be replaced. Export it first if you want to keep it.</p><p>Your collection is kept. Any unlocked cards in this import are added only when you confirm.</p><div class="dialog-actions">${button('Export current save','exportSave')}<button id="confirm-import" class="primary">Import this campaign</button></div>`;
     showDialog('importConfirm','Continue another family story',content,'IMPORT CAMPAIGN');
-    $('confirm-import').onclick=()=>{s=imported;saveBlocked=false;selectedTile=null;firstVisit=false;lastFeedback='Campaign imported successfully.';closeDialog();render();};
+    $('confirm-import').onclick=()=>{syncCards();if(incomingProfile)cardProfile=E.mergeCardProfiles(cardProfile,incomingProfile);s=imported;draftRuler=null;saveBlocked=false;selectedTile=null;firstVisit=false;lastFeedback='Campaign imported successfully.';closeDialog();render();};
   }catch(error){showDialog('importError','Could not import that save',`<p>${esc(error.message)}</p><p>Your current campaign has not been changed.</p>${button('Keep playing','closeDialog')}`,'SAVE IMPORT');}
 });
+syncCards(false);
 render();
 if(firstVisit)setupDialog();

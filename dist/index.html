@@ -12,7 +12,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="./"><span class="crest">✣</span><span>Banner Season<small>A REALM ACROSS GENERATIONS</small></span></a>
-    <div class="top-meta"><span class="prototype">DYNASTIES · PLAYABLE STUDY 02</span><button id="help">How to play</button><button id="restart">New campaign</button></div>
+    <div class="top-meta"><span class="prototype">DYNASTIES · LEGACY COLLECTION</span><button id="legacy-cards" class="legacy-header-button">Legacy cards</button><button id="help">How to play</button><button id="restart">New campaign</button></div>
   </header>
   <main class="workspace">
     <section class="realm" aria-label="Campaign map">
@@ -28,6 +28,7 @@
       <div class="army-panel"><button id="commander" class="commander-button" aria-label="Inspect army commander"></button><div class="army-stats"><small>ARMY STRENGTH</small><strong id="strength"></strong><div class="bar"><span id="strength-bar"></span></div></div><div class="movement"><small>ACTION POINTS</small><div id="ap"></div></div><button class="primary" id="end-year">End year <span>→</span></button></div>
       <div class="army-tools" id="army-tools"></div>
       <div id="status" class="status" role="status" aria-live="polite"></div>
+      <div id="card-notices" class="legacy-unlock-notice" role="status" aria-live="polite" hidden></div>
       <div class="map-foot"><span>Movement never ages a hero.</span><span>Rivals respond after each map action.</span></div>
       <div id="event-banner" class="event-banner" hidden></div>
       <div id="nearby" class="nearby-grid"></div>

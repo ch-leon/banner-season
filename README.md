@@ -19,6 +19,16 @@ The new campaign saves under `banner-season-dynasties-v2`. The original `banner-
 - Rival rulers age and change. Diplomacy can establish trade, peace, alliances or a temporary court ward. Rival personality affects military behavior.
 - Choose a legacy, unification or prosperity ambition. Victory offers a chronicle and continuation. Three terrain scenarios and difficulty/calendar settings are available.
 
+## Legacy cards
+
+The card collection is saved separately under `banner-season-legacy-v1`. Unlocks remain available when starting a new campaign on the same browser/device. The collection begins with five cards and grows through in-game achievements; the card catalogue shows each locked card's condition.
+
+Each ruler can seal an inheritance of up to **one heirloom, two teachings and one ambition**. Draft choices have no effects. Sealing activates the chosen cards for that ruler's reign; the next successor gets a fresh choice. Skipping cards is allowed. Character traits still come from personality and lived experience.
+
+Cards change existing systems such as battle damage, forest travel, yearly income, recovery, family tension and expedition risk. Ambition cards track new achievements after being sealed and award their reward once. Selection, reload and collection reconciliation do not repeatedly grant bonuses or rewards.
+
+New campaigns preserve the collection. Save exports include the collection so it can travel to another browser; confirmed imports merge unlocks rather than replacing newer discoveries. This is browser-local persistence, not account/cloud synchronization. Existing campaigns without card data gain a fresh choice without losing their family history.
+
 ## Prototype scope
 
 This is a systems prototype rather than a finished commercial game. Combat is deterministic and stays on the map; art is original lightweight SVG. Lifespans are explicit and configurable. Politics and annual events use compact authored rules. Town development uses specialisations rather than a city-building grid. Expeditions are choices rather than a separate tactical battle screen. There are no live AI services, multiplayer, purchases or cloud accounts.
@@ -29,6 +39,7 @@ This is a systems prototype rather than a finished commercial game. Combat is de
 - `dist/engine.mjs`: public facade, map generation, movement/combat, NPCs, yearly integration and save migration.
 - `dist/family.mjs`: character growth, family roles, succession, politics and inheritance.
 - `dist/campaign.mjs`: annual events, expeditions, rival dynasties, diplomacy and campaign objectives.
+- `dist/cards.mjs`: permanent card catalogue/profile, per-ruler inheritance, unlocks, derived bonuses and ambition progress.
 - `dist/app.mjs` and `dist/index.html`: interactions, panels/dialogs and local save flow.
 - `dist/map-view.mjs` and `dist/style.css`: SVG tabletop map and responsive presentation.
 
@@ -39,6 +50,8 @@ Run `npm test` for the independent simulation acceptance suite. It covers connec
 `npm run test:browser` runs the independent browser suite against a local server. This execution environment supplies Playwright and Chromium; the browser suite documents its expected paths. Later-generation browser fixtures are declared test setup, while separate simulation tests exercise long progression.
 
 Detailed evidence and limitations are in `tests/QA-SIMULATION.md` and `tests/QA-BROWSER.md`. The implementation work contract is retained in `BUILD_CONTRACT.md`.
+
+`npm run test:cards` verifies card quotas, persistent unlocks, ambition reward idempotence, succession and effects. `npm run test:browser:cards` checks the collection, inheritance and cross-campaign save flows through the browser. Card design and API rules are in `CARDS_CONTRACT.md`.
 
 ## Hosting
 

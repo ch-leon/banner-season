@@ -1,3 +1,4 @@
+import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {
   clamp, rnd, uid, note, person, ruler, living, ownedCities,
   isBlocked, distance, canPlay, normalizePerson
@@ -314,6 +315,7 @@ export function assignRole(s, id, role, cityId = null) {
   if (role === 'Governor') {
     const city = s.cities.find(c => c.id === cityId);
     city.governorId = id;
+    recordCardEvent(s, 'governor', {personId:id});
     city.history ||= [];
     city.history.push({year: s.year, text: `${p.name} was appointed governor.`});
     deed(p, `Governor of ${city.name}`);
@@ -347,6 +349,7 @@ function fulfilPromise(s, p) {
     : (p.attrs[pledge.attribute] || 0) >= (pledge.initialValue || 0) + 2;
   if (fulfilled) {
     pledge.fulfilled = true;
+    recordCardEvent(s, 'promise', {personId:p.id});
     p.resentment = clamp(p.resentment - 20);
     p.bonds[s.ruler] = clamp((p.bonds[s.ruler] || 0) + 15, -100, 100);
     settleGrievances(p);
@@ -399,6 +402,7 @@ export function resolveClaim(s, id, choice = 'pardon') {
     settleGrievances(p);
     if (city) {
       city.owner = 'you'; city.guard = 0; city.governorId = id;
+    recordCardEvent(s, 'governor', {personId:id});
       city.history ||= [];
       city.history.push({year: s.year, text: `${p.name} received this governorship to settle a claim.`});
       deed(p, `Governor of ${city.name}`);
@@ -427,6 +431,7 @@ export function marry(s, id, alliance = 'cedar') {
   p.resentment = clamp(p.resentment - 10);
   p.stress = clamp(p.stress - 10);
   deed(p, `Marriage alliance with ${house.name}`);
+  recordCardEvent(s, 'marriage', {personId:p.id});
   note(s, `${p.name} marries ${partner.name} of ${house.name}. Their spouse joins the household as a diplomat; a three-year truce is agreed.`, 'family');
   return true;
 }
@@ -520,6 +525,7 @@ export function succeed(s, forced = false) {
   s.ruler = heir.id;
   s.heir = null;
   s.generation++;
+  ensureLegacy(s);recordCardEvent(s, 'succession');
   s.lastBirth = s.year - 4;
   grow(heir, old.education || 'leadership');
   for (const sibling of siblings) {

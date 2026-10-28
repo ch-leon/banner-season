@@ -57,6 +57,12 @@ async function clickAction(action, id, arg) {
   if (id !== undefined) selector += `[data-id="${id}"]`;
   if (arg !== undefined) selector += `[data-arg="${arg}"]`;
   await page.locator(selector).filter({visible: true}).first().click();
+  // These regression cases test existing gameplay without optional legacy bonuses.
+  // Dedicated cards-browser.mjs verifies the complete inheritance-selection flow.
+  if (['startCampaign', 'succeed'].includes(action)) {
+    const skip = page.locator('[data-action="skipCards"]');
+    if (await skip.isVisible()) await skip.click();
+  }
 }
 async function advanceYear() {
   await closeModal();

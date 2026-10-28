@@ -1,3 +1,4 @@
+import {cardModifiers, recordCardEvent} from './cards.mjs';
 import {clamp, rnd, uid, note, person, ruler, living, distance, activeArmy, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
 const names = ['Toma', 'Kaede', 'Itsuki', 'Mina', 'Riku', 'Emi', 'Jun'];
@@ -40,7 +41,7 @@ export function initCampaign(s) {
 function quest(s,id) {
   const q=s.quests.find(q=>q.id===id);
   if (!q || q.done) return;
-  q.done=true;s.gold+=q.reward;
+  q.done=true;s.gold+=q.reward;recordCardEvent(s,'quest',{questId:id});
   note(s,`Ambition fulfilled: ${q.title}. +${q.reward} gold.`, 'milestone');
 }
 
@@ -78,7 +79,7 @@ export function diplomacy(s,rivalId,action='trade') {
   const r=s.rivals.find(r=>r.id===rivalId);
   if(action==='trade'){s.gold-=15;spendCourt(s);r.tradeUntil=s.year+4;r.relation=clamp(r.relation+15,-100,100);note(s,`Trade opens with ${r.name}: +6 gold at each of the next four year ends. Relations improve.`, 'diplomacy');}
   if(action==='truce'){s.gold-=25;spendCourt(s);r.truceUntil=s.year+5;r.relation=clamp(r.relation+20,-100,100);note(s,`${r.name} agrees to peace through year ${r.truceUntil}. Their armies will not attack while the truce lasts.`, 'diplomacy');}
-  if(action==='alliance'){s.gold-=40;spendCourt(s);r.allianceUntil=s.year+10;r.truceUntil=Math.max(r.truceUntil,s.year+10);r.relation=clamp(r.relation+30,-100,100);note(s,`${r.name} swears a ten-year alliance. Peace, annual gifts and support on expeditions follow.`, 'diplomacy');}
+  if(action==='alliance'){s.gold-=40;spendCourt(s);r.allianceUntil=s.year+10;recordCardEvent(s,'alliance',{rivalId:r.id});r.truceUntil=Math.max(r.truceUntil,s.year+10);r.relation=clamp(r.relation+30,-100,100);note(s,`${r.name} swears a ten-year alliance. Peace, annual gifts and support on expeditions follow.`, 'diplomacy');}
   if(action==='hostage'){
     const p=living(s).find(p=>available(s,p)&&p.id!==s.ruler&&p.id!==s.heir&&p.age>=18&&['Child','Diplomat'].includes(p.role)&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id));
     if(!p)return false;spendCourt(s);p.awayUntil=s.year+2;p.guestOf=r.id;r.relation=clamp(r.relation+25,-100,100);r.truceUntil=Math.max(r.truceUntil,s.year+3);note(s,`${p.name} joins ${r.name} as an honoured court ward for three years, guaranteeing peace while abroad.`, 'diplomacy');
@@ -88,7 +89,7 @@ export function diplomacy(s,rivalId,action='trade') {
 
 export function visit(s,poiId,armyId=s.selectedArmy) {
   const info=campaignActionInfo(s,'visit',{poiId,armyId});if(!info.allowed)return false;
-  const p=s.pois.find(p=>p.id===poiId),a=armyFor(s,armyId),leader=person(s,a.leaderId);a.ap-=2;p.done=true;
+  const p=s.pois.find(p=>p.id===poiId),a=armyFor(s,armyId),leader=person(s,a.leaderId);a.ap-=2;p.done=true;recordCardEvent(s,p.type,{poiId:p.id});
   if(p.type==='shrine'){
     a.hp=Math.min(100,a.hp+30);if(leader){leader.stress=clamp(leader.stress-25);leader.injury=Math.max(0,leader.injury-1);leader.deeds.push(`Restored ${p.name} in year ${s.year}`)}s.traditions.care++;
     note(s,`${p.name} welcomes your banner. +30 army strength; its leader recovers stress and an injury year.`, 'discovery');
@@ -122,7 +123,7 @@ export function expeditionChoice(s,choice='push') {
       const holder=party[0]||ruler(s);const item={id:uid(s,'relic'),name:ex.depth>=4?'The Dawn Standard':'Ancestral Compass',holderId:holder.id,bonus:1,appliedBonus:holder.attrs.leadership<12?1:0,history:[`Recovered from ${poi.name} by ${holder.name}, year ${s.year}`]};
       s.heirlooms.push(item);holder.attrs.leadership=clamp(holder.attrs.leadership+1,1,12);holder.deeds.push(`Recovered ${item.name}`);quest(s,'relic');
     }
-    if(ex.depth>0)poi.done=true;
+    if(ex.depth>0){poi.done=true;recordCardEvent(s,'expedition',{poiId:poi.id});}
     for(const p of party)p.stress=clamp(p.stress-5);
     note(s,`The expedition returns with ${ex.loot} gold${ex.depth>=2?' and a family heirloom':''}. ${ex.depth===0?'The ruin remains unexplored.':poi.name+' is recorded in the family chronicle.'}`, 'expedition');
     s.expedition=null;return true;
@@ -130,7 +131,7 @@ export function expeditionChoice(s,choice='push') {
   a.ap--;ex.depth++;
   const alliance=s.rivals.some(r=>r.allianceUntil>=s.year)?8:0;
   const prowess=party.reduce((n,p)=>n+p.attrs.martial,0);
-  const risk=clamp(10+ex.depth*16-prowess-alliance,5,80);ex.risk=risk;
+  const risk=clamp(10+ex.depth*16-prowess-alliance-cardModifiers(s).expeditionRisk,5,80);ex.risk=risk;
   const danger=rnd(s)*100<risk;
   const treasure=12+ex.depth*8+Math.floor(rnd(s)*9);ex.loot+=treasure;
   for(const p of party)p.stress=clamp(p.stress+8+ex.depth*2);
@@ -195,7 +196,7 @@ export function objectiveProgress(s) {
 export function checkObjective(s) {
   if(s.campaign.ended||s.campaign.won)return;
   const p=objectiveProgress(s);
-  if(p.current>=p.target){s.campaign.won=true;s.campaign.ended=true;s.campaign.reason=p.title;s.milestones.push({year:s.year,text:p.title});note(s,`Your dynasty has fulfilled its ambition: ${p.title}. The chronicle is ready; you may continue this realm.`, 'milestone')}
+  if(p.current>=p.target){s.campaign.won=true;s.campaign.ended=true;s.campaign.reason=p.title;recordCardEvent(s,'campaignWin');s.milestones.push({year:s.year,text:p.title});note(s,`Your dynasty has fulfilled its ambition: ${p.title}. The chronicle is ready; you may continue this realm.`, 'milestone')}
 }
 
 export function yearCampaign(s) {

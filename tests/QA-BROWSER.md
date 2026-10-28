@@ -58,3 +58,31 @@ Playwright against the local static server. Normal interaction flows exercise us
 Browser tests validate representative complete interactions, not every possible cross-system permutation or long-term balance. Later-generation, revolt and expedition states use explicit legal save fixtures; long-run simulation is covered independently by the simulation QA session. Hosted/private deployment and authentication are outside this local browser verification.
 
 **Recommendation:** local build is ready for the parent’s release process; no unresolved browser blocker found.
+
+## Legacy cards browser verification — 2026-10-27
+
+**PASS: 14/14 cards cases and 17/17 existing gameplay regressions.** No uncaught page or browser errors. Desktop 1440×1000 and mobile 390×844 Chromium.
+
+Cards checks cover:
+
+- Discoverable collection entry, optional new-campaign inheritance, starter choices, locked cards with exact requirements, typed filters with keyboard input.
+- Two-teaching UI limit and the 1 heirloom / 2 teachings / 1 ambition slot display; selection has no gameplay effect until sealing. Sealing activates the chosen loadout and cannot be repeated/switched for that ruler or stacked by reload.
+- A real shrine visit from a declared legal position fixture unlocks Riverglass Ward. The unlock survives a **NEW campaign**, reload, export and confirmed import of an older campaign. Importing never subtracts collection entries.
+- A current ruler who has not sealed may earn that shrine card and seal it immediately. The mobile unsealed seal panel stays visible while browsing lower cards, occupies under half the dialog, and its confirm action remains usable.
+- Active sealed inheritance agrees with map combat forecast and actual damage. Succession stops the previous ruler’s effects, presents a fresh choice and retains the previous inheritance archive.
+- Campaign export includes the profile snapshot. Malformed discovery metadata is rejected without changing campaign/profile. Corrupt profile data is retained verbatim for export; explicit recovery restores earned cards from the campaign mirror and preserves the backup.
+- Collection modal fits mobile width, filters are keyboard operable, and players can skip card selection.
+
+**Regression maintenance:** `tests/browser-qa.mjs` now explicitly chooses the visible “Choose later” option after starting a campaign or voluntary succession, solely to continue testing the original game without card bonuses. No existing assertions were removed or relaxed. `tests/cards-browser.mjs` independently tests the full card-selection workflow.
+
+Evidence:
+
+- Repeatable tests: `node tests/cards-browser.mjs` and `node tests/browser-qa.mjs` with the local server on 4173 (or `BANNER_QA_URL`).
+- Machine report: `/tmp/banner-cards-browser-results.json`.
+- Collection: `/tmp/banner-cards-qa-desktop.png`, `/tmp/banner-cards-qa-mobile.png`.
+- Mobile sticky confirmation: `/tmp/banner-cards-qa-mobile-sticky.png`.
+- Default main view with collection entry: `/tmp/banner-cards-qa-default-header.png`.
+
+No unresolved browser defect found. Local validation does not verify hosted authentication or cross-device collection synchronization; the collection is intentionally browser-local and included in campaign exports.
+
+Final focused smoke after the contextual-caution UI change also passed: fresh campaigns have no unnecessary caution; First Banner warns when every town is already owned; Far Horizons warns below two remaining non-succession quests and clears at two; both remain selectable; cautions disappear once sealed and sealing pays no immediate reward. No runtime errors. This focused check used `/tmp/banner-cards-final-cautions.mjs`; the prior 14 card and 17 gameplay checks remain green.
