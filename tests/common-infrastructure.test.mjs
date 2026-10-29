@@ -79,6 +79,15 @@ test('malformed non-map pending reports reject atomically before delivery and ca
   {path:['people','ren','attrs','martial'],present:true,value:'4'},
   {path:['people','ren','attrs','martial'],present:true,value:101},
   {path:['people','ren','attrs'],present:false},
+  {path:['people','ren','deeds'],present:true,value:[null]},
+  {path:['people','ren','grievances'],present:true,value:[17]},
+  {path:['people','ren','quirks'],present:true,value:[{name:null}]},
+  {path:['people','ren','bonds','aki'],present:true,value:null},
+  {path:['people','ren','bonds','new-contact'],present:true,value:null},
+  {path:['people','ren','deeds','0'],present:true,value:null},
+  {path:['cities','cedar-keep','history'],present:true,value:[null]},
+  {path:['cities','mossfield','history','0'],present:true,value:null},
+  {path:['heirlooms',s.heirlooms[0].id,'history'],present:true,value:[null]},
   {path:['armies',s.armies[1].id,'troops'],present:true,value:null},
   {path:['armies',s.armies[1].id,'hp'],present:true,value:-1},
   {path:['rivals','cedar','heir'],present:true,value:null},
@@ -109,6 +118,7 @@ test('valid stale army reports, nullable office changes and atomic entity creati
  loaded=E.migrate(loaded);loaded.year++;E.deliverReports(loaded);assert.doesNotThrow(()=>E.migrate(loaded));
  c=loaded.cities.find(c=>c.id==='mossfield');E.observe(loaded,()=>{c.governorId=null;},{source:'Mossfield watch',location:c});
  E.observe(loaded,()=>{loaded.enemies.push({id:'new-valid-contact',name:'New watch',faction:'bandits',x:9,y:2,hp:30,ap:0,troops:{spear:34,bow:33,horse:33}});},{source:'ren',location:{x:9,y:2}});
+ E.observe(loaded,()=>{E.person(loaded,'ren').deeds=['First deed',{year:loaded.year,text:'A later deed'}];E.person(loaded,'ren').quirks=['Steadfast',{name:'Patient'}];c.history.push({year:loaded.year,text:'Mixed-format town history'});},{source:'ren',location:{x:9,y:2}});
  loaded=E.migrate(loaded);loaded.year++;E.deliverReports(loaded);assert.ok(E.knowledgeView(loaded).enemies.some(e=>e.id==='new-valid-contact'));
  assert.doesNotThrow(()=>E.migrate(loaded));
 });

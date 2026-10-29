@@ -70,6 +70,13 @@ despite its green automated suites and CI. Neither finding is an accepted deferr
   adjacent corruption, including suppression by newer stamps, plus valid imports,
   delivery and reload. The browser uses the actual file input for both failures,
   verifies unchanged campaign/profile, reloads Continue and advances normally.
+  The adjacent audit also reproduced a pending `deeds: [null]` accepted by
+  `30940c5`, which crashed the remote person dialog after delivery. That temporary
+  candidate was withdrawn before independent acceptance. History/quirk entries and
+  bond values now receive semantic validation, required whole-person history fields
+  cannot disappear, and non-map indexed array writes are rejected (reports seal
+  ordinary arrays as complete snapshots). Mixed string/object history entries
+  remain supported. The actual browser import regression includes this value.
 - A second legitimate accession replaced the sole partial-memory snapshot, losing
   an unknown patrol previously carried into court by Ren. Accessions now accumulate
   persisted court evidence and the incoming ruler's memories. Canonical observation
@@ -87,9 +94,11 @@ despite its green automated suites and CI. Neither finding is an accepted deferr
 
 Local integrated validation before publication: **308 model checks, zero failures
 or skips; all 58 module syntax checks and whitespace checks; all four targeted
-common browser journeys pass**. The complete thirteen browser suites and fresh CI
-are running for the replacement candidate. Record their terminal results against
-the published SHA; these local results do not replace independent re-review.
+common browser journeys pass**. All thirteen browser suites passed during
+integration (134 PASS entries); the targeted common journey reruns after the final
+history guard. Fresh CI must exercise every suite at the exact replacement head.
+Record terminal results against the published SHA; local results do not replace
+independent re-review.
 
 ## Integration findings closed before final CI
 

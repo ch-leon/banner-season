@@ -62,7 +62,7 @@ try{
   const s=E.fresh({fog:false,seed:614923});s.enemies=[];E.recruitArmy(s,'ren','willow-home');
   Object.assign(s.armies.find(a=>a.leaderId==='ren'),{x:9,y:2});E.startKnowledge(s);
   E.observe(s,()=>{s.cities.find(c=>c.id==='mossfield').guard=17;},{source:'Mossfield watch',location:{x:3,y:3}});
-  for(const patch of [{path:['cities','cedar-keep','guard'],present:true,value:null},{path:['people','ren','attrs'],present:true,value:null}]){
+  for(const patch of [{path:['cities','cedar-keep','guard'],present:true,value:null},{path:['people','ren','attrs'],present:true,value:null},{path:['people','ren','deeds'],present:true,value:[null]}]){
    const bad=structuredClone(s);bad.knowledge.reports.at(-1).patches=[patch];
    await page.locator('#import-file').setInputFiles({name:'bad-future-report.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
    await page.waitForFunction(()=>document.getElementById('dialog-title')?.textContent==='Could not import that save');

@@ -650,21 +650,25 @@ export function validateKnowledgeState(s,validate){
 // optional fields. Looking up a missing entity's shape in its collection is
 // schema inspection only: no live value is copied into ruler knowledge.
 function validateReportValue(s,p){
-  const required={people:['id','name','age','role','attrs'],armies:['id','leaderId','x','y','hp','ap','troops'],enemies:['id','x','y','hp','ap','troops'],cities:['id','x','y','name','owner','guard','history'],rivals:['id','name','ruler','heir','relation','truceUntil'],pois:['id','x','y'],quests:['id','title','reward'],heirlooms:['id','name','history','bonus']};
+  const required={people:['id','name','age','role','trait','attrs','resentment','stress','injury','grievances','quirks','deeds','bonds'],armies:['id','leaderId','x','y','hp','ap','troops'],enemies:['id','x','y','hp','ap','troops'],cities:['id','x','y','name','owner','guard','history'],rivals:['id','name','ruler','heir','relation','truceUntil'],pois:['id','x','y'],quests:['id','title','description','reward'],heirlooms:['id','name','history','bonus']};
   const rootRequired=['version','year','generation','gold','court','ruler','nextId','lastBirth','rng','settings','mapSize','map','explored',...COLLECTIONS,'log','campaign','traditions','memorials','milestones','yearReport'];
   const structures={campaign:['won','ended','continued'],settings:['scenario','difficulty','ambition','actions','lifespan','fog','mapSize','mortality'],traditions:['valor','care','craft']};
   const nullable=path=>path.length===1&&['heir','event','expedition','selectedArmy','lastBattle'].includes(path[0])||path[0]==='people'&&path.length===3&&['parent','spouse','promise'].includes(path[2])||path[0]==='cities'&&path.length===3&&path[2]==='governorId'||path[0]==='realm'&&['edict','activeEdict','project'].includes(path.at(-1))||path[0]==='stories'&&path.at(-1)==='active';
-  const requiredAt=path=>path.length===0?rootRequired:path.length===1?structures[path[0]]||[]:path.length===2&&COLLECTIONS.has(path[0])?required[path[0]]||[]:path.length===3&&path[0]==='people'&&path[2]==='attrs'?['leadership','martial','stewardship','diplomacy']:path.length===3&&['armies','enemies'].includes(path[0])&&path[2]==='troops'?['spear','bow','horse']:[];
+  const requiredAt=path=>path.length===0?rootRequired:path.length===1?structures[path[0]]||[]:path.length===2&&COLLECTIONS.has(path[0])?required[path[0]]||[]:path.length===3&&path[0]==='people'&&path[2]==='attrs'?['leadership','martial','stewardship','diplomacy']:path.length===3&&['armies','enemies'].includes(path[0])&&path[2]==='troops'?['spear','bow','horse']:path.length===3&&path[0]==='rivals'&&['ruler','heir'].includes(path[2])?['name','age']:[];
   const fail=()=>{throw new Error('Invalid report value.');};
   if(['log','notices','year','court','selectedArmy','lastBattle','lastNpc'].includes(p.path[0]))fail();
   let template=s.knowledge.state;
   for(let i=0;i<p.path.length;i++){
     if(template===null||typeof template!=='object'){if(template!==undefined)fail();break;}
+    // Ordinary array changes are sealed whole-array snapshots, never arbitrary
+    // indexed writes. Only terrain has the explicitly supported scalar form.
+    if(Array.isArray(template)&&p.path[0]!=='map')fail();
     const part=p.path[i];
     template=Object.hasOwn(template,part)?template[part]:i===1&&COLLECTIONS.has(p.path[0])?Object.values(template)[0]??s[p.path[0]][0]:undefined;
   }
   const shape=(value,model,path)=>{
-    if(value===null){if(!nullable(path)&&(requiredAt(path.slice(0,-1)).includes(path.at(-1))||model!==undefined&&model!==null))fail();return;}
+    if(value===null&&nullable(path))return;
+    if(value===null&&(requiredAt(path.slice(0,-1)).includes(path.at(-1))||model!==undefined&&model!==null))fail();
     if(model!==undefined&&model!==null){
       if(Array.isArray(model)!==Array.isArray(value)||typeof value!==typeof model)fail();
     }
@@ -672,6 +676,7 @@ function validateReportValue(s,p){
     if(path.length===1&&group==='gold'&&!number(0,1000000000))fail();
     if(path.length===3&&group==='people'&&(['age','resentment','stress','injury'].includes(field)&&!number(0,field==='age'?10000:100)||field==='diedYear'&&(!Number.isInteger(value)||value<1||value>s.year)))fail();
     if(path.length===4&&group==='people'&&field==='attrs'&&(!['leadership','martial','stewardship','diplomacy'].includes(last)||!number(0,100)))fail();
+    if(path.length===4&&group==='people'&&field==='bonds'&&!number(-100,100))fail();
     if(['armies','enemies'].includes(group)){
       if(path.length===3&&(['x','y'].includes(field)&&(!Number.isInteger(value)||!number(0,s.mapSize-1))||field==='hp'&&!number(0,100)||field==='ap'&&!number(0,s.settings.actions)))fail();
       if(path.length===4&&field==='troops'&&!number(0,1000000))fail();
@@ -681,6 +686,11 @@ function validateReportValue(s,p){
     if(obj(value)){
       if(requiredAt(path).some(field=>!Object.hasOwn(value,field)))fail();
       for(const [field,child] of Object.entries(value))shape(child,model?.[field],[...path,field]);
+    }else if(Array.isArray(value)){
+      const historyEntry=item=>typeof item==='string'||obj(item)&&['text','name','reason'].some(key=>typeof item[key]==='string');
+      if(path.length===3&&group==='people'&&['deeds','grievances'].includes(field)&&!value.every(historyEntry)||path.length===3&&['cities','heirlooms'].includes(group)&&field==='history'&&!value.every(historyEntry))fail();
+      if(path.length===3&&group==='people'&&field==='quirks'&&!value.every(item=>typeof item==='string'||obj(item)&&typeof item.name==='string'))fail();
+      if(path.length===1&&group==='memorials'&&!value.every(item=>typeof item==='string'||obj(item)))fail();
     }
   };
   if(!p.present){if(requiredAt(p.path.slice(0,-1)).includes(p.path.at(-1)))fail();return;}
