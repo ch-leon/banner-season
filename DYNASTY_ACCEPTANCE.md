@@ -226,3 +226,16 @@ only the first handover. Original field dates/sources and canonical ordering mus
 survive conflicting successor memories, absent sightings and reload (including
 omitted optional character records). Green automation at the rejected head is
 historical evidence only; the replacement head requires independent re-review.
+
+The `9258145` re-review added remote faction transitions and out-of-order evidence
+as merge gates. Complete last-known entities must remain coherent when a distant
+commander revolts. Physical rebel commands establish location; loss of a friendly
+army never implies court presence. A received partial field update for an unknown
+entity remains dated incomplete court evidence until a complete base is received.
+It cannot fabricate mandatory fields or establish presence after confirmed deletion.
+Receipt dates and sources survive report pruning, reload and accession. Empty visible
+coordinates refute only that position; they reveal no hidden destination and do not
+invalidate a retained complete record or its appointment dependencies. Old-location
+and different-location delayed reports must respect this distinction. The exact
+portable/mobile reproductions and all earlier corruption and succession cases must
+pass on the next frozen head, followed by fresh CI and independent re-review.

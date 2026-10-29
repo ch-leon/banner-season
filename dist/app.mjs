@@ -465,9 +465,21 @@ function inheritedMemoriesMarkup(){
   return `<section id="inherited-memories"><h3>Your remembered journeys</h3><p>Dated observations preserved by the court, including memories from earlier rulers. Latest accession: Year ${m.year}. Conditions can change; contacts can remain incomplete.</p>${rows('Towns',m.towns,c=>`${c.name||c.id} · owner ${c.owner??'unknown'} · guard ${c.guard??'unknown'}`,'towns')}${rows('People',m.people,p=>`${p.name||p.id} · remembered as ${p.role||'unknown'} · age ${p.age??'unknown'} · injury ${p.injury??'unknown'}`,'people')}${rows('Forces encountered',m.enemies,e=>`${e.name||e.id} · position ${e.x+1}, ${e.y+1} · strength ${e.hp??'unknown'} · ${e.present===false?'no longer at that position; current location unknown':'composition and remaining actions unknown'}`,'enemies')}${rows('Political accounts',m.rivals,r=>`${r.name||r.id} · truce until Year ${r.truceUntil??'unknown'} · alliance until Year ${r.allianceUntil??'unknown'}`,'politics')}${rows('Received directions',m.directions,o=>`${titleCase(o.kind)} · ${o.direction?.cityId||'no named town'} · ${o.direction?.risk||'unknown'} risk · lifetime authority ${o.direction?.budget??'unknown'} gold`,'directions')}${rows('Ground observed',m.terrain,t=>`${t.x+1}, ${t.y+1} · ${t.terrain} · ${t.road?'road':'no road recorded'}`,'terrain')}</section>`;
 }
 
+function incompleteAccountsMarkup(){
+  const partial=s.knowledge?.partial||[],absences=s.knowledge?.absences||[];
+  if(!partial.length&&!absences.length)return '';
+  const contacts=partial.map(contact=>{
+    const f=contact.facts,label=f.name||({enemies:'Unidentified force',armies:'Unidentified banner',people:'Person mentioned',cities:'Town mentioned'}[contact.group]);
+    const detail=['armies','enemies'].includes(contact.group)?`Strength ${f.hp??'unknown'} · position ${Number.isInteger(f.x)&&Number.isInteger(f.y)?`${f.x+1}, ${f.y+1}`:'unknown'} · composition and remaining actions unconfirmed`:'Other details remain unconfirmed';
+    const sources=[...new Set(Object.values(contact.observed).map(o=>`Observed Year ${o.year} · ${named(o.source)}${o.receivedYear?` · received Year ${o.receivedYear}`:''}`))];
+    return `<p><strong>${esc(label)}</strong><br>${esc(detail)}<br><small>${esc(sources.join('; '))}</small></p>`;
+  }).join('');
+  const empty=absences.map(a=>`<p>${a.group==='armies'?'A household banner':'A previously seen force'} was no longer at ${a.x+1}, ${a.y+1}. This observation did not establish its next location.<br><small>Observed Year ${a.year} · eyewitness</small></p>`).join('');
+  return `<section id="incomplete-accounts"><h3>Incomplete accounts</h3><p>These dated observations do not establish every detail. An empty position does not confirm a force was destroyed.</p>${contacts}${empty}</section>`;
+}
 function reportsDialog() {
   const reports=E.reportsView(s);
-  showDialog('reports','Messages received',`<p>Only messages that have reached the ruler appear here. A report’s observation can predate its arrival.</p>${inheritedMemoriesMarkup()}<div class="report-list">${[...reports].reverse().map(r=>`<article class="appointment-card" data-received-report="${esc(r.id)}"><strong>${esc(r.source?.name||E.person(s,r.source)?.name||r.source)}</strong><p>${esc(r.text)}</p><small>Event year ${r.eventYear} · dispatched year ${r.dispatchYear} · arrived year ${r.arrivalYear}</small></article>`).join('')||'<p class="fine">No remote reports have arrived yet.</p>'}</div>`,'THE RULER’S KNOWLEDGE');
+  showDialog('reports','Messages received',`<p>Only messages that have reached the ruler appear here. A report’s observation can predate its arrival.</p>${inheritedMemoriesMarkup()}${incompleteAccountsMarkup()}<div class="report-list">${[...reports].reverse().map(r=>`<article class="appointment-card" data-received-report="${esc(r.id)}"><strong>${esc(r.source?.name||E.person(s,r.source)?.name||r.source)}</strong><p>${esc(r.text)}</p><small>Event year ${r.eventYear} · dispatched year ${r.dispatchYear} · arrived year ${r.arrivalYear}</small></article>`).join('')||'<p class="fine">No remote reports have arrived yet.</p>'}</div>`,'THE RULER’S KNOWLEDGE');
 }
 function successionDialog() {
   const data=E.successionView(s);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import * as E from '../dist/engine.mjs';
+import {revoltFixture} from './revolt-fixtures.mjs';
 import {newCampaign,seedRegressionPreferences,resumeCampaign,closeCampaignDialogs,openPanel,revealAction} from './campaign-navigation.mjs';
 
 // Controlled geography, treasury and later circumstances isolate the four review
@@ -107,6 +108,33 @@ try{
   assert.ok(fresh.knowledge?.state);assert.ok(fresh.characterKnowledge?.records?.[fresh.ruler]);
   assert.equal(fresh.appointments.items.length,0);await reload();
   assert.ok((await state()).knowledge?.state);
+ });
+ await check('a distant unappointed revolt remains unreceived through mobile End year and reload',async()=>{
+  await page.setViewportSize({width:390,height:844});const s=revoltFixture(false);await install(s);await advance();
+  assert.equal(E.person(await state(),'ren').role,'Rebel');assert.equal(E.person(await known(),'ren').role,'Commander');
+  assert.ok((await known()).armies.some(a=>a.leaderId==='ren'));
+  await reload();assert.equal(E.person(await known(),'ren').role,'Commander');
+  await openPanel(page,'household');await action('personDialog','ren');
+  assert.doesNotMatch(await page.locator('#dialog-content').innerText(),/Rebel|Observed Year 2 · eyewitness/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.screenshot({path:'/tmp/banner-common-remote-revolt-mobile.png'});
+ });
+ await check('an early partial force report survives actual year advance and mobile reload without inventing a force',async()=>{
+  const s=revoltFixture(true);assert.equal(E.endYear(s),true);
+  // Declared fixture: exhausted armies isolate courier arrival from subsequent
+  // combat. Both the revolt and all report payloads are ordinary engine output.
+  E.observe(s,()=>{for(const a of [...s.armies,...s.enemies])a.ap=0;},{source:'aki',location:{x:4,y:3},remote:true,report:false});
+  if(s.event)E.observe(s,()=>E.resolveEvent(s,s.event.choices[0].id),{remote:false});
+  await install(s);await advance();assert.equal((await state()).year,3);
+  const received=await known();assert.ok(!received.enemies.some(e=>e.id==='ren'));
+  const fragment=(await state()).knowledge.fragments.find(p=>p.path.join('/')==='enemies/ren/hp');
+  assert.deepEqual([fragment.value,fragment.year,fragment.source],[87,2,'aki']);
+  await reload();assert.ok((await state()).knowledge.fragments.some(p=>p.path.join('/')==='enemies/ren/hp'));
+  await openPanel(page,'household');await action('reportsDialog');
+  const content=await page.locator('#incomplete-accounts').innerText();
+  assert.match(content,/Unidentified force/);assert.match(content,/Strength 87 · position unknown/);assert.match(content,/Observed Year 2 · Aki/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.screenshot({path:'/tmp/banner-common-partial-force-mobile.png'});
  });
  assert.deepEqual(errors,[]);assert.ok(results.every(r=>r.passed));
 }finally{await browser.close();}
