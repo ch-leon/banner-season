@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
-import {PNG} from '/opt/codex/cua_node/lib/node_modules/pngjs/lib/png.js';
-import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
+import {PNG} from 'pngjs';
+import {chromium} from 'playwright';
 const BASE=process.env.BANNER_QA_URL||'http://127.0.0.1:4173',URL=BASE+'/preview-3d.html';
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
 page.setDefaultTimeout(12000);
 const errors=[],remote=[],results=[];

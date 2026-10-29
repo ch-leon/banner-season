@@ -118,7 +118,9 @@ The next phases and stable task IDs are in [DYNASTY_ROADMAP.md](DYNASTY_ROADMAP.
 
 Run `npm test` for the independent simulation acceptance suite. It covers connected maps, honest previews, bounded NPC actions, invalid-order/resource guards, multiple armies, succession, political outcomes, expeditions, diplomacy, saved-game validation, seeded military runs and an 80-year dynasty.
 
-`npm run test:browser` runs the independent browser suite against a local server. This execution environment supplies Playwright and Chromium; the browser suite documents its expected paths. Later-generation browser fixtures are declared test setup, while separate simulation tests exercise long progression.
+`npm run test:browser` runs the independent browser suite against a local server. Use the Node version in `.node-version`, run `npm ci --ignore-scripts`, then `npx --no-install playwright install --with-deps chromium`. Start `npm run dev` in another terminal. Browser tests use the locked Playwright browser by default; `CHROMIUM_PATH` optionally selects an installed Chromium. Later-generation browser fixtures are declared test setup, while separate simulation tests exercise long progression.
+
+GitHub Actions runs all deterministic model checks, module syntax, changed-line whitespace and every browser suite on pull requests and pushes to `main`. The workflow uses read-only repository permissions, has no deployment step, and retains logs/screenshots as artifacts for 14 days. See [tests/QA-CI.md](tests/QA-CI.md) for exact commands and integration constraints.
 
 Detailed evidence and limitations are in `tests/QA-SIMULATION.md` and `tests/QA-BROWSER.md`. The implementation work contract is retained in `BUILD_CONTRACT.md`.
 

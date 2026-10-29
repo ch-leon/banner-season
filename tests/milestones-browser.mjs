@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
+import {chromium} from 'playwright';
 import {resumeCampaign,openPanel,revealAction,closeCampaignDialogs} from './campaign-navigation.mjs';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 const page=await browser.newPage({viewport:{width:1200,height:900},reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));

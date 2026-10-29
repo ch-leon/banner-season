@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
-import {PNG} from '/opt/codex/cua_node/lib/node_modules/pngjs/lib/png.js';
-import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
+import {PNG} from 'pngjs';
+import {chromium} from 'playwright';
 import {resumeCampaign,closeCampaignDialogs,mainMenu,newCampaign,collection,openPanel,revealAction} from './campaign-navigation.mjs';
 const BASE=process.env.BANNER_QA_URL||'http://127.0.0.1:4173',GAME='banner-season-dynasties-v2',PROFILE='banner-season-legacy-v1';
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'}),page=await context.newPage();page.setDefaultTimeout(15000);
 const errors=[],remote=[],results=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('404 (File not found)'))errors.push(m.text())});page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(BASE))remote.push(r.url())});
 const state=()=>page.evaluate(()=>window.__bannerCampaign.getState());

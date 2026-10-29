@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
-import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
+import {chromium} from 'playwright';
 import {resumeCampaign,closeCampaignDialogs,mainMenu,newCampaign,openPanel,revealAction} from './campaign-navigation.mjs';
 const BASE=process.env.BANNER_QA_URL||'http://127.0.0.1:4173',GAME='banner-season-dynasties-v2';
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'}),page=await context.newPage();page.setDefaultTimeout(15000);
 // Mechanics journeys do not wait for optional milestone presentations. Those
 // scenes have their own real-action suite in milestones-browser.mjs.

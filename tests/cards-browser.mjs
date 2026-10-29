@@ -1,12 +1,12 @@
 import {seedRegressionPreferences,afterReload,closeCampaignDialogs,newCampaign,collection,openPanel,revealAction} from './campaign-navigation.mjs';
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
-import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
+import {chromium} from 'playwright';
 
 const BASE = process.env.BANNER_QA_URL || 'http://127.0.0.1:4173';
 const GAME = 'banner-season-dynasties-v2';
 const PROFILE = 'banner-season-legacy-v1';
-const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || chromium.executablePath(),headless:true,args:['--no-sandbox']});
 const context = await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 await seedRegressionPreferences(context);
 const page = await context.newPage();

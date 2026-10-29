@@ -73,18 +73,21 @@ The unchanged broad browser suites were not all rerun after those narrow fixes.
 Run from the repository root:
 
 ```sh
+npm ci --ignore-scripts
+npx --no-install playwright install --with-deps chromium
 npm test
 npm run dev
 # In another terminal, against http://127.0.0.1:4173:
-CHROMIUM_PATH=/usr/bin/chromium npm run test:browser:defence
-CHROMIUM_PATH=/usr/bin/chromium npm run test:browser
+npm run test:browser:defence
+npm run test:browser
 ```
 
-All other browser scripts are listed in `package.json`. Tests use the environment's
-Playwright at `/opt/codex/cua_node/lib/node_modules/playwright/index.mjs` and system
-Chromium. The 3D tests use software WebGL. Another environment must supply compatible
-browser tooling or adapt the test-only import path. Runtime has no new dependency,
-remote asset, API key or paid service.
+All other browser scripts are listed in `package.json`. The original checkpoint
+used environment-provided Playwright and system Chromium. The subsequent CI-only
+portability change uses locked development dependencies and the matching Playwright
+browser; `CHROMIUM_PATH` can select an installed Chromium. Test assertions are
+unchanged. The 3D tests use software WebGL. Runtime has no new dependency, remote
+asset, API key or paid service. See `tests/QA-CI.md` for CI evidence.
 
 ## Evidence and limits
 
