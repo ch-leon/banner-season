@@ -1,8 +1,9 @@
-import {appointmentFor,appointmentForPerson} from './appointments.mjs';
-import {remotePerson,locallyKnown,beginObservation,endObservation,personLocation,knowledgeView,observe} from './knowledge.mjs';
+import {isExplorationTurn} from './exploration-authority.mjs';
+import {appointmentFor,appointmentForPerson,explorationDepthLimit} from './appointments.mjs';
+import {remotePerson,locallyKnown,beginObservation,endObservation,personLocation,knowledgeView,characterKnowledgeView,observe} from './knowledge.mjs';
 import {recordPersonalExpedition} from './personal-goals.mjs';
 import {resolveDeath} from './family.mjs';
-import {expeditionDeathRisk} from './mortality.mjs';
+import {expeditionDeathRisk,woundDeathRisk,ruthless} from './mortality.mjs';
 import {cardModifiers, recordCardEvent} from './cards.mjs';
 import {clamp, rnd, uid, note, person, ruler, living, distance, activeArmy, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
@@ -65,16 +66,19 @@ export function campaignActionInfo(s, action, target) {
   }
   const a=armyFor(s,typeof target==='object'?target?.armyId:null);
   if(a&&appointmentFor(s,a.id)&&['visit','expedition'].includes(action))return actionResult(false,'Recall this appointed banner before giving direct exploration orders.','','Independent command');
+  if(a&&s.expedition?.armyId===a.id&&['visit','expedition'].includes(action))return actionResult(false,'Return this army’s household expedition before starting another exploration action.','','Expedition in progress');
   const poi=s.pois.find(p=>p.id===(typeof target==='string'?target:target?.poiId));
   if(action==='visit')return actionResult(poi&&!poi.done&&poi.type!=='ruin'&&nearby(s,poi,a)&&a.ap>=2,!poi?'Choose a landmark.':poi.done?'This landmark is already visited.':!nearby(s,poi,a)?'Move an army beside this landmark.':'Requires 2 action points.','2 action points','Visit landmark');
   if(action==='expedition') {
     const ids=target?.partyIds||[];const party=ids.map(id=>person(s,id));
     const valid=ids.length>=1&&ids.length<=3&&new Set(ids).size===ids.length&&party.every(p=>available(s,p)&&!s.armies.some(a=>a.leaderId===p.id&&appointmentFor(s,a.id))&&p.age>=18&&!p.injury&&p.stress<90);
-    const ok=!s.expedition&&poi?.type==='ruin'&&!poi.done&&nearby(s,poi,a)&&a.ap>=2&&valid;
-    return actionResult(ok,s.expedition?'An expedition is already underway.':!nearby(s,poi,a)?'Move an army beside this ruin.':!valid?'Choose 1–3 healthy adults with stress below 90.':poi?.done?'This ruin is exhausted.':'Requires 2 action points.','2 action points','Enter the ruin');
+    const occupied=s.appointments?.items.some(item=>item.expedition?.poiId===poi?.id);
+    const ok=!s.expedition&&!occupied&&poi?.type==='ruin'&&!poi.done&&nearby(s,poi,a)&&a.ap>=2&&valid;
+    return actionResult(ok,s.expedition?'An expedition is already underway.':occupied?'An exploration party already occupies this ruin.':!nearby(s,poi,a)?'Move an army beside this ruin.':!valid?'Choose 1–3 healthy adults with stress below 90.':poi?.done?'This ruin is exhausted.':'Requires 2 action points.','2 action points','Enter the ruin');
   }
   if(action==='push') {
     const ex=s.expedition;const a=ex&&armyFor(s,ex.armyId);
+    if(a&&appointmentFor(s,a.id))return actionResult(false,'Return this household expedition before its appointed army resumes independent command.','','Shared army authority');
     return {...actionResult(ex&&a&&a.hp>0&&a.ap>=1&&ex.depth<4,ex?.depth>=4?'You have reached the final chamber. Return with your finds.':!a?.hp?'The army has retreated. Return from the expedition.':'Requires 1 action point.','1 action point','Explore deeper'),...expeditionForecast(s)};
   }
   if(action==='return')return actionResult(s.expedition,'No expedition underway.','Free','Return safely');
@@ -96,7 +100,10 @@ export function diplomacy(s,rivalId,action='trade') {
 
 export function visit(s,poiId,armyId=s.selectedArmy) {
   const info=campaignActionInfo(s,'visit',{poiId,armyId});if(!info.allowed)return false;
-  const p=s.pois.find(p=>p.id===poiId),a=armyFor(s,armyId),leader=person(s,a.leaderId);a.ap-=2;p.done=true;recordCardEvent(s,p.type,{poiId:p.id});
+  return applyLandmarkVisit(s,s.pois.find(p=>p.id===poiId),armyFor(s,armyId));
+}
+function applyLandmarkVisit(s,p,a){
+  const leader=person(s,a.leaderId);a.ap-=2;p.done=true;recordCardEvent(s,p.type,{poiId:p.id});
   if(p.type==='shrine'){
     a.hp=Math.min(100,a.hp+30);if(leader){leader.stress=clamp(leader.stress-25);leader.injury=Math.max(0,leader.injury-1);leader.deeds.push(`Restored ${p.name} in year ${s.year}`)}s.traditions.care++;
     note(s,`${p.name} welcomes your banner. +30 army strength; its leader recovers stress and an injury year.`, 'discovery');
@@ -120,18 +127,20 @@ export function startExpedition(s,poiId,partyIds,armyId=s.selectedArmy) {
   return true;
 }
 
-export function expeditionForecast(s) {
-  const ex=s.expedition;
+export function expeditionForecast(s,ex=s.expedition,politics=s.rivals,beneficiary=s.ruler) {
   if(!ex)return {danger:0,deathRisk:0};
   const prowess=ex.party.reduce((n,id)=>n+(person(s,id)?.attrs.martial||0),0);
-  const alliance=s.rivals.some(r=>r.allianceUntil>=s.year)?8:0;
-  const danger=clamp(10+(ex.depth+1)*16-prowess-alliance-cardModifiers(s).expeditionRisk,5,80);
+  const alliance=(politics||[]).some(r=>r.allianceUntil>=s.year)?8:0;
+  const danger=clamp(10+(ex.depth+1)*16-prowess-alliance-cardModifiers(s,beneficiary).expeditionRisk,5,80);
   return {danger,deathRisk:expeditionDeathRisk(s,ex.depth+1,danger)};
 }
 
 export function expeditionChoice(s,choice='push') {
   const info=campaignActionInfo(s,choice,null);if(!info.allowed)return false;
-  const ex=s.expedition,party=ex.party.map(id=>person(s,id)).filter(p=>p&&p.role!=='Deceased');
+  return resolveExpedition(s,choice,s.expedition,()=>{s.expedition=null;});
+}
+function resolveExpedition(s,choice,ex,finish,beneficiary=s.ruler){
+  const party=ex.party.map(id=>person(s,id)).filter(p=>p&&p.role!=='Deceased');
   const a=armyFor(s,ex.armyId),poi=s.pois.find(p=>p.id===ex.poiId);
   if(choice==='return'){
     s.gold+=ex.loot;
@@ -143,16 +152,16 @@ export function expeditionChoice(s,choice='push') {
     for(const p of party)p.stress=clamp(p.stress-5);
     note(s,`The expedition returns with ${ex.loot} gold${ex.depth>=2?' and a family heirloom':''}. ${ex.depth===0?'The ruin remains unexplored.':poi.name+' is recorded in the family chronicle.'}`, 'expedition');
     recordPersonalExpedition(s,{partyIds:[...ex.party],poiId:ex.poiId,depth:ex.depth});
-    s.expedition=null;return true;
+    finish();return true;
   }
   a.ap--;ex.depth++;
-  const risk=expeditionForecast({...s,expedition:{...ex,depth:ex.depth-1}}).danger;ex.risk=risk;
+  const risk=expeditionForecast(s,{...ex,depth:ex.depth-1},s.rivals,beneficiary).danger;ex.risk=risk;
   const danger=rnd(s)*100<risk;
   const treasure=12+ex.depth*8+Math.floor(rnd(s)*9);ex.loot+=treasure;
   for(const p of party)p.stress=clamp(p.stress+8+ex.depth*2);
   if(danger&&party.length){
     const p=party[Math.floor(rnd(s)*party.length)];p.injury=Math.max(p.injury,2);p.stress=clamp(p.stress+12);
-    if(expeditionDeathRisk(s,ex.depth,risk)>0&&rnd(s)<.25){resolveDeath(s,p.id,'expedition');return true;}
+    if(expeditionDeathRisk(s,ex.depth,risk)>0&&rnd(s)<.25){resolveDeath(s,p.id,'expedition');finish();return true;}
     if(!p.quirks.includes('Wary'))p.quirks.push('Wary');
     ex.findings.push(`${p.name} was injured in chamber ${ex.depth}.`);
     note(s,`A trap in chamber ${ex.depth} injures ${p.name}. The party still recovers ${treasure} gold. Return now or risk another chamber.`, 'expedition');
@@ -164,6 +173,37 @@ export function expeditionChoice(s,choice='push') {
   for(let i=0;i<party.length;i++)for(let j=i+1;j<party.length;j++){party[i].bonds[party[j].id]=clamp((party[i].bonds[party[j].id]||0)+8,-100,100);party[j].bonds[party[i].id]=clamp((party[j].bonds[party[i].id]||0)+8,-100,100)}
   s.traditions.valor++;
   return true;
+}
+
+function explorationActor(s,item){
+  if(!isExplorationTurn(s)||!canPlay(s)||item?.kind!=='explore'||!s.appointments?.items.includes(item)||item.status==='ended')return null;
+  const army=s.armies.find(a=>a.id===item.armyId&&a.leaderId===item.personId),p=person(s,item.personId);
+  return army?.hp>0&&p&&!['Deceased','Rebel','Exiled'].includes(p.role)&&!p.exiled&&!(p.awayUntil>=s.year)&&!p.guestOf?army:null;
+}
+export function visitExplorationLandmark(s,item,poiId){
+  const a=explorationActor(s,item),poi=s.pois.find(p=>p.id===poiId);
+  if(!a||s.expedition?.armyId===a.id||item.status!=='active'||item.funds<5||a.ap<2||!poi||poi.done||poi.type==='ruin'||!nearby(s,poi,a))return false;
+  return applyLandmarkVisit(s,poi,a);
+}
+export function enterExplorationRuin(s,item,poiId){
+  const a=explorationActor(s,item),p=person(s,item.personId),poi=s.pois.find(p=>p.id===poiId);
+  const occupied=s.expedition?.poiId===poiId||s.appointments.items.some(other=>other!==item&&other.expedition?.poiId===poiId);
+  if(!a||s.expedition?.armyId===a.id||item.status!=='active'||item.expedition||item.funds<5||a.ap<2||!p||p.injury>0||p.stress>=90||poi?.type!=='ruin'||poi.done||!nearby(s,poi,a)||occupied)return false;
+  a.ap-=2;item.expedition={poiId,armyId:a.id,party:[p.id],depth:0,loot:0,risk:10,findings:[]};
+  note(s,`${p.name} enters ${poi.name} under the exploration direction. Trap and wound risks follow the same rules as a household expedition.`,'expedition');return true;
+}
+export function explorationRuinChoice(s,item,choice){
+  const a=explorationActor(s,item),ex=item.expedition;
+  if(!a||s.expedition?.armyId===a.id||!ex||!['push','return'].includes(choice)||a.ap<1||choice==='push'&&(item.status!=='active'||item.expeditionReturn||ex.depth>=4))return false;
+  const finish=()=>{item.expedition=null;delete item.expeditionReturn;};
+  return resolveExpedition(s,choice,ex,finish,item.personId);
+}
+export function explorationForecast(s,item){
+  if(!item)return {danger:0,deathRisk:0,woundDeathRisk:0,untreatedTrapWoundDeathRisk:0,maxDepth:0,nextDepth:0};
+  const ex=item.expedition||{party:[item.personId],depth:0},p=person(s,item.personId);
+  const politics=s.characterKnowledge?characterKnowledgeView(s,item.personId).rivals:s.rivals;
+  const estimate=expeditionForecast(s,ex,politics,item.personId);
+  return {...estimate,woundDeathRisk:woundDeathRisk(s,p),untreatedTrapWoundDeathRisk:ruthless(s)?20:0,maxDepth:explorationDepthLimit(s,item),nextDepth:Math.min(4,ex.depth+1)};
 }
 
 function annualEvent(s) {

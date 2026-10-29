@@ -29,6 +29,7 @@
     "test:browser:defence": "node tests/defence-browser.mjs",
     "test:browser:review": "node tests/review-regressions-browser.mjs",
     "test:browser:common": "node tests/common-browser.mjs",
-    "test:browser:governor": "node tests/governor-browser.mjs"
+    "test:browser:governor": "node tests/governor-browser.mjs",
+    "test:browser:exploration": "node tests/exploration-browser.mjs"
   }
 }
