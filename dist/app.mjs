@@ -334,7 +334,7 @@ function renderRoute(preview) {
   if(preview&&!known){
     $('route-info').innerHTML=`<strong>Unexplored country</strong><p>Advance carefully to discover this part of the realm.</p><small>${preview.cost} AP</small>`;
   } else if (preview) {
-    $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.dealt !== undefined ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} AP${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
+    $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.dealt !== undefined ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} / ${currentArmy()?.ap||0} AP available${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
   } else if (selectedTile) {
     const revealed = s.explored.includes(`${selectedTile.x},${selectedTile.y}`) || !s.settings.fog;
     $('route-info').innerHTML = `<strong>${revealed ? esc(city?.name || poi?.name || titleCase(tile?.terrain || 'Tile')) : 'Unexplored country'}</strong><p>${isEnded() ? 'Continue the campaign or start a new household.' : revealed ? 'No available route with this army. Try a closer tile, a different army or a new year.' : 'Move to the edge of known territory or scout to discover this land.'}</p>`;

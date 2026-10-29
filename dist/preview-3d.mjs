@@ -65,7 +65,7 @@ function render(){
   $('end-year-action').disabled=busy||failed||s.campaign.ended;
   $('end-year-action').textContent=s.event?'Household decision':'End year →';
   for(const el of document.querySelectorAll('[data-moment],#reset-preview,#inspect-tile'))el.disabled=busy||failed;
-  if(scene&&!failed)scene.setState(s,{selected,route:plan?.path||[],reachable:E.reachable(s)});
+  if(scene&&!failed)scene.setState(s,{selected,preview:plan,route:plan?.path||[],reachable:E.reachable(s)});
 }
 function selectTile(x,y){
   if(busy||failed||disposed||$('moment-dialog').open||$('menu-dialog').open||$('event-dialog').open)return;

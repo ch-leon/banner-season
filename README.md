@@ -128,3 +128,5 @@ Detailed evidence and limitations are in `tests/QA-SIMULATION.md` and `tests/QA-
 ## Hosting
 
 The existing private Site identity is retained in `.openai/hosting.json`. Only publish an archive from the exact source commit pushed to that Site's configured repository. Credentials must remain in session memory, never in this checkout or its history.
+
+Movement previews use a high-contrast route above scenery, numbered steps, and a destination badge with AP cost. Red markers identify attacks or unavailable destinations. The overlay follows pan/zoom, respects undiscovered terrain, and works in the 2D fallback. Run `npm run test:browser:movement` against the local preview for the focused interaction checks.

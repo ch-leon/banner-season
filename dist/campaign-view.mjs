@@ -25,7 +25,7 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
       host.hidden=false;
       scene=createScene(host,{onTileSelect,reducedMotion:preferences.reducedMotion,onError:fail});
       if(current){
-        scene.setState(current,{selected:options.selectedTile,route:options.preview?.path||[],reachable:options.reachable||[]});
+        scene.setState(current,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[]});
         if(current.mapSize>11){const army=current.armies.find(a=>a.id===current.selectedArmy);if(army)scene.focus(army.x,army.y);}
       }
       loading=false;fallback=false;if(notice)notice.hidden=true;show('3d');
@@ -35,15 +35,15 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
     if(disposed)return;
     if(transitioning){pending={state:s,options:nextOptions};return;}
     current=s;options=nextOptions;
-    if(scene){scene.setState(s,{selected:options.selectedTile,route:options.preview?.path||[],reachable:options.reachable||[]});show('3d');}
+    if(scene){scene.setState(s,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[]});show('3d');}
     else {paintSVG();show('2d');if(preferences.renderer==='3d'&&!fallback)start();}
   }
-  async function transition(before,after,nextOptions={}){
+  async function transition(before,after,nextOptions=options){
     if(disposed)return;
     if(!scene||preferences.reducedMotion){update(after,nextOptions);return;}
     transitioning=true;pending=null;
     try{
-      scene.setState(before,{selected:nextOptions.selectedTile,route:nextOptions.preview?.path||[],reachable:[]});
+      scene.setState(before,{selected:nextOptions.selectedTile,preview:nextOptions.preview,route:nextOptions.preview?.path||[],reachable:[]});
       const old=new Map([...(before.armies||[]).map(a=>({...a,friendly:true})),...(before.enemies||[]).map(a=>({...a,friendly:false}))].map(a=>[a.id,a]));
       const moves=[...(after.armies||[]).map(a=>({...a,friendly:true})),...(after.enemies||[]).map(a=>({...a,friendly:false}))]
         .filter(a=>{const p=old.get(a.id);return p&&(p.x!==a.x||p.y!==a.y)&&visible(before,p)&&visible(after,a);});

@@ -1,3 +1,4 @@
+import {movementOverlay} from './movement-overlay.mjs';
 import * as THREE from './vendor/three.module.js';
 import {palette, makeTile, makeTree, makeRocks, makeTown, makeBridge, makeHero, animateHero, disposeModels} from './models-3d.mjs';
 import {settlementInfluence,settlementColor,settlementOwnerLabel} from './map-view.mjs';
@@ -27,6 +28,19 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   labelLayer.className='realm-map-labels';labelLayer.setAttribute('aria-hidden','true');
   labelLayer.style.cssText='position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2;';
   host.append(labelLayer);
+  const movementLayer=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  movementLayer.classList.add('realm-movement-overlay');movementLayer.setAttribute('aria-hidden','true');
+  movementLayer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:3;';
+  host.append(movementLayer);
+  let movementOptions=null,movementInk='';
+  function layoutMovement(){
+    const ink=movementOptions?movementOverlay({...movementOptions,known:isKnown,project:(x,y)=>{
+      const p=world(x,y),v=new THREE.Vector3(p.x,floorY(x,y)+.06,p.z).project(camera);
+      return {x:(v.x*.5+.5)*width,y:(-v.y*.5+.5)*height};
+    }}):'';
+    if(ink!==movementInk){movementLayer.innerHTML=ink;movementInk=ink;}
+    movementLayer.setAttribute('viewBox',`0 0 ${width} ${height}`);
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0xe8e5d9);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -391,7 +405,8 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       actorLayer.remove(record.model);disposeModels(record.model);entities.delete(id);
     }
   }
-  function updateOverlays(s, {selected=null,route=[],reachable=[]}) {
+  function updateOverlays(s, {selected=null,route=[],reachable=[],preview=null}) {
+    movementOptions={selected,route,preview,army:(s.armies||[]).find(a=>a.id===s.selectedArmy)};
     scene.remove(overlays);disposeModels(overlays);overlays=new THREE.Group();scene.add(overlays);activeRing=null;
     const discGeometry=new THREE.CircleGeometry(.045,12);
     const discMaterial=new THREE.MeshBasicMaterial({color:0x457d61,transparent:true,opacity:.5,depthWrite:false});
@@ -466,7 +481,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       else animateHero(record.model,time,{reducedMotion});
     }
     if(activeRing){const actor=entities.get(activeRing.id);if(actor){activeRing.ring.position.copy(actor.model.position);activeRing.ring.position.y+=.035;}}
-    layoutLabels();
+    layoutLabels();layoutMovement();
     try {renderer.render(scene,camera);frames++;} catch(error) {fail(error);}
   }
   function frame(now) {
@@ -599,7 +614,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     observer.disconnect();document.removeEventListener('visibilitychange',onVisibility);
     canvas.removeEventListener('webglcontextlost',contextLost);
     canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerCancel);canvas.removeEventListener('lostpointercapture',pointerCancel);window.removeEventListener('blur',clearPointers);canvas.removeEventListener('pointerleave',pointerLeave);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('keydown',keyboard);
-    disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();labelLayer.remove();labelRecords=[];visibleLabelIds=[];influenceTiles=[];borderSegmentCount=0;entities.clear();towns.clear();landmarks.clear();hitTiles=[];activeRing=null;knownTiles.clear();unknownTiles.clear();tileMetadata.clear();tileLabels.clear();
+    disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();labelLayer.remove();movementLayer.remove();movementOptions=null;labelRecords=[];visibleLabelIds=[];influenceTiles=[];borderSegmentCount=0;entities.clear();towns.clear();landmarks.clear();hitTiles=[];activeRing=null;knownTiles.clear();unknownTiles.clear();tileMetadata.clear();tileLabels.clear();
   }
   canvas.addEventListener('webglcontextlost',contextLost);
   canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerCancel);canvas.addEventListener('lostpointercapture',pointerCancel);window.addEventListener('blur',clearPointers);canvas.addEventListener('pointerleave',pointerLeave);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',keyboard);

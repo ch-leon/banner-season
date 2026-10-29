@@ -1,3 +1,4 @@
+import {movementOverlay} from './movement-overlay.mjs';
 /* Original SVG tabletop art. Rendering has no side effects or game rules. */
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const key = (x, y) => `${x},${y}`;
@@ -129,12 +130,7 @@ export function renderMap(s, options = {}) {
       labels.push(`<g class="map-location-label" pointer-events="none"><text x="${p.x}" y="${p.y+33}" text-anchor="middle">${symbol?`${symbol} `:''}${escape(title)}${poi?.done?' ✓':''}</text>${city?`<text x="${p.x}" y="${p.y+45}" text-anchor="middle" style="font-size:8px;fill:${ownerColor(city.owner)}">${escape(settlementOwnerLabel(s,city.owner))}</text>`:''}</g>`);
     }
   }
-  let route='';
-  const selectedArmy=(s.armies||[]).find(a=>a.id===s.selectedArmy);
-  if(options.preview?.path?.length&&selectedArmy) {
-    const points=[point(selectedArmy.x,selectedArmy.y),...options.preview.path.map(t=>point(t.x,t.y))];
-    route=`<g class="map-route" pointer-events="none"><polyline points="${points.map(p=>`${p.x},${p.y}`).join(' ')}" fill="none" stroke="#f8efd0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${points.map(p=>`${p.x},${p.y}`).join(' ')}" fill="none" stroke="#b18b43" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 8"/>${points.slice(1).map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="${i===points.length-2?7:3}" fill="${i===points.length-2?'#ba934b':'#fff5cd'}" stroke="#f9edc7" stroke-width="1.5"/>`).join('')}</g>`;
-  }
+  const route=movementOverlay({army:(s.armies||[]).find(a=>a.id===s.selectedArmy),selected,route:options.preview?.path||[],preview:options.preview,known:visible,project:point});
   const units=[...(s.enemies||[]).filter(a=>a.hp>0&&visible(a.x,a.y)).map(a=>({...a,own:false})),...(s.armies||[]).map(a=>({...a,own:true}))].sort((a,b)=>(a.x+a.y)-(b.x+b.y));
   const armyShapes=units.map(a=>armyArt(a,point(a.x,a.y),a.own,a.id===s.selectedArmy,(s.people||[]).find(p=>p.id===a.leaderId))).join('');
   let selectedMark='';
@@ -145,7 +141,7 @@ export function renderMap(s, options = {}) {
     const b=options.battle,p=point(b.x,b.y);
     battle=`<g class="map-battle" pointer-events="none" aria-hidden="true"><path d="M${p.x} ${p.y-52}l6 18 16-8-10 16 18 5-19 5 10 17-17-10-6 18-4-19-17 9 10-16-18-5 18-4-8-16 16 8Z" fill="#f4df9a" stroke="#c89843" stroke-width="1.5"/><text x="${p.x}" y="${p.y-48}" text-anchor="middle">−${Number(b.dealt)||0}</text></g>`;
   }
-  const layers=`<g class="map-ground">${tileShapes.join('')}</g>${influenceArt}<g class="map-route-layer">${route}${selectedMark}</g><g class="map-objects">${objects.join('')}</g><g class="map-labels">${labels.join('')}</g><g class="map-units">${armyShapes}</g>${battle}`;
+  const layers=`<g class="map-ground">${tileShapes.join('')}</g>${influenceArt}<g class="map-route-layer">${selectedMark}</g><g class="map-objects">${objects.join('')}</g><g class="map-labels">${labels.join('')}</g><g class="map-units">${armyShapes}</g>${route}${battle}`;
   const board=boardScale(s)===1?layers:`<g class="map-board-fit" transform="translate(450 64) scale(${boardScale(s)}) translate(-450 -64)">${layers}</g>`;
   return `<defs><filter id="map-soft-shadow" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8"/></filter></defs><ellipse cx="450" cy="358" rx="365" ry="217" fill="#788d6c" opacity=".10" filter="url(#map-soft-shadow)"/>${north}${board}`;
 }
