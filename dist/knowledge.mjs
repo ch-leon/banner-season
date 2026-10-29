@@ -1,10 +1,13 @@
 import {distance, person} from './core.mjs';
 
 const COLLECTIONS=new Set(['people','armies','enemies','cities','heirlooms','rivals','pois','quests']);
-const OMIT=new Set(['knowledge','rng','nextId','_observation']);
+const OMIT=new Set(['knowledge','characterKnowledge','rng','nextId','_observation']);
 const LIMIT=240;
 const TOWN_FACTS=['owner','guard','specialty','governorId'];
 const ARMY_FACTS=['id','leaderId','x','y','hp','ap','troops','veteran','retreatAt','restedYear'];
+const CHARACTER_GROUPS=['terrain','towns','people','enemies','politics','directions'];
+const POLITICAL_FACTS=['id','name','relation','truceUntil','tradeUntil','allianceUntil','allied','alliance'];
+const FACT_LIMITS={terrain:1600,towns:100,people:120,enemies:120,politics:100,directions:40};
 const stacks=new WeakMap();
 const clone=x=>structuredClone(x);
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -46,6 +49,207 @@ function newLog(before,after){
   const first=before?.[0],index=first?after.findIndex(x=>equal(x,first)):-1;
   return index<0?after.slice(0,24):after.slice(0,index);
 }
+const pick=(value,fields)=>Object.fromEntries(fields.filter(f=>Object.hasOwn(value,f)).map(f=>[f,clone(value[f])]));
+const emptyCharacter=()=>Object.fromEntries(CHARACTER_GROUPS.map(group=>[group,{}]));
+const coordinate=p=>`${p.x},${p.y}`;
+function characterPosition(s,id){
+  const p=person(s,id);if(!p)return null;
+  if(!s.armies.some(a=>a.leaderId===id)&&(p.awayUntil>=s.year||p.guestOf||p.exiled||['Rebel','Exiled'].includes(p.role)))return null;
+  return personLocation(s,id);
+}
+function characterSequence(s){return ++s.characterKnowledge.sequence;}
+function recordCharacterFact(s,id,group,identity,facts,{year=s.year,seq=null,source=id,receivedYear=s.year}={}){
+  const d=s.characterKnowledge,record=d.records[id]??=emptyCharacter(),old=record[group][identity];
+  if(seq!==null&&old&&old.seq>seq)return;
+  if(seq===null&&old&&old.year===year&&equal(old.facts,facts))return;
+  if(seq!==null&&old&&old.seq===seq&&equal(old.facts,facts))return;
+  record[group][identity]={facts:clone(facts),year,seq:seq??characterSequence(s),source,receivedYear};
+  const entries=Object.entries(record[group]),limit=group==='terrain'?Math.min(s.map.length,FACT_LIMITS.terrain):FACT_LIMITS[group];
+  if(entries.length>limit){entries.sort((a,b)=>a[1].seq-b[1].seq||a[0].localeCompare(b[0]));for(const [key] of entries.slice(0,entries.length-limit))delete record[group][key];}
+}
+/** Additive migration: no live observations or political refresh happen here. */
+export function initializeCharacterKnowledge(s,{newCampaign=false}={}){
+  if(s.characterKnowledge===undefined){
+    s.characterKnowledge={version:1,sequence:0,records:{},messages:[],lastDispatchYear:0};
+    for(const p of s.people)s.characterKnowledge.records[p.id]=emptyCharacter();
+    // Preserve already persisted sender memories when continuing the first slice.
+    for(const [id,towns] of Object.entries(s.knowledge?.senders||{}))if(person(s,id))for(const [cityId,memory] of Object.entries(towns)){
+      s.characterKnowledge.sequence=Math.max(s.characterKnowledge.sequence,memory.seq);
+      recordCharacterFact(s,id,'towns',cityId,{id:cityId,...memory.facts},{year:memory.year,seq:memory.seq,source:id,receivedYear:memory.year});
+    }
+    if(!newCampaign)seedLegacyCharacterRecords(s);
+  }
+  if(!newCampaign)return s.characterKnowledge;
+  // Explicit creation is the only place initial disclosed geography/politics are
+  // seeded from the creation state. Reload uses the records above verbatim.
+  const ruler=s.ruler,disclosed=new Set(s.settings?.fog===false?s.map.map(coordinate):s.explored||[]);
+  for(const t of s.map)if(disclosed.has(coordinate(t)))recordCharacterFact(s,ruler,'terrain',coordinate(t),pick(t,['x','y','terrain','road']));
+  for(const c of s.cities)if(c.owner==='you'||disclosed.has(coordinate(c)))recordCharacterFact(s,ruler,'towns',c.id,pick(c,['id','name','x','y',...TOWN_FACTS]));
+  for(const r of s.rivals||[])recordCharacterFact(s,ruler,'politics',r.id,pick(r,POLITICAL_FACTS));
+  for(const p of s.people)observeCharacterKnowledge(s,p.id);
+  const origin=characterPosition(s,ruler);
+  for(const p of s.people)if(p.id!==ruler&&origin&&characterPosition(s,p.id)&&distance(origin,characterPosition(s,p.id))<=2)receiveCharacterDispatch(s,p.id,captureCharacterDispatch(s,ruler));
+  return s.characterKnowledge;
+}
+function seedLegacyCharacterRecords(s){
+  const cached=s.knowledge?.state;if(!cached)return;
+  const map=new Map((cached.map||[]).map(t=>[coordinate(t),t]));
+  const year=Math.min(s.year,Math.max(1,cached.year||1));
+  const baseline={year,seq:0,source:s.ruler,receivedYear:s.year};
+  const disclosed=new Set(cached.settings?.fog===false?[...map.keys()]:cached.explored||[]);
+  for(const key of disclosed)if(map.has(key))recordCharacterFact(s,s.ruler,'terrain',key,pick(map.get(key),['x','y','terrain','road']),baseline);
+  for(const c of Object.values(cached.cities||{}))if(c.owner==='you'||disclosed.has(coordinate(c))){
+    recordCharacterFact(s,s.ruler,'towns',c.id,pick(c,['id','name','x','y',...TOWN_FACTS]),{...baseline,year:s.knowledge.observed?.[`cities:${c.id}`]?.year??year});
+  }
+  for(const r of Object.values(cached.rivals||{}))recordCharacterFact(s,s.ruler,'politics',r.id,pick(r,POLITICAL_FACTS),{...baseline,year:s.knowledge.observed?.[`rivals:${r.id}`]?.year??year});
+  for(const a of s.appointments?.items||[])if(person(s,a.personId)){
+    const sent={...baseline,year:Math.max(1,Math.min(s.year,a.createdYear||year))};
+    for(const key of a.known||[])if(map.has(key))recordCharacterFact(s,a.personId,'terrain',key,pick(map.get(key),['x','y','terrain','road']),sent);
+    for(const t of a.towns||[])recordCharacterFact(s,a.personId,'towns',t.id,{id:t.id,owner:t.owner},sent);
+  }
+}
+/** Local physical evidence only. Court politics require an explicit acknowledgement. */
+export function observeCharacterKnowledge(s,id,{politics=false}={}){
+  if(!person(s,id))return false;
+  initializeCharacterKnowledge(s);const observer=person(s,id),location=characterPosition(s,id);
+  if(observer.role==='Deceased'||!location)return false;
+  const record=s.characterKnowledge.records[id]??=emptyCharacter();
+  for(const t of s.map)if(distance(location,t)<=2)recordCharacterFact(s,id,'terrain',coordinate(t),pick(t,['x','y','terrain','road']));
+  for(const c of s.cities)if(distance(location,c)<=2)recordCharacterFact(s,id,'towns',c.id,pick(c,['id','name','x','y',...TOWN_FACTS]));
+  for(const group of ['people','enemies']){
+    const actual=new Map(s[group].map(item=>[item.id,item]));
+    for(const item of s[group]){
+      const at=group==='people'?characterPosition(s,item.id):item;
+      if(!at||distance(location,at)>2)continue;
+      const facts=group==='people'?{...pick(item,['id','name','age','role','injury','stress']),x:at.x,y:at.y,present:true}:{...pick(item,['id','name','faction','x','y','hp']),present:true};
+      recordCharacterFact(s,id,group,item.id,facts);
+    }
+    for(const [identity,memory] of Object.entries(record[group])){
+      if(memory.facts.present===false||distance(location,memory.facts)>2)continue;
+      const current=actual.get(identity),at=current&&(group==='people'?characterPosition(s,identity):current);
+      if(!at||distance(location,at)>2)recordCharacterFact(s,id,group,identity,{...memory.facts,present:false});
+    }
+  }
+  if(politics&&id===s.ruler)refreshRulerPolitics(s,{allowCreationState:!s.knowledge});
+  return true;
+}
+function refreshRulerPolitics(s,{allowCreationState=false}={}){
+  const known=s.knowledge?.state?.rivals;
+  const rivals=known?Object.values(known):allowCreationState?s.rivals:[];
+  for(const r of rivals||[]){
+    const stamp=s.knowledge?.observed?.[`rivals:${r.id}`];
+    recordCharacterFact(s,s.ruler,'politics',r.id,pick(r,POLITICAL_FACTS),{year:stamp?.year??s.year,source:stamp?.source&&person(s,stamp.source)?stamp.source:s.ruler});
+  }
+  // The already received ruler projection is also the source of shared town
+  // facts, including an older campaign's explicit knowledge starting snapshot.
+  for(const c of Object.values(s.knowledge?.state?.cities||{})){
+    const stamp=s.knowledge.observed?.[`cities:${c.id}`];
+    recordCharacterFact(s,s.ruler,'towns',c.id,pick(c,['id','name','x','y',...TOWN_FACTS]),{year:stamp?.year??s.year,source:stamp?.source&&person(s,stamp.source)?stamp.source:s.ruler});
+  }
+}
+/** Pure clones; unknown data is empty, never filled from current world truth. */
+export function characterKnowledgeView(s,id){
+  const record=s.characterKnowledge?.records?.[id]||emptyCharacter(),out={observed:{}};
+  for(const group of CHARACTER_GROUPS){
+    out[group==='politics'?'rivals':group]=Object.values(record[group]).filter(m=>group!=='enemies'||m.facts.present!==false).map(m=>clone(m.facts));
+    out.observed[group]=Object.fromEntries(Object.entries(record[group]).map(([identity,{year,seq,source,receivedYear}])=>[identity,{year,seq,source,receivedYear}]));
+  }
+  return out;
+}
+export function captureCharacterDispatch(s,source){
+  initializeCharacterKnowledge(s);if(!person(s,source))throw new Error('Unknown dispatch source.');
+  if(source===s.ruler)refreshRulerPolitics(s);
+  const record=s.characterKnowledge.records[source]||emptyCharacter();
+  return {version:1,source,dispatchYear:s.year,...Object.fromEntries(['terrain','towns','politics'].map(group=>[group,clone(record[group])]))};
+}
+function receiveCharacterDispatch(s,id,payload){
+  validateCharacterDispatch(s,payload);if(!person(s,id))throw new Error('Unknown dispatch recipient.');
+  for(const group of ['terrain','towns','politics'])for(const [identity,memory] of Object.entries(payload[group]))recordCharacterFact(s,id,group,identity,memory.facts,{...memory,receivedYear:s.year});
+}
+/** Call only when the actual courier has delivered this immutable sent order. */
+export function receiveCharacterDirection(s,id,order){
+  initializeCharacterKnowledge(s);
+  if(!person(s,id)||order.status!=='delivered'||order.arrivalYear>s.year)throw new Error('Direction has not arrived.');
+  const fields=['id','appointmentId','kind','source','eventYear','dispatchYear','arrivalYear','direction','recallTarget'];
+  const facts=pick(order,fields);
+  validateCharacterFact(s,'directions',order.id,{facts,year:order.eventYear,seq:s.characterKnowledge.sequence,source:order.source,receivedYear:s.year});
+  if(order.intelligence)receiveCharacterDispatch(s,id,order.intelligence);
+  recordCharacterFact(s,id,'directions',order.id,facts,{year:order.eventYear,source:order.source});
+}
+/** One immutable annual political courier per recipient; local conversation is immediate. */
+export function syncCharacterMessages(s,{dispatch=false}={}){
+  initializeCharacterKnowledge(s);refreshRulerPolitics(s);
+  const d=s.characterKnowledge;
+  for(const p of s.people)observeCharacterKnowledge(s,p.id);
+  for(const message of d.messages.filter(m=>m.arrivalYear<=s.year))receiveCharacterDispatch(s,message.recipient,message.payload);
+  d.messages=d.messages.filter(m=>m.arrivalYear>s.year);
+  const origin=characterPosition(s,s.ruler),rulerRecord=d.records[s.ruler]||emptyCharacter();
+  for(const p of s.people){
+    if(p.id===s.ruler||['Deceased','Rebel','Exiled'].includes(p.role))continue;
+    const location=characterPosition(s,p.id);
+    if(location&&origin&&distance(location,origin)<=2){
+      const payload={version:1,source:s.ruler,dispatchYear:s.year,terrain:{},towns:{},politics:clone(rulerRecord.politics)};
+      receiveCharacterDispatch(s,p.id,payload);continue;
+    }
+    if(!dispatch||d.lastDispatchYear===s.year||d.messages.some(m=>m.recipient===p.id))continue;
+    const politics=Object.fromEntries(Object.entries(rulerRecord.politics).filter(([key,m])=>!equal(d.records[p.id]?.politics[key]?.facts,m.facts)));
+    if(!Object.keys(politics).length)continue;
+    const seq=characterSequence(s),delay=delayAt(s,location,p.id);
+    d.messages.push({id:`intelligence-${seq}`,recipient:p.id,source:s.ruler,eventYear:s.year,dispatchYear:s.year,arrivalYear:s.year+delay,payload:{version:1,source:s.ruler,dispatchYear:s.year,terrain:{},towns:{},politics:clone(politics)}});
+  }
+  if(dispatch)d.lastDispatchYear=s.year;
+}
+function validateCharacterFact(s,group,identity,memory,ceiling=s.year){
+  const fail=()=>{throw new Error('Saved character knowledge or dispatch is invalid.');};
+  const d=s.characterKnowledge,integer=(x,min=0,max=10000)=>Number.isInteger(x)&&x>=min&&x<=max;
+  const fields=(value,allowed,required=[])=>obj(value)&&Object.keys(value).every(key=>allowed.includes(key))&&required.every(key=>Object.hasOwn(value,key));
+  if(!fields(memory,['facts','year','seq','source','receivedYear'],['facts','year','seq','source','receivedYear'])||!integer(memory.year,1,ceiling)||!Number.isSafeInteger(memory.seq)||memory.seq<0||d&&memory.seq>d.sequence||!person(s,memory.source)||!integer(memory.receivedYear,memory.year,s.year)||!obj(memory.facts))fail();
+  const f=memory.facts,text=x=>typeof x==='string'&&x.length>0&&x.length<=300,position=()=>integer(f.x,0,s.mapSize-1)&&integer(f.y,0,s.mapSize-1);
+  const owner=x=>['you','neutral','bandits',...s.rivals.map(r=>r.id),...s.people.map(p=>`rebel-${p.id}`)].includes(x);
+  if(group==='terrain'){
+    if(!fields(f,['x','y','terrain','road'],['x','y','terrain','road'])||!position()||identity!==coordinate(f)||!['plain','forest','mountain','water'].includes(f.terrain)||typeof f.road!=='boolean')fail();
+  }else if(group==='towns'){
+    if(!fields(f,['id','name','x','y',...TOWN_FACTS],['id','owner'])||f.id!==identity||!s.cities.some(c=>c.id===identity)||!owner(f.owner)||f.name!==undefined&&!text(f.name)||(f.x!==undefined||f.y!==undefined)&&!position()||f.guard!==undefined&&(!Number.isFinite(f.guard)||f.guard<0||f.guard>1000000)||f.specialty!==undefined&&!['balanced','fortress','trade','training'].includes(f.specialty)||f.governorId!==undefined&&f.governorId!==null&&!person(s,f.governorId))fail();
+  }else if(group==='people'){
+    if(!fields(f,['id','name','age','role','injury','stress','x','y','present'],['id','name','age','role','x','y','present'])||f.id!==identity||!person(s,identity)||!text(f.name)||!text(f.role)||!integer(f.age,0,10000)||!position()||typeof f.present!=='boolean'||f.injury!==undefined&&!integer(f.injury,0,100)||f.stress!==undefined&&(!Number.isFinite(f.stress)||f.stress<0||f.stress>100))fail();
+  }else if(group==='enemies'){
+    if(!fields(f,['id','name','faction','x','y','hp','present'],['id','x','y','hp','present'])||f.id!==identity||!text(identity)||!position()||typeof f.present!=='boolean'||!Number.isFinite(f.hp)||f.hp<0||f.hp>100||f.name!==undefined&&!text(f.name)||f.faction!==undefined&&!owner(f.faction))fail();
+  }else if(group==='politics'){
+    if(!fields(f,POLITICAL_FACTS,['id','name'])||f.id!==identity||!s.rivals.some(r=>r.id===identity)||!text(f.name)||f.relation!==undefined&&(!Number.isFinite(f.relation)||Math.abs(f.relation)>100))fail();
+    for(const field of ['truceUntil','tradeUntil','allianceUntil'])if(f[field]!==undefined&&!integer(f[field],0,10020))fail();
+    for(const field of ['allied','alliance'])if(f[field]!==undefined&&typeof f[field]!=='boolean')fail();
+  }else if(group==='directions'){
+    if(!fields(f,['id','appointmentId','kind','source','eventYear','dispatchYear','arrivalYear','direction','recallTarget'],['id','appointmentId','kind','source','eventYear','dispatchYear','arrivalYear','direction'])||f.id!==identity||!text(identity)||!text(f.appointmentId)||!['appoint','revise','remove','recall'].includes(f.kind)||!person(s,f.source)||!integer(f.eventYear,1,memory.year)||!integer(f.dispatchYear,f.eventYear,s.year)||!integer(f.arrivalYear,f.dispatchYear,Math.min(s.year,f.dispatchYear+2))||memory.receivedYear<f.arrivalYear||!fields(f.direction,['priority','risk','budget','cityId'],['priority','risk','budget','cityId'])||!['town','people'].includes(f.direction.priority)||!['cautious','balanced','bold'].includes(f.direction.risk)||!integer(f.direction.budget,0,1000000)||!s.cities.some(c=>c.id===f.direction.cityId))fail();
+    if(f.kind==='recall'?!fields(f.recallTarget,['x','y'],['x','y'])||!integer(f.recallTarget.x,0,s.mapSize-1)||!integer(f.recallTarget.y,0,s.mapSize-1):f.recallTarget!==undefined)fail();
+  }else fail();
+}
+export function validateCharacterDispatch(s,payload){
+  const fail=()=>{throw new Error('Saved character knowledge or dispatch is invalid.');};
+  if(!obj(payload)||Object.keys(payload).some(k=>!['version','source','dispatchYear','terrain','towns','politics'].includes(k))||payload.version!==1||!person(s,payload.source)||!Number.isInteger(payload.dispatchYear)||payload.dispatchYear<1||payload.dispatchYear>s.year||!safeJSON(payload))fail();
+  for(const group of ['terrain','towns','politics']){
+    if(!obj(payload[group])||Object.keys(payload[group]).length>FACT_LIMITS[group])fail();
+    for(const [identity,memory] of Object.entries(payload[group])){validateCharacterFact(s,group,identity,memory,payload.dispatchYear);if(memory.receivedYear>payload.dispatchYear)fail();}
+  }
+  return true;
+}
+export function ensureCharacterKnowledge(s,{validate=false}={}){
+  initializeCharacterKnowledge(s);if(!validate)return;
+  const d=s.characterKnowledge,fail=()=>{throw new Error('Saved character knowledge or dispatch is invalid.');};
+  if(!obj(d)||Object.keys(d).some(k=>!['version','sequence','records','messages','lastDispatchYear'].includes(k))||d.version!==1||!Number.isSafeInteger(d.sequence)||d.sequence<0||!obj(d.records)||Object.keys(d.records).length>s.people.length||!Array.isArray(d.messages)||d.messages.length>s.people.length||!Number.isInteger(d.lastDispatchYear)||d.lastDispatchYear<0||d.lastDispatchYear>s.year||!safeJSON(d))fail();
+  for(const [id,record] of Object.entries(d.records)){
+    if(!person(s,id)||!obj(record)||Object.keys(record).length!==CHARACTER_GROUPS.length||Object.keys(record).some(g=>!CHARACTER_GROUPS.includes(g)))fail();
+    for(const group of CHARACTER_GROUPS){
+      if(!obj(record[group])||Object.keys(record[group]).length>FACT_LIMITS[group]||group==='terrain'&&Object.keys(record[group]).length>s.map.length)fail();
+      for(const [identity,memory] of Object.entries(record[group]))validateCharacterFact(s,group,identity,memory);
+    }
+  }
+  const recipients=new Set(),ids=new Set();
+  for(const m of d.messages){
+    if(!obj(m)||Object.keys(m).some(k=>!['id','recipient','source','eventYear','dispatchYear','arrivalYear','payload'].includes(k))||typeof m.id!=='string'||m.id.length>100||ids.has(m.id)||!person(s,m.recipient)||recipients.has(m.recipient)||!person(s,m.source)||!Number.isInteger(m.eventYear)||m.eventYear<1||!Number.isInteger(m.dispatchYear)||m.eventYear>m.dispatchYear||m.dispatchYear>s.year||!Number.isInteger(m.arrivalYear)||m.arrivalYear<m.dispatchYear||m.arrivalYear>m.dispatchYear+2||m.payload?.source!==m.source||m.payload?.dispatchYear!==m.dispatchYear)fail();
+    validateCharacterDispatch(s,m.payload);recipients.add(m.recipient);ids.add(m.id);
+  }
+}
+
 export function personLocation(s,id){
   const p=person(s,id);if(p?.role==='Deceased'&&p.deathLocation)return p.deathLocation;
   const army=s.armies.find(a=>a.leaderId===id);if(army)return army;
@@ -135,6 +339,7 @@ function settle(s,t,text){
     const seq=++k.sequence;
     for(const p of patches){apply(k,p,seq);mark(k,p,s.year,t.source,seq);}
     for(const p of patches)if(p.path.length===3&&p.path[0]==='appointments'&&p.path[1]==='orders'&&p.present&&p.value.status==='pending'&&!t.before.appointments?.orders[p.path[2]])reconcileSentDirection(k,p.value,seq);
+    if(s.characterKnowledge)refreshRulerPolitics(s);
     appendLog(k,entries);
   }
   t.before=after;
@@ -181,10 +386,10 @@ export function knowledgeLabel(s,group,id){
   const o=s.knowledge?.observed?.[`${group}:${id}`];
   return o?`${o.source==='Eyewitness'?'Observed':'Last reported'} Year ${o.year} · ${o.source==='Eyewitness'?'eyewitness':person(s,o.source)?.name||o.source} · ${o.year<s.year?'may have changed':'dated account'}`:'';
 }
-export function directionEstimate(s,personId){
+export function directionEstimate(s,personId,{urgent=false}={}){
   const view=knowledgeView(s),location=personLocation(view,personId),ruler=view.armies.find(a=>a.leaderId===s.ruler);
-  const delay=ruler&&location&&distance(ruler,location)<=2?0:person(view,personId)?.injury>=2?2:1;
-  return {arrivalYear:s.year+delay,delay,cost:0};
+  const delay=urgent?0:ruler&&location&&distance(ruler,location)<=2?0:person(view,personId)?.injury>=2?2:1;
+  return {arrivalYear:s.year+delay,delay,cost:urgent?10:0,...(urgent?{urgent:true}:{})};
 }
 export function requestAccount(s,id,urgent=false){
   const a=s.appointments?.items.find(a=>a.id===id),cost=urgent?10:5;
