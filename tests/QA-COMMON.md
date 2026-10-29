@@ -75,3 +75,11 @@ The first local capture browser check timed out on a disabled Inspect control;
 its focused rerun passed. The full campaign suite is repeated before acceptance.
 No timeout or gameplay assertion is weakened. Full remote CI on the final head
 and independent review remain the gate; earlier runs do not certify later fixes.
+
+A further corruption probe removed the optional character extension while leaving
+modern immutable directions. Reload accepted it with a clock below those stored
+payloads, causing delivery to fail. Missing-domain migration now restores the
+causal clock from persisted direction metadata (including the ruler cache), without
+receiving a pending message or observing the actual world. Existing malformed
+clocks still fail validation. Regression coverage includes pending/delivered
+orders, repeated reload, paired unseen changes and invalid numeric counters.
