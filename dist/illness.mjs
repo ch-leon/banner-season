@@ -20,7 +20,8 @@ export function validIllness(h, year) {
     || !STAGES.has(h.stage) || !PLANS.has(h.plan)
     || !integer(h.onsetYear, 1, year) || !integer(h.changedYear, h.onsetYear, year)
     || h.resolveYear !== h.onsetYear + 2 || h.resolveYear > 10002) return false;
-  if (h.stage === 'exposed') return h.changedYear === h.onsetYear && h.plan !== 'care';
+  if (h.stage === 'exposed') return h.plan === 'none' ? h.changedYear === h.onsetYear
+    : h.plan === 'rest' && h.changedYear < h.resolveYear;
   if (h.stage === 'ill') return h.changedYear === h.onsetYear + 1 && h.plan !== 'care';
   if (h.stage === 'treated') return h.plan === 'care' && h.changedYear < h.resolveYear;
   if (h.stage === 'fatal') return h.plan !== 'care' && h.changedYear >= h.resolveYear;
@@ -38,7 +39,7 @@ export function illnessOutlook(s, p) {
   // Presentation clocks describe this dated snapshot. They neither advance it
   // nor imply that its unreceived continuation is still available to influence.
   const outcomeYear = !h ? null : h.stage === 'treated' ? h.changedYear + 1
-    : h.stage === 'exposed' && h.plan === 'rest' ? h.onsetYear + 1 : h.resolveYear;
+    : h.stage === 'exposed' && h.plan === 'rest' ? h.changedYear + 1 : h.resolveYear;
   const outcomeUnconfirmed = active && s.year >= outcomeYear;
   const progressionUnconfirmed = h?.stage === 'exposed' && h.plan === 'none' && s.year >= h.onsetYear + 1;
   const overdue = outcomeUnconfirmed || progressionUnconfirmed;
@@ -62,7 +63,8 @@ export function planIllnessCare(s, p, kind) {
   if (s.campaign?.ended || !eligible(p) || !activeIllness(p) || !validIllness(h, s.year)
     || !['rest', 'care'].includes(kind) || s.year >= h.resolveYear
     || h.plan === 'care' || kind === 'rest' && h.plan !== 'none') return false;
-  p.illness = {...h, plan:kind, ...(kind === 'care' ? {stage:'treated', changedYear:s.year} : {})};
+  p.illness = {...h, plan:kind, ...(kind === 'care' ? {stage:'treated', changedYear:s.year}
+    : h.stage === 'exposed' ? {changedYear:s.year} : {})};
   return true;
 }
 

@@ -37,3 +37,12 @@ export function earlyCareOutcomePair(plan='care'){
  E.observe(hidden,()=>E.resolveDeath(hidden,'ren','battle'),{source:'ren',location:a,report:false});
  return [s,hidden];
 }
+
+// Public annual/reconciliation path for a warning paused by rebellion. Only the
+// initial strain/grievance setup and quiet starting rivals are declared fixtures.
+export function reconciledRestFixture(){
+ const s=E.fresh({fog:false,actions:4,seed:614923});s.enemies=[];
+ for(const r of s.rivals)r.truceUntil=1000;E.startKnowledge(s);
+ E.observe(s,()=>Object.assign(E.person(s,'ren'),{stress:74,resentment:100,warned:true,warningYear:1}),{remote:false});
+ E.endYear(s);resolveIllnessEvent(s);E.endYear(s);resolveIllnessEvent(s);return s;
+}

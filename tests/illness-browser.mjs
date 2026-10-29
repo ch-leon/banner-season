@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import * as E from '../dist/engine.mjs';
-import {delayedIllnessOutcomePair,earlyCareOutcomePair} from './illness-fixtures.mjs';
+import {delayedIllnessOutcomePair,earlyCareOutcomePair,reconciledRestFixture} from './illness-fixtures.mjs';
 import {seedRegressionPreferences,resumeCampaign,closeCampaignDialogs,openPanel,revealAction} from './campaign-navigation.mjs';
 
 // Mechanism fixtures declare quiet NPCs, funded care and induced strain. These
@@ -76,6 +76,9 @@ try{
  });
  await check('mobile early paid care and rest expire at Year 3 without claiming survival or waiting until the hard Year 4 deadline',async()=>{
   for(const plan of ['care','rest']){const pair=earlyCareOutcomePair(plan);const render=async s=>{await install(s);await inspect('ren');const relative=await page.locator('#dialog-content').innerText();assert.match(relative,/expected outcome year was Year 3/);assert.match(relative,/does not confirm present recovery or survival/);assert.ok(!/next year|before ending|new illness rest plan costs/i.test(await page.locator('#dialog-content section[data-illness-person="ren"]').innerText()));await action('yearDialog');const annual=await page.locator('#dialog-content').innerText();assert.ok(!annual.includes('Inspect care choices'));return {relative,annual,prose:await chronicle()};};assert.deepEqual(await render(pair[0]),await render(pair[1]));await reload();await inspect('ren');assert.match(await page.locator('#dialog-content').innerText(),/expected outcome year was Year 3/);await bounded();}
+ });
+ await check('mobile reconciliation and paid rest date a resumed exposure from the actual decision year',async()=>{
+  await page.setViewportSize({width:390,height:844});await install(reconciledRestFixture());const before=await state();assert.equal(person(before,'ren').role,'Rebel');await inspect('ren');await action('resolveClaim','ren','pardon');assert.equal((await state()).gold,before.gold-20);await inspect('ren');await action('recover','ren','rest');let s=await state();assert.equal(s.court,before.court-2);assert.equal(person(s,'ren').illness.changedYear,3);await inspect('ren');const health=await page.locator('#dialog-content section[data-illness-person="ren"]').innerText();assert.match(health,/recovery is expected in Year 4/);assert.match(health,/last changed Year 3/);assert.ok(!health.includes('outcome awaits an updated account'));await bounded();await page.screenshot({path:'/tmp/banner-illness-reconciled-rest-mobile.png'});await reload();assert.equal(person(await state(),'ren').illness.changedYear,3);await advance();s=await state();assert.equal(person(s,'ren').illness.stage,'recovered');assert.equal(person(s,'ren').illness.changedYear,4);await reload();assert.equal(person(await state(),'ren').illness.stage,'recovered');
  });
  assert.deepEqual(errors,[]);assert.equal(results.filter(r=>!r.passed).length,0,JSON.stringify(results.filter(r=>!r.passed)));
 }finally{await browser.close();}

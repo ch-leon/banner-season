@@ -218,3 +218,23 @@ test('dated outlooks depend only on received records and never disclose the hidd
   a.year=b.year=4;a.people[0].illness={stage:'fatal',onsetYear:2,changedYear:4,resolveYear:4,plan:'none'};a.people[0].role='Deceased';b.people[0].illness={stage:'recovered',onsetYear:2,changedYear:4,resolveYear:4,plan:'rest'};
   const beforeA=copy(a),beforeB=copy(b),recordBefore=copy(recorded);assert.deepEqual(illnessOutlook(a,recorded),illnessOutlook(b,copy(recorded)));assert.equal(illnessOutlook(a,recorded).overdue,true);assert.deepEqual(a,beforeA);assert.deepEqual(b,beforeB);assert.deepEqual(recorded,recordBefore);
 });
+
+test('rest arranged after a paused warning dates its actual decision and predicts the following annual recovery',()=>{
+  for(const seed of [1,614923]){
+    const s=fixture({seed});s.year=2;expose(s);hero(s).role='Rebel';s.year=3;
+    const paused=copy(s);assert.deepEqual(advanceIllness(s,hero(s)),{changed:false,death:false});assert.deepEqual(s,paused);
+    hero(s).role='Child';assert.equal(planIllnessCare(s,hero(s),'rest'),true);
+    assert.deepEqual(hero(s).illness,{stage:'exposed',onsetYear:2,changedYear:3,resolveYear:4,plan:'rest'});assert.equal(validIllness(hero(s).illness,s.year),true);
+    const outlook=illnessOutlook(s,hero(s));assert.equal(outlook.outcomeYear,4);assert.equal(outlook.resolveYear,4);assert.equal(outlook.overdue,false);assert.match(outlook.description,/recovery is expected in Year 4/);
+    const decided=copy(s);assert.equal(planIllnessCare(s,hero(s),'rest'),false);assert.deepEqual(advanceIllness(s,hero(s)),{changed:false,death:false});assert.deepEqual(s,decided);
+    const loaded=JSON.parse(JSON.stringify(s)),rng=s.rng;assert.deepEqual(resolve(s),{changed:true,death:false});assert.deepEqual(resolve(loaded),{changed:true,death:false});assert.equal(s.year,4);assert.equal(hero(s).illness.stage,'recovered');assert.equal(hero(s).illness.changedYear,4);assert.equal(s.rng,rng);assert.deepEqual(s,loaded);
+  }
+});
+
+test('warning validation preserves old early-rest records and accepts only genuine pre-deadline rest timestamps',()=>{
+  const old={stage:'exposed',onsetYear:2,changedYear:2,resolveYear:4,plan:'rest'},late={...old,changedYear:3};
+  assert.equal(validIllness(old,2),true);assert.equal(validIllness(old,4),true);assert.equal(validIllness(late,3),true);assert.equal(validIllness(late,4),true);
+  for(const h of [{...old,changedYear:1},{...old,changedYear:4},{...old,changedYear:5},{...late,plan:'none'},{...late,plan:'care'}])assert.equal(validIllness(h,5),false,JSON.stringify(h));
+  const s=fixture();s.year=2;hero(s).illness=copy(old);assert.equal(illnessOutlook(s,hero(s)).outcomeYear,3);assert.equal(illnessOutlook(s,hero(s)).overdue,false);
+  s.year=3;assert.equal(illnessOutlook(s,hero(s)).overdue,true);hero(s).illness=copy(late);assert.equal(illnessOutlook(s,hero(s)).outcomeYear,4);assert.equal(illnessOutlook(s,hero(s)).overdue,false);
+});

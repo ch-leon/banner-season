@@ -71,7 +71,7 @@ fields, even when stale. Legitimate delayed or out-of-order evidence stays loada
 | Death/succession and old mortality | Prepared/unprepared/minor/absent heirs; remote death and cleanup; independent wound risk, battle-death identity and legacy nonfatal checks |
 | Save safety | Actual, memory, full-person, scalar/future patch corruption; browser import atomicity and Continue/reload |
 | Bounded simulations | 12 five-year declared mechanism traces, with every annual snapshot compared against a migrated copy |
-| Visible journey | Ten desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
+| Visible journey | Eleven desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
 
 ```sh
 npm ci --ignore-scripts
@@ -106,3 +106,8 @@ or rest action before departure. New model/mobile paired-world regressions requi
 identical received guidance and prose for unreceived fatal/recovered outcomes,
 absolute dates, no new care window, and reload safety. This is a replacement
 acceptance gate; implementation evidence is not an independent PASS.
+
+A one-year rebellion pause can be followed by public reconciliation and new rest.
+The rest decision now updates its own changed year, so expected recovery is the
+following transition; older early-rest snapshots remain valid. A public-action
+model/mobile regression covers this resumption without changing mortality rates.

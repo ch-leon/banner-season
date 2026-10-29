@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../dist/engine.mjs';
-import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair} from './illness-fixtures.mjs';
+import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair,reconciledRestFixture} from './illness-fixtures.mjs';
 const local=(s,f)=>E.observe(s,f,{remote:false});
 const h=(s,id='hana')=>E.person(s,id);
 const copy=s=>structuredClone(s);
@@ -148,4 +148,11 @@ test('delayed exposure arriving at the outcome year never presents a new future 
 });
 test('early care and rest use the actual expected recovery year without revealing unreceived survival',()=>{
  for(const plan of ['care','rest']){const [alive,dead]=earlyCareOutcomePair(plan);assert.equal(alive.year,3);assert.equal(h(alive,'ren').illness.stage,'recovered');assert.equal(h(dead,'ren').role,'Deceased');for(const s of [alive,dead]){const view=E.knowledgeView(s),record=h(view,'ren'),outlook=E.illnessOutlook(view,record);assert.equal(record.illness.plan,plan);assert.equal(outlook.outcomeYear,3);assert.equal(outlook.resolveYear,4);assert.equal(outlook.overdue,true);assert.match(outlook.description,/expected outcome year was Year 3/);assert.ok(!/next year|before ending|arrange care/i.test(outlook.description));valid(s);}assert.deepEqual(h(E.knowledgeView(alive),'ren'),h(E.knowledgeView(dead),'ren'));}
+});
+
+
+test('public reconciliation and newly paid late rest retain their actual decision year and recovery date',()=>{
+ const s=reconciledRestFixture();assert.equal(s.year,3);assert.equal(h(s,'ren').role,'Rebel');assert.equal(h(s,'ren').illness.stage,'exposed');assert.equal(h(s,'ren').illness.changedYear,2);const gold=s.gold,court=s.court;
+ assert.equal(local(s,()=>E.resolveClaim(s,'ren','pardon')),true);assert.equal(s.gold,gold-20);assert.equal(local(s,()=>E.recover(s,'ren','rest')),true);assert.equal(s.court,court-2);assert.equal(h(s,'ren').illness.changedYear,3);const view=E.illnessOutlook(E.knowledgeView(s),h(E.knowledgeView(s),'ren'));assert.equal(view.outcomeYear,4);assert.equal(view.overdue,false);valid(s);
+ const loaded=E.migrate(s);assert.equal(h(loaded,'ren').illness.changedYear,3);advanceIllnessYear(loaded);assert.equal(h(loaded,'ren').illness.stage,'recovered');assert.equal(h(loaded,'ren').illness.changedYear,4);valid(loaded);
 });

@@ -407,7 +407,7 @@ violence, regency, calendar redesign and later household goals are not included.
 | Persistence and corruption | Optional additive illness record; no live reconstruction; actual/memory/future malformed values rejected; nested health patches forbidden; atomic browser import preservation and reload at every stage |
 | Mortality and succession | Common atomic death, physically present adult inheritance or permanent defeat, no minor rescue; annual pause before income/AP refresh; no teleported replacement commander |
 | Existing rules | Legacy survival nonfatal; enemy difficulty independent; independent wound/battle/age/ruin rules remain; healthy peaceful people have no arbitrary annual death roll |
-| Visible evidence | Ten desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
+| Visible evidence | Eleven desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
 
 Pure domain tests cover matched seeds, forecasts, validation, cooldown and retry
 invariants. Integration tests cover costs, all four roles, personal inheritance,
@@ -424,3 +424,8 @@ paired hidden outcomes and unchanged actual due-year mortality. The intervening
 implementation corrections also preserve wound recovery after a care plan and
 the existing 17→18 inheritance threshold. Only the final replacement head is a
 valid target for the next independent review.
+
+A one-year rebellion pause can be followed by public reconciliation and new rest.
+The rest decision now updates its own changed year, so expected recovery is the
+following transition; older early-rest snapshots remain valid. A public-action
+model/mobile regression covers this resumption without changing mortality rates.
