@@ -23,24 +23,57 @@ function world(s){
 function unpack(data){const out=clone(data);for(const k of COLLECTIONS)if(obj(out[k]))out[k]=Object.values(out[k]);if(out.appointments)for(const k of ['items','orders'])out.appointments[k]=Object.values(out.appointments[k]);return out;}
 function diff(a,b,path=[],out=[]){
   if(equal(a,b))return out;
-  if(obj(a)&&obj(b))for(const k of new Set([...Object.keys(a),...Object.keys(b)]))diff(a[k],b[k],[...path,k],out);
+  if(path.length===1&&path[0]==='map'&&Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((t,i)=>coordinate(t)===coordinate(b[i])))for(let i=0;i<a.length;i++)diff(a[i],b[i],[...path,String(i)],out);
+  else if(obj(a)&&obj(b))for(const k of new Set([...Object.keys(a),...Object.keys(b)]))diff(a[k],b[k],[...path,k],out);
   else out.push({path,present:b!==undefined,...(b!==undefined?{value:clone(b)}:{})});
   return out;
 }
 function put(data,p){
   let target=data;
-  for(const part of p.path.slice(0,-1)){if(!obj(target[part]))target[part]={};target=target[part];}
+  for(const part of p.path.slice(0,-1)){if(!obj(target[part])&&!Array.isArray(target[part]))target[part]={};target=target[part];}
   if(p.present)target[p.path.at(-1)]=clone(p.value);else delete target[p.path.at(-1)];
 }
 function apply(k,p,seq){
   if(p.path.length===1&&p.path[0]==='gold'&&Number.isFinite(p.delta)){k.state.gold+=p.delta;return;}
+  if(p.path.length===1&&p.path[0]==='map'&&p.present&&Array.isArray(p.value)){
+    for(const patch of mapScalarPatches(k,p))apply(k,patch,seq);return;
+  }
+  if(p.path.length===1&&p.path[0]==='explored'&&p.present&&Array.isArray(p.value))p={...p,value:[...new Set([...k.state.explored,...p.value])]};
   // A late message must never replace a later eyewitness account, including a parent object.
-  if(k.stamps.some(x=>x.seq>seq&&(pathPrefix(x.path,p.path)||pathPrefix(p.path,x.path))))return;
+  if(p.path[0]!=='explored'&&k.stamps.some(x=>x.seq>seq&&(pathPrefix(x.path,p.path)||pathPrefix(p.path,x.path))))return;
   if(p.path.length===1&&p.path[0]==='log')return;
   put(k.state,p);
   k.stamps=k.stamps.filter(x=>!pathPrefix(p.path,x.path));
   const existing=k.stamps.find(x=>equal(x.path,p.path));if(existing)existing.seq=seq;else k.stamps.push({path:p.path,seq});
 }
+function mapScalarPatches(k,p){
+  if(p.path.length!==1||p.path[0]!=='map'||!p.present||!Array.isArray(p.value))return [p];
+  const positions=new Map(k.state.map.map((t,i)=>[coordinate(t),String(i)])),patches=[];
+  for(const t of p.value){const index=positions.get(coordinate(t));if(index===undefined)continue;for(const field of ['terrain','road'])if(Object.hasOwn(t,field))patches.push({path:['map',index,field],present:true,value:t[field]});}
+  return patches;
+}
+function coveringSequence(k,path){return Math.max(0,...k.stamps.filter(stamp=>pathPrefix(stamp.path,path)).map(stamp=>stamp.seq));}
+function fieldSequences(s,group,id,facts){
+  if(!s.knowledge)return undefined;
+  return Object.fromEntries(Object.keys(facts).map(field=>[field,coveringSequence(s.knowledge,[group,id,field])]));
+}
+function priorRulerSequence(s){
+  let maximum=-1;
+  const read=memory=>{for(const seq of Object.values(memory.rulerSeqs||{}))if(Number.isSafeInteger(seq)&&seq>=0)maximum=Math.max(maximum,seq);};
+  for(const record of Object.values(s.characterKnowledge?.records||{}))for(const group of CHARACTER_GROUPS)for(const memory of Object.values(record[group]))read(memory);
+  const payloads=[...(s.appointments?.orders||[]).map(o=>o.intelligence),...(s.characterKnowledge?.messages||[]).map(m=>m.payload)];
+  for(const payload of payloads)if(payload)for(const group of ['terrain','towns','politics'])for(const memory of Object.values(payload[group]||{}))read(memory);
+  return maximum;
+}
+function recordView(record,{includeAbsent=false}={}){
+  const out={observed:{}};
+  for(const group of CHARACTER_GROUPS){
+    out[group==='politics'?'rivals':group]=Object.values(record[group]).filter(m=>includeAbsent||group!=='enemies'||m.facts.present!==false).map(m=>clone(m.facts));
+    out.observed[group]=Object.fromEntries(Object.entries(record[group]).map(([identity,{year,seq,source,receivedYear}])=>[identity,{year,seq,source,receivedYear}]));
+  }
+  return out;
+}
+function memoriesView(memory){return memory?{heirId:memory.heirId,generation:memory.generation,year:memory.year,...recordView(memory.records,{includeAbsent:true})}:null;}
 function appendLog(k,entries){
   for(const entry of [...entries].reverse())if(!k.state.log.some(x=>equal(x,entry)))k.state.log.unshift(clone(entry));
   k.state.log=k.state.log.slice(0,2000);
@@ -58,12 +91,25 @@ function characterPosition(s,id){
   return personLocation(s,id);
 }
 function characterSequence(s){return ++s.characterKnowledge.sequence;}
-function recordCharacterFact(s,id,group,identity,facts,{year=s.year,seq=null,source=id,receivedYear=s.year}={}){
+function recordCharacterFact(s,id,group,identity,facts,{year=s.year,seq=null,source=id,receivedYear=s.year,rulerSeqs}={}){
   const d=s.characterKnowledge,record=d.records[id]??=emptyCharacter(),old=record[group][identity];
-  if(seq!==null&&old&&old.seq>seq)return;
-  if(seq===null&&old&&old.year===year&&equal(old.facts,facts))return;
-  if(seq!==null&&old&&old.seq===seq&&equal(old.facts,facts))return;
-  record[group][identity]={facts:clone(facts),year,seq:seq??characterSequence(s),source,receivedYear};
+  if(old&&(seq!==null&&old.seq>seq||old.year===year&&equal(old.facts,facts))){
+    // Re-observing unchanged facts can supply newer causal evidence without
+    // manufacturing a new character event or dating a received fact as current.
+    const dominates=rulerSeqs&&Object.keys(old.facts).every(field=>Object.hasOwn(facts,field)&&(rulerSeqs[field]??-1)>=(old.rulerSeqs?.[field]??-1));
+    let advanced=false;
+    if(rulerSeqs)for(const [field,stamp] of Object.entries(rulerSeqs))if(stamp>(old.rulerSeqs?.[field]??-1)){
+      old.facts[field]=clone(facts[field]);(old.rulerSeqs??={})[field]=stamp;
+      old.year=Math.min(old.year,year);old.receivedYear=Math.max(old.receivedYear,receivedYear);advanced=true;
+    }
+    if(advanced&&dominates){old.source=source;old.year=year;}
+    return;
+  }
+  facts=clone(facts);rulerSeqs=rulerSeqs?clone(rulerSeqs):undefined;
+  if(old?.rulerSeqs)for(const [field,stamp] of Object.entries(old.rulerSeqs))if(stamp>(rulerSeqs?.[field]??-1)){
+    facts[field]=clone(old.facts[field]);(rulerSeqs??={})[field]=stamp;year=Math.min(year,old.year);source=old.source;
+  }
+  record[group][identity]={facts,year,seq:seq??characterSequence(s),source,receivedYear,...(rulerSeqs?{rulerSeqs}:{})};
   const entries=Object.entries(record[group]),limit=group==='terrain'?Math.min(s.map.length,FACT_LIMITS.terrain):FACT_LIMITS[group];
   if(entries.length>limit){entries.sort((a,b)=>a[1].seq-b[1].seq||a[0].localeCompare(b[0]));for(const [key] of entries.slice(0,entries.length-limit))delete record[group][key];}
 }
@@ -71,6 +117,7 @@ function recordCharacterFact(s,id,group,identity,facts,{year=s.year,seq=null,sou
 export function initializeCharacterKnowledge(s,{newCampaign=false}={}){
   if(s.characterKnowledge===undefined){
     s.characterKnowledge={version:1,sequence:0,records:{},messages:[],lastDispatchYear:0};
+    if(Number.isSafeInteger(s.knowledge?.memories?.sequence))s.characterKnowledge.sequence=Math.max(0,s.knowledge.memories.sequence);
     // An additive import may still contain immutable modern dispatches even if
     // its optional character records were omitted. Preserve their causal clock
     // before accepting receipt; the payload itself is not learned until arrival.
@@ -119,20 +166,26 @@ export function observeCharacterKnowledge(s,id,{politics=false}={}){
   initializeCharacterKnowledge(s);const observer=person(s,id),location=characterPosition(s,id);
   if(observer.role==='Deceased'||!location)return false;
   const record=s.characterKnowledge.records[id]??=emptyCharacter();
-  for(const t of s.map)if(distance(location,t)<=2)recordCharacterFact(s,id,'terrain',coordinate(t),pick(t,['x','y','terrain','road']));
-  for(const c of s.cities)if(distance(location,c)<=2)recordCharacterFact(s,id,'towns',c.id,pick(c,['id','name','x','y',...TOWN_FACTS]));
+  const rulerSeq=s.knowledge?++s.knowledge.sequence:null;
+  const evidence=facts=>rulerSeq===null?{}:{rulerSeqs:Object.fromEntries(Object.keys(facts).map(field=>[field,rulerSeq]))};
+  const remember=(group,identity,facts)=>recordCharacterFact(s,id,group,identity,facts,evidence(facts));
+  for(const t of s.map)if(distance(location,t)<=2)remember('terrain',coordinate(t),pick(t,['x','y','terrain','road']));
+  for(const c of s.cities)if(distance(location,c)<=2)remember('towns',c.id,pick(c,['id','name','x','y',...TOWN_FACTS]));
   for(const group of ['people','enemies']){
     const actual=new Map(s[group].map(item=>[item.id,item]));
     for(const item of s[group]){
       const at=group==='people'?characterPosition(s,item.id):item;
       if(!at||distance(location,at)>2)continue;
       const facts=group==='people'?{...pick(item,['id','name','age','role','injury','stress']),x:at.x,y:at.y,present:true}:{...pick(item,['id','name','faction','x','y','hp']),present:true};
-      recordCharacterFact(s,id,group,item.id,facts);
+      remember(group,item.id,facts);
     }
     for(const [identity,memory] of Object.entries(record[group])){
       if(memory.facts.present===false||distance(location,memory.facts)>2)continue;
       const current=actual.get(identity),at=current&&(group==='people'?characterPosition(s,identity):current);
-      if(!at||distance(location,at)>2)recordCharacterFact(s,id,group,identity,{...memory.facts,present:false});
+      if(!at||distance(location,at)>2){
+        const rulerSeqs=rulerSeq===null?memory.rulerSeqs:{...memory.rulerSeqs,present:rulerSeq};
+        recordCharacterFact(s,id,group,identity,{...memory.facts,present:false},{rulerSeqs});
+      }
     }
   }
   if(politics&&id===s.ruler)refreshRulerPolitics(s,{allowCreationState:!s.knowledge});
@@ -143,23 +196,20 @@ function refreshRulerPolitics(s,{allowCreationState=false}={}){
   const rivals=known?Object.values(known):allowCreationState?s.rivals:[];
   for(const r of rivals||[]){
     const stamp=s.knowledge?.observed?.[`rivals:${r.id}`];
-    recordCharacterFact(s,s.ruler,'politics',r.id,pick(r,POLITICAL_FACTS),{year:stamp?.year??s.year,source:stamp?.source&&person(s,stamp.source)?stamp.source:s.ruler});
+    const facts=pick(r,POLITICAL_FACTS);
+    recordCharacterFact(s,s.ruler,'politics',r.id,facts,{year:stamp?.year??s.year,source:stamp?.source&&person(s,stamp.source)?stamp.source:s.ruler,rulerSeqs:fieldSequences(s,'rivals',r.id,facts)});
   }
   // The already received ruler projection is also the source of shared town
   // facts, including an older campaign's explicit knowledge starting snapshot.
   for(const c of Object.values(s.knowledge?.state?.cities||{})){
     const stamp=s.knowledge.observed?.[`cities:${c.id}`];
-    recordCharacterFact(s,s.ruler,'towns',c.id,pick(c,['id','name','x','y',...TOWN_FACTS]),{year:stamp?.year??s.year,source:stamp?.source&&person(s,stamp.source)?stamp.source:s.ruler});
+    const facts=pick(c,['id','name','x','y',...TOWN_FACTS]);
+    recordCharacterFact(s,s.ruler,'towns',c.id,facts,{year:stamp?.year??s.year,source:stamp?.source&&person(s,stamp.source)?stamp.source:s.ruler,rulerSeqs:fieldSequences(s,'cities',c.id,facts)});
   }
 }
 /** Pure clones; unknown data is empty, never filled from current world truth. */
 export function characterKnowledgeView(s,id){
-  const record=s.characterKnowledge?.records?.[id]||emptyCharacter(),out={observed:{}};
-  for(const group of CHARACTER_GROUPS){
-    out[group==='politics'?'rivals':group]=Object.values(record[group]).filter(m=>group!=='enemies'||m.facts.present!==false).map(m=>clone(m.facts));
-    out.observed[group]=Object.fromEntries(Object.entries(record[group]).map(([identity,{year,seq,source,receivedYear}])=>[identity,{year,seq,source,receivedYear}]));
-  }
-  return out;
+  return recordView(s.characterKnowledge?.records?.[id]||emptyCharacter());
 }
 export function captureCharacterDispatch(s,source){
   initializeCharacterKnowledge(s);if(!person(s,source))throw new Error('Unknown dispatch source.');
@@ -204,11 +254,15 @@ export function syncCharacterMessages(s,{dispatch=false}={}){
   }
   if(dispatch)d.lastDispatchYear=s.year;
 }
-function validateCharacterFact(s,group,identity,memory,ceiling=s.year){
+function validateCharacterFact(s,group,identity,memory,ceiling=s.year,{sequenceCeiling=s.characterKnowledge?.sequence,rulerCeiling=s.knowledge?.sequence}={}){
   const fail=()=>{throw new Error('Saved character knowledge or dispatch is invalid.');};
-  const d=s.characterKnowledge,integer=(x,min=0,max=10000)=>Number.isInteger(x)&&x>=min&&x<=max;
+  const integer=(x,min=0,max=10000)=>Number.isInteger(x)&&x>=min&&x<=max;
   const fields=(value,allowed,required=[])=>obj(value)&&Object.keys(value).every(key=>allowed.includes(key))&&required.every(key=>Object.hasOwn(value,key));
-  if(!fields(memory,['facts','year','seq','source','receivedYear'],['facts','year','seq','source','receivedYear'])||!integer(memory.year,1,ceiling)||!Number.isSafeInteger(memory.seq)||memory.seq<0||d&&memory.seq>d.sequence||!person(s,memory.source)||!integer(memory.receivedYear,memory.year,s.year)||!obj(memory.facts))fail();
+  if(!fields(memory,['facts','year','seq','source','receivedYear','rulerSeqs'],['facts','year','seq','source','receivedYear'])||!integer(memory.year,1,ceiling)||!Number.isSafeInteger(memory.seq)||memory.seq<0||sequenceCeiling!==undefined&&memory.seq>sequenceCeiling||!person(s,memory.source)||!integer(memory.receivedYear,memory.year,s.year)||!obj(memory.facts))fail();
+  if(memory.rulerSeqs!==undefined){
+    if(!obj(memory.rulerSeqs)||Object.keys(memory.rulerSeqs).length>Object.keys(memory.facts).length)fail();
+    for(const [field,seq] of Object.entries(memory.rulerSeqs))if(!Object.hasOwn(memory.facts,field)||memory.facts[field]!==null&&typeof memory.facts[field]==='object'||!Number.isSafeInteger(seq)||seq<0||rulerCeiling!==undefined&&seq>rulerCeiling)fail();
+  }
   const f=memory.facts,text=x=>typeof x==='string'&&x.length>0&&x.length<=300,position=()=>integer(f.x,0,s.mapSize-1)&&integer(f.y,0,s.mapSize-1);
   const owner=x=>['you','neutral','bandits',...s.rivals.map(r=>r.id),...s.people.map(p=>`rebel-${p.id}`)].includes(x);
   if(group==='terrain'){
@@ -270,18 +324,65 @@ export function locallyKnown(s,location){
 export function remotePerson(s,id){return Boolean(s.knowledge&&id!==s.ruler&&!locallyKnown(s,personLocation(s,id)));}
 export function startKnowledge(s){
   if(s.knowledge)return;
-  s.knowledge={version:1,sequence:0,state:world(s),stamps:[],reports:[],requests:[],observed:{}};
-  for(const group of ['people','armies','enemies','cities'])for(const item of s[group])s.knowledge.observed[`${group}:${item.id}`]={year:s.year,source:'Household record',seq:0};
+  // A deliberately restarted projection establishes a new baseline after any
+  // surviving old anchors; those memories cannot outrank its starting record.
+  const sequence=priorRulerSequence(s)+1;
+  if(!Number.isSafeInteger(sequence))throw new Error('Saved knowledge clock is exhausted.');
+  s.knowledge={version:1,sequence,state:world(s),stamps:[...COLLECTIONS,'map'].map(group=>({path:[group],seq:sequence})),reports:[],requests:[],observed:{}};
+  for(const group of ['people','armies','enemies','cities'])for(const item of s[group])s.knowledge.observed[`${group}:${item.id}`]={year:s.year,source:'Household record',seq:sequence};
 }
 export function knowledgeView(s){
   if(!s.knowledge?.state)return s;
   const out=unpack(s.knowledge.state);
   // Calendar, sent directions and selected UI context are the ruler's own information.
   out.year=s.year;out.court=s.court;out.selectedArmy=s.knowledge.selection??s.selectedArmy;if(!out.armies.some(a=>a.id===out.selectedArmy))out.selectedArmy=out.armies.find(a=>a.leaderId===out.ruler)?.id||null;out.rng=s.rng;out.nextId=s.nextId;
-  out.knowledge={version:1,observed:clone(s.knowledge.observed),reports:reportsView(s)};
+  out.knowledge={version:1,observed:clone(s.knowledge.observed),reports:reportsView(s),...(s.knowledge.memories?{memories:memoriesView(s.knowledge.memories)}:{})};
   // Notices are generated exclusively from this projection, never from world truth.
   out.notices=clone(s.notices||[]);out.lastBattle=null;out.lastNpc=[];
   return out;
+}
+/** Transfer only persisted evidence. Unknown contacts remain partial memories,
+ * never synthetic simulation armies or incomplete death/office mutations. */
+export function inheritRulerKnowledge(s,heirId=s.ruler){
+  const k=s.knowledge,record=s.characterKnowledge?.records?.[heirId];
+  if(!k?.state||!record||heirId!==s.ruler)return false;
+  if(k.memories?.heirId===heirId&&k.memories.generation===s.generation)return false;
+  const personal=clone(record),sequence=s.characterKnowledge.sequence;
+  const stack=stacks.get(s)||[];if(stack.length)settle(s,stack.at(-1));
+  const planned=clone(k);
+  planned.memories={version:1,heirId,generation:s.generation,year:s.year,sequence,records:personal};
+  const pending=planned.reports.filter(r=>!r.received),mapPositions=new Map(planned.state.map.map((t,i)=>[coordinate(t),String(i)]));
+  const merge=(memory,field,path,value)=>{
+    let seq=memory.rulerSeqs?.[field];
+    if(seq===undefined){
+      const known=planned.observed[`${path[0]}:${path[1]}`],year=known?.year??planned.state.year;
+      if(memory.year<=year||pending.some(r=>r.patches.some(p=>memory.year<=(p.observedYear??r.eventYear)&&mapScalarPatches(planned,p).some(p=>pathPrefix(p.path,path)||pathPrefix(path,p.path)))))return;
+      seq=++planned.sequence;
+    }
+    applyAndMark(planned,{path,present:true,value},seq,memory.year,memory.source);
+  };
+  for(const [id,memory] of Object.entries(personal.terrain)){
+    const index=mapPositions.get(id);if(index===undefined)continue;
+    for(const field of ['terrain','road'])if(Object.hasOwn(memory.facts,field))merge(memory,field,['map',index,field],memory.facts[field]);
+  }
+  apply(planned,{path:['explored'],present:true,value:Object.keys(personal.terrain).filter(key=>mapPositions.has(key))},planned.sequence);
+  for(const [id,memory] of Object.entries(personal.towns))if(planned.state.cities[id])for(const field of ['name',...TOWN_FACTS]){
+    if(!Object.hasOwn(memory.facts,field))continue;
+    const value=memory.facts[field];
+    if(field==='governorId'&&value!==null&&(!planned.state.people[value]||['Deceased','Rebel','Exiled'].includes(planned.state.people[value].role)))continue;
+    merge(memory,field,['cities',id,field],value);
+  }
+  for(const [id,memory] of Object.entries(personal.enemies))if(planned.state.enemies[id]&&memory.facts.present!==false)for(const field of ['name','faction','x','y','hp'])if(Object.hasOwn(memory.facts,field))merge(memory,field,['enemies',id,field],memory.facts[field]);
+  for(const [id,memory] of Object.entries(personal.people))if(planned.state.people[id]&&planned.state.people[id].role!=='Deceased'&&memory.facts.role!=='Deceased'&&memory.facts.present!==false)for(const field of ['name','age','injury','stress'])if(Object.hasOwn(memory.facts,field))merge(memory,field,['people',id,field],memory.facts[field]);
+  for(const [id,memory] of Object.entries(personal.politics))if(planned.state.rivals[id])for(const field of POLITICAL_FACTS.filter(f=>f!=='id'))if(Object.hasOwn(memory.facts,field))merge(memory,field,['rivals',id,field],memory.facts[field]);
+  // Every promoted field preserves an existing valid entity's required shape;
+  // no person lifecycle, command, office deletion or unknown army is invented.
+  ensureKnowledge({...s,knowledge:planned},{validate:true});
+  Object.assign(k,planned);return true;
+}
+function applyAndMark(k,p,seq,year,source){
+  if(k.stamps.some(x=>x.seq>seq&&(pathPrefix(x.path,p.path)||pathPrefix(p.path,x.path))))return false;
+  apply(k,p,seq);mark(k,p,year,source,seq);return true;
 }
 function mark(k,p,year,source,seq){
   if(COLLECTIONS.has(p.path[0])&&p.path.length>1){const id=`${p.path[0]}:${p.path[1]}`,old=k.observed[id];if(!old||old.seq<=seq)k.observed[id]={year,source,seq};}
@@ -432,6 +533,14 @@ export function ensureKnowledge(s,{validate=false}={}){
   if(!validate)return;
   if(k.state.knowledge||!obj(k.state.people)||!k.state.people[s.ruler]||!Array.isArray(k.state.log)||!Number.isFinite(k.state.gold)||k.state.gold<0)fail();
   for(const group of COLLECTIONS)if(!obj(k.state[group]))fail();
+  if(k.memories!==undefined){
+    const m=k.memories;
+    if(!obj(m)||Object.keys(m).some(key=>!['version','heirId','generation','year','sequence','records'].includes(key))||m.version!==1||!person(s,m.heirId)||!Number.isInteger(m.generation)||m.generation<1||m.generation>s.generation||!Number.isInteger(m.year)||m.year<1||m.year>s.year||!Number.isSafeInteger(m.sequence)||m.sequence<0||s.characterKnowledge&&m.sequence>s.characterKnowledge.sequence||!obj(m.records)||Object.keys(m.records).length!==CHARACTER_GROUPS.length||Object.keys(m.records).some(group=>!CHARACTER_GROUPS.includes(group)))fail();
+    for(const group of CHARACTER_GROUPS){
+      if(!obj(m.records[group])||Object.keys(m.records[group]).length>FACT_LIMITS[group])fail();
+      for(const [id,memory] of Object.entries(m.records[group])){validateCharacterFact(s,group,id,memory,m.year,{sequenceCeiling:m.sequence,rulerCeiling:k.sequence});if(memory.receivedYear>m.year)fail();}
+    }
+  }
   const path=p=>Array.isArray(p)&&p.length>0&&p.length<30&&p.every(x=>typeof x==='string'&&x.length>0&&x.length<300&&!['__proto__','prototype','constructor','knowledge'].includes(x))&&!OMIT.has(p[0])&&Object.hasOwn(k.state,p[0]);
   const date=n=>Number.isInteger(n)&&n>=1&&n<=s.year;
   const ids=new Set();

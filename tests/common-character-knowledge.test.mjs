@@ -243,3 +243,201 @@ test('received direction history has a fixed bound without replacing newer obser
   const before=copy(s.characterKnowledge);assert.doesNotThrow(()=>K.ensureCharacterKnowledge(s,{validate:true}));assert.deepEqual(s.characterKnowledge,before);
   assert.deepEqual(E.migrate(copy(s)).characterKnowledge,s.characterKnowledge);
 });
+
+const heirArmy=s=>s.armies.find(a=>a.leaderId==='ren');
+const knownCedar=s=>E.knowledgeView(s).cities.find(c=>c.id==='cedar-keep');
+function inheritanceFixture(){
+  const s=E.fresh({fog:true,seed:614923});s.enemies=[];s.gold=500;
+  assert.equal(E.recruitArmy(s,'ren','willow-home'),true);assert.equal(E.chooseHeir(s,'ren'),true);
+  E.startKnowledge(s);s.selectedArmy='willow';
+  E.observe(s,()=>{heirArmy(s).x=9;heirArmy(s).y=1;},{source:'ren',location:{x:9,y:1},remote:true,report:false});
+  return s;
+}
+function observeCedar(s,owner,{report=false}={}){
+  E.observe(s,()=>{town(s,'cedar-keep').owner=owner;},{source:'ren',location:{x:9,y:1},remote:true,report});
+}
+function returnHeir(s){
+  E.observe(s,()=>{heirArmy(s).x=1;heirArmy(s).y=7;},{source:'ren',location:{x:9,y:1},remote:true,report:false});
+  K.observeCharacterKnowledge(s,'ren');s.court=1;
+}
+
+test('a physically returned successor inherits witnessed town and terrain facts rather than unseen current truth',()=>{
+  const s=inheritanceFixture();observeCedar(s,'bandits');
+  const rememberedTile=s.map.find(t=>t.x===10&&t.y===1);rememberedTile.terrain='forest';
+  K.observeCharacterKnowledge(s,'ren');const evidence=copy(s.characterKnowledge.records.ren.towns['cedar-keep']);
+  assert.ok(evidence.rulerSeqs.owner>0);assert.equal(knownCedar(s).owner,'cedar');
+  returnHeir(s);observeCedar(s,'cedar');rememberedTile.terrain='water';
+  const changed=copy(s);town(changed,'cedar-keep').owner='neutral';town(changed,'cedar-keep').guard=1;
+  changed.map.find(t=>t.x===10&&t.y===1).terrain='mountain';
+  assert.equal(E.succeed(s),true);assert.equal(E.succeed(changed),true);
+  assert.equal(s.ruler,'ren');assert.equal(knownCedar(s).owner,'bandits');assert.equal(knownCedar(changed).owner,'bandits');
+  assert.equal(E.knowledgeView(s).map.find(t=>t.x===10&&t.y===1).terrain,'forest');
+  assert.ok(E.knowledgeView(s).explored.includes('10,1'));
+  assert.deepEqual(s.knowledge.memories,changed.knowledge.memories);
+  const visible=E.knowledgeView(s).knowledge.memories;
+  assert.deepEqual([visible.heirId,visible.year,visible.generation],['ren',1,2]);
+  assert.equal(visible.towns.find(t=>t.id==='cedar-keep').owner,'bandits');
+  assert.deepEqual(visible.observed.towns['cedar-keep'],{year:evidence.year,seq:evidence.seq,source:evidence.source,receivedYear:evidence.receivedYear});
+  const before=copy(s);assert.equal(K.inheritRulerKnowledge(s),false);assert.deepEqual(s,before);
+  visible.towns[0].owner='neutral';assert.deepEqual(s,before,'Visible memories are immutable clones.');
+  assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+  assert.deepEqual(E.migrate(copy(changed)).knowledge.memories,s.knowledge.memories);
+});
+
+for(const olderReport of [true,false])test(`same-year ${olderReport?'older':'newer'} pending reports retain their original order against inherited observations`,()=>{
+  const s=inheritanceFixture();
+  if(olderReport)observeCedar(s,'neutral',{report:true});
+  observeCedar(s,'bandits');K.observeCharacterKnowledge(s,'ren');
+  const observed=s.characterKnowledge.records.ren.towns['cedar-keep'].rulerSeqs.owner;
+  if(!olderReport)observeCedar(s,'cedar',{report:true});
+  const report=s.knowledge.reports.at(-1);assert.equal(report.eventYear,1);
+  assert.equal(report.seq<observed,olderReport);
+  returnHeir(s);assert.equal(E.succeed(s),true);assert.equal(knownCedar(s).owner,'bandits');
+  const loaded=E.migrate(copy(s));
+  for(const state of [s,loaded]){state.year=3;E.deliverReports(state);}
+  assert.equal(knownCedar(s).owner,olderReport?'bandits':'cedar');
+  assert.equal(E.knowledgeView(s).knowledge.memories.towns.find(t=>t.id==='cedar-keep').owner,'bandits');
+  assert.deepEqual(loaded.knowledge,s.knowledge);assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+});
+
+test('newer received court information wins over an older personal observation at succession',()=>{
+  const s=inheritanceFixture();observeCedar(s,'bandits');K.observeCharacterKnowledge(s,'ren');
+  const old=s.characterKnowledge.records.ren.towns['cedar-keep'].rulerSeqs.owner;
+  observeCedar(s,'cedar',{report:true});assert.ok(s.knowledge.reports.at(-1).seq>old);
+  returnHeir(s);s.year=3;E.deliverReports(s);assert.equal(knownCedar(s).owner,'cedar');
+  assert.equal(E.succeed(s),true);assert.equal(knownCedar(s).owner,'cedar');
+  assert.equal(E.knowledgeView(s).knowledge.memories.towns.find(t=>t.id==='cedar-keep').owner,'bandits');
+  assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+});
+
+test('received aggregate town facts preserve separate owner and guard evidence ages',()=>{
+  const s=inheritanceFixture();observeCedar(s,'bandits');K.observeCharacterKnowledge(s,'ren');
+  const ownerSeq=s.characterKnowledge.records.ren.towns['cedar-keep'].rulerSeqs.owner;
+  E.observe(s,()=>{town(s,'cedar-keep').guard=8;},{source:'Cedar watch',location:{x:9,y:1},remote:true});
+  const guardSeq=s.knowledge.reports.at(-1).seq;s.year=3;E.deliverReports(s);
+  const payload=K.captureCharacterDispatch(s,'hana');
+  assert.equal(payload.towns['cedar-keep'].rulerSeqs.owner,0);assert.equal(payload.towns['cedar-keep'].rulerSeqs.guard,guardSeq);
+  K.receiveCharacterDirection(s,'ren',direction(s,'court-account',payload));
+  const combined=s.characterKnowledge.records.ren.towns['cedar-keep'];
+  assert.equal(combined.facts.owner,'bandits');assert.equal(combined.facts.guard,8);
+  assert.equal(combined.rulerSeqs.owner,ownerSeq);assert.equal(combined.rulerSeqs.guard,guardSeq);
+  returnHeir(s);assert.equal(E.succeed(s),true);
+  assert.equal(knownCedar(s).owner,'bandits');assert.equal(knownCedar(s).guard,8);
+  assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+});
+
+test('legacy same-year memories remain visible while ambiguous court and pending facts retain priority',()=>{
+  const s=inheritanceFixture();observeCedar(s,'bandits');K.observeCharacterKnowledge(s,'ren');
+  for(const group of Object.values(s.characterKnowledge.records.ren))for(const memory of Object.values(group))delete memory.rulerSeqs;
+  returnHeir(s);assert.equal(E.succeed(s),true);
+  assert.equal(knownCedar(s).owner,'cedar');assert.equal(E.knowledgeView(s).knowledge.memories.towns.find(t=>t.id==='cedar-keep').owner,'bandits');
+  assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+});
+
+test('legacy whole-map reports merge independent tiles without overwriting newer inherited terrain',()=>{
+  const s=inheritanceFixture(),a=s.map.find(t=>t.x===9&&t.y===1),b=s.map.find(t=>t.x===0&&t.y===0);
+  E.observe(s,()=>{a.terrain='forest';b.terrain='forest';},{source:'Road wardens',location:{x:9,y:1},remote:true});
+  const r=s.knowledge.reports.at(-1),captured=copy(s.map);
+  r.patches=[{path:['map'],present:true,value:captured}]; // Prior checkpoint's valid whole-array payload.
+  a.terrain='plain';K.observeCharacterKnowledge(s,'ren');returnHeir(s);
+  assert.equal(E.succeed(s),true);assert.ok(Array.isArray(s.knowledge.state.map));
+  s.year=3;E.deliverReports(s);
+  const map=E.knowledgeView(s).map;
+  assert.equal(map.find(t=>t.x===9&&t.y===1).terrain,'plain');
+  assert.equal(map.find(t=>t.x===0&&t.y===0).terrain,'forest');
+  assert.ok(s.knowledge.stamps.some(stamp=>stamp.path[0]==='map'&&stamp.path.length===3));
+  assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+});
+
+test('unknown contacts and witnessed deaths transfer as partial memories without fabricating military or lifecycle fields',()=>{
+  const s=inheritanceFixture();s.court=2;
+  E.observe(s,()=>{E.person(s,'aki').age=22;},{remote:false});
+  assert.equal(E.observe(s,()=>E.recruitArmy(s,'aki','willow-home'),{remote:false}),true);
+  const akiArmy=s.armies.find(a=>a.leaderId==='aki'),knownArmy=copy(s.knowledge.state.armies[akiArmy.id]);
+  E.observe(s,()=>{akiArmy.x=9;akiArmy.y=2;},{source:'aki',location:{x:9,y:2},remote:true,report:false});
+  s.enemies.push({id:'unknown-patrol',name:'Remote patrol',faction:'raiders',x:10,y:1,hp:44,ap:7,troops:{spear:0,bow:0,horse:100}});
+  K.observeCharacterKnowledge(s,'ren');assert.equal(E.resolveDeath(s,'aki','battle'),true);K.observeCharacterKnowledge(s,'ren');
+  const last=copy(s.characterKnowledge.records.ren.people.aki);assert.equal(last.facts.role,'Deceased');
+  returnHeir(s);assert.equal(E.succeed(s),true);
+  const known=E.knowledgeView(s),memories=known.knowledge.memories;
+  assert.ok(!known.enemies.some(e=>e.id==='unknown-patrol'));
+  const contact=memories.enemies.find(e=>e.id==='unknown-patrol');assert.equal(contact.hp,44);assert.equal(contact.ap,undefined);assert.equal(contact.troops,undefined);
+  const dead=memories.people.find(p=>p.id==='aki');assert.equal(dead.role,'Deceased');assert.equal(dead.deathCause,undefined);assert.equal(dead.diedYear,undefined);
+  assert.equal(known.people.find(p=>p.id==='aki').role,'Commander');
+  assert.deepEqual(known.armies.find(a=>a.id===akiArmy.id),knownArmy,'The complete cached lifecycle remains internally consistent pending its atomic report.');
+  assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+});
+
+test('a known enemy sighting promotes only observed fields and absence never erases newer court positions',()=>{
+  const s=inheritanceFixture(),enemy={id:'known-patrol',name:'Known patrol',faction:'cedar',x:9,y:2,hp:75,ap:8,troops:{spear:0,bow:0,horse:100}};
+  E.observe(s,()=>s.enemies.push(enemy),{remote:false});
+  enemy.hp=44;enemy.ap=2;enemy.troops={spear:100,bow:0,horse:0};K.observeCharacterKnowledge(s,'ren');
+  returnHeir(s);assert.equal(E.succeed(s),true);
+  const known=E.knowledgeView(s).enemies.find(e=>e.id===enemy.id);
+  assert.equal(known.hp,44);assert.equal(known.ap,8);assert.deepEqual(known.troops,{spear:0,bow:0,horse:100});
+  assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+  const absent=inheritanceFixture();E.observe(absent,()=>absent.enemies.push(copy(enemy)),{remote:false});K.observeCharacterKnowledge(absent,'ren');
+  E.observe(absent,()=>{absent.enemies[0].x=5;absent.enemies[0].y=5;},{remote:false});K.observeCharacterKnowledge(absent,'ren');
+  assert.equal(absent.characterKnowledge.records.ren.enemies[enemy.id].facts.present,false);
+  returnHeir(absent);assert.equal(E.succeed(absent),true);
+  assert.deepEqual([E.knowledgeView(absent).enemies[0].x,E.knowledgeView(absent).enemies[0].y],[5,5]);
+  assert.equal(E.knowledgeView(absent).knowledge.memories.enemies.find(e=>e.id===enemy.id).present,false);
+});
+
+test('a restarted ruler layer establishes a baseline after surviving canonical anchors',()=>{
+  const s=inheritanceFixture();observeCedar(s,'bandits');K.observeCharacterKnowledge(s,'ren');
+  const old=s.characterKnowledge.records.ren.towns['cedar-keep'].rulerSeqs.owner;
+  delete s.knowledge;town(s,'cedar-keep').owner='cedar';E.startKnowledge(s);
+  assert.ok(s.knowledge.sequence>old);returnHeir(s);assert.equal(E.succeed(s),true);
+  assert.equal(knownCedar(s).owner,'cedar');assert.equal(E.knowledgeView(s).knowledge.memories.towns.find(t=>t.id==='cedar-keep').owner,'bandits');
+  assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+});
+
+test('a returning heir brings known personal injuries without changing lifecycle or accepting older medical reports',()=>{
+  const s=inheritanceFixture(),heir=E.person(s,'ren');
+  E.observe(s,()=>{heir.injury=1;},{source:'ren',location:heirArmy(s),remote:true,report:false});
+  E.observe(s,()=>{heir.injury=0;},{source:'ren',location:heirArmy(s),remote:true});
+  const older=s.knowledge.reports.at(-1).seq;
+  E.observe(s,()=>{heir.injury=2;},{source:'ren',location:heirArmy(s),remote:true,report:false});
+  K.observeCharacterKnowledge(s,'ren');assert.ok(s.characterKnowledge.records.ren.people.ren.rulerSeqs.injury>older);
+  assert.equal(E.knowledgeView(s).people.find(p=>p.id==='ren').injury,0);
+  returnHeir(s);assert.equal(E.succeed(s),true);
+  assert.equal(E.knowledgeView(s).people.find(p=>p.id==='ren').injury,2);assert.equal(E.knowledgeView(s).people.find(p=>p.id==='ren').role,'Ruler');
+  const loaded=E.migrate(copy(s));
+  for(const state of [s,loaded]){state.year=3;E.deliverReports(state);}
+  assert.equal(E.knowledgeView(s).people.find(p=>p.id==='ren').injury,2);
+  assert.deepEqual(loaded.knowledge,s.knowledge);assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
+});
+
+test('new evidence and immutable accession snapshots reject corrupt schema, clocks and dates',()=>{
+  const s=inheritanceFixture();observeCedar(s,'bandits');K.observeCharacterKnowledge(s,'ren');returnHeir(s);assert.equal(E.succeed(s),true);
+  for(const change of [
+    q=>{q.knowledge.memories.year=q.year+1;},q=>{q.knowledge.memories.generation=q.generation+1;},
+    q=>{q.knowledge.memories.records.towns['cedar-keep'].rulerSeqs.owner=q.knowledge.sequence+1;},
+    q=>{q.knowledge.memories.records.towns['cedar-keep'].rulerSeqs.owner=-1;},
+    q=>{q.knowledge.memories.records.towns['cedar-keep'].rulerSeqs.history=0;},
+    q=>{q.knowledge.memories.records.towns['cedar-keep'].facts.history=['Unseen'];},
+    q=>{q.characterKnowledge.records.ren.towns['cedar-keep'].rulerSeqs.owner=.5;},
+    q=>{q.knowledge.memories.records.enemies.extra={facts:{id:'extra',x:1,y:1,hp:44,present:true,ap:7},year:1,seq:0,source:'ren',receivedYear:1};}
+  ]){const bad=copy(s);change(bad);const before=copy(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);}
+  const legacy=copy(s);delete legacy.knowledge.memories;for(const record of Object.values(legacy.characterKnowledge.records))for(const group of Object.values(record))for(const memory of Object.values(group))delete memory.rulerSeqs;
+  assert.doesNotThrow(()=>E.migrate(legacy));
+  const missing=copy(s);delete missing.characterKnowledge;assert.doesNotThrow(()=>E.migrate(missing));
+});
+
+test('a repeated physical observation retains original canonical ordering across receipt despite an older character event counter',()=>{
+  const s=inheritanceFixture();observeCedar(s,'bandits');K.observeCharacterKnowledge(s,'ren');
+  const sourceSeq=s.characterKnowledge.records.ren.towns['cedar-keep'].seq;
+  const court=K.captureCharacterDispatch(s,'hana');
+  K.receiveCharacterDirection(s,'aki',direction(s,'court-copy',court));
+  assert.equal(s.characterKnowledge.records.aki.towns['cedar-keep'].facts.owner,'cedar');
+  assert.ok(s.characterKnowledge.records.aki.towns['cedar-keep'].seq>sourceSeq);
+  K.observeCharacterKnowledge(s,'ren');
+  assert.equal(s.characterKnowledge.records.ren.towns['cedar-keep'].seq,sourceSeq);
+  const repeated=K.captureCharacterDispatch(s,'ren');
+  K.receiveCharacterDirection(s,'aki',{...direction(s,'newer-physical-copy',repeated),source:'ren'});
+  const received=s.characterKnowledge.records.aki.towns['cedar-keep'];
+  assert.equal(received.facts.owner,'bandits');assert.equal(received.source,'ren');
+  assert.equal(received.rulerSeqs.owner,repeated.towns['cedar-keep'].rulerSeqs.owner);
+  assert.deepEqual(E.migrate(copy(s)).characterKnowledge,s.characterKnowledge);
+});
