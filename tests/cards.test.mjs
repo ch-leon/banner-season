@@ -180,7 +180,8 @@ test('attack and defense cards affect actual combat exactly as their preview say
 });
 
 test('remaining annual teachings have their advertised recovery, family, diplomacy and town effects',()=>{
-  const setup=()=>{const s=unlockAll(fresh());current(s).hp=40;who(s,s.ruler).injury=4;for(const p of s.people){p.stress=40;p.resentment=30;}return s;};
+  // Isolate teaching bonuses from the new, separately tested fatal-wound rolls.
+  const setup=()=>{const s=unlockAll(fresh({mortality:'legacy'}));current(s).hp=40;who(s,s.ruler).injury=4;for(const p of s.people){p.stress=40;p.resentment=30;}return s;};
   for(const id of ['kindly-court','field-medicine','promise-keeping','caravan-logistics']) {
     const bare=setup(),buffed=clone(bare);E.sealLoadout(buffed,[id]);nextYear(bare);nextYear(buffed);
     if(id==='kindly-court'){assert.equal(who(bare,'ren').resentment-who(buffed,'ren').resentment,3);assert.equal(who(bare,'ren').stress-who(buffed,'ren').stress,3);}

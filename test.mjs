@@ -10,3 +10,11 @@ import './tests/stewardship.test.mjs';
 import './tests/notices.test.mjs';
 
 import './tests/moments.test.mjs';
+import './tests/mortality.test.mjs';
+
+import './tests/appointments.test.mjs';
+import './tests/defence-integration.test.mjs';
+import './tests/knowledge.test.mjs';
+import './tests/appointment-budget-regression.test.mjs';
+import './tests/sender-knowledge-regression.test.mjs';
+import './tests/annual-knowledge-regression.test.mjs';

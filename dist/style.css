@@ -632,6 +632,23 @@ summary:hover { color: #284f3c; }
 .year-story-reminder > strong { font:19px Georgia,serif; }
 .year-story-reminder p { font-size:11px; color:#8c8162; }
 .year-story-reminder button { font-size:11px; }
+.appointment-panel { margin:18px 0; padding:18px; border:1px solid #cdbd8e; border-radius:8px; background:#f4edda; }
+.appointment-panel h3 { margin:10px 0; font:22px Georgia,serif; }
+.appointment-panel > p { font-size:12px; line-height:1.55; }
+.appointment-card { margin:10px 0; padding:13px; border:1px solid #d8cdb4; border-radius:6px; background:#fffaf0; overflow-wrap:anywhere; }
+.appointment-card > strong { display:block; font-size:14px; }
+.appointment-card > p { line-height:1.5; }
+.appointment-card > small,.knowledge-date { display:block; color:#756a52; font-size:11px; line-height:1.5; }
+.appointment-panel .card-actions { flex-wrap:wrap; }
+.appointment-panel button { max-width:100%; white-space:normal; }
+#defence-price { padding:12px; border-left:3px solid #a28a51; background:#f4edda; }
+@media(max-width:520px) {
+  #dialog-content:has(#defence-budget) .form-grid { grid-template-columns:1fr; }
+  .appointment-panel { padding:14px; }
+  .appointment-panel .card-actions > button { width:100%; }
+  .appointment-card > button { width:100%; min-height:44px; }
+  #defence-budget { width:100%; min-width:0; }
+}
 @media(max-width:800px) {
   .realm-season-strip { flex-wrap:wrap; gap:9px; padding:11px; }
   .realm-season-strip > div { flex-basis:calc(100% - 43px); }

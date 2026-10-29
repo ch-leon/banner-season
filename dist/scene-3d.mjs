@@ -1,3 +1,4 @@
+import {knowledgeLabel} from './knowledge.mjs';
 import {movementOverlay} from './movement-overlay.mjs';
 import * as THREE from './vendor/three.module.js';
 import {palette, makeTile, makeTree, makeRocks, makeTown, makeBridge, makeHero, animateHero, disposeModels} from './models-3d.mjs';
@@ -323,9 +324,9 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   function updateMetadata(s) {
     tileMetadata=new Map();tileLabels=new Map();
     const describe=(x,y,id,value,label)=>{const k=key(x,y),metadata=tileMetadata.get(k)||{};metadata[id]=value;tileMetadata.set(k,metadata);const previous=tileLabels.get(k);tileLabels.set(k,previous?`${previous} · ${label}`:label);};
-    for(const c of s.cities||[])if(isKnown(c.x,c.y))describe(c.x,c.y,'cityId',c.id,c.name);
+    for(const c of s.cities||[])if(isKnown(c.x,c.y))describe(c.x,c.y,'cityId',c.id,[c.name,knowledgeLabel(s,'cities',c.id)].filter(Boolean).join(' · '));
     for(const poi of s.pois||[])if(isKnown(poi.x,poi.y))describe(poi.x,poi.y,'poiId',poi.id,`${poi.name} · ${poi.type}${poi.done?' · visited':''}`);
-    for(const army of s.armies||[])if(army.hp>0){const commander=(s.people||[]).find(p=>p.id===army.leaderId);describe(army.x,army.y,'armyId',army.id,`${commander?.name||'Friendly'} army`);}
+    for(const army of s.armies||[])if(army.hp>0){const commander=(s.people||[]).find(p=>p.id===army.leaderId);describe(army.x,army.y,'armyId',army.id,`${commander?.name||'Friendly'} army${s.knowledge?' · '+knowledgeLabel(s,'armies',army.id):''}`);}
   }
   function updateInfluence(s) {
     scene.remove(influenceLayer);disposeModels(influenceLayer);influenceLayer=new THREE.Group();scene.add(influenceLayer);
@@ -350,7 +351,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       detail.style.cssText=`display:block;font:8px/1.2 Arial,sans-serif;margin-top:3px;color:${settlementColor(owner||'neutral')};`;
       node.append(name,detail);labelLayer.append(node);
       const symbol=kind==='city'?'':({ruin:'◇',shrine:'✣',watchtower:'△',caravan:'▣'}[item.type]||'◇');
-      labelRecords.push({node,name,detail,id:item.id,kind,x:item.x,y:item.y,text:item.name,symbol,owner,caption:kind==='city'?settlementOwnerLabel(s,owner):item.done?'Visited':item.type,done:Boolean(item.done)});
+      labelRecords.push({node,name,detail,id:item.id,kind,x:item.x,y:item.y,text:item.name,symbol,owner,caption:kind==='city'?settlementOwnerLabel(s,owner)+(s.knowledge?.observed?.[`cities:${item.id}`]?` · Year ${s.knowledge.observed[`cities:${item.id}`].year}`:''):item.done?'Visited':item.type,done:Boolean(item.done)});
     };
     for(const city of [...(s.cities||[])].sort((a,b)=>Number(b.owner==='you')-Number(a.owner==='you')))if(isKnown(city.x,city.y))add(city,'city',city.owner);
     for(const poi of s.pois||[])if(isKnown(poi.x,poi.y))add(poi,'landmark');

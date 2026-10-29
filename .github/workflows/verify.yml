@@ -1,0 +1,109 @@
+name: Verify
+
+on:
+  pull_request:
+    # A base-branch edit must test the new merge result before integration.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  model:
+    name: Model and syntax
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check module syntax and changed-line whitespace
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git ls-files -z '*.mjs' | xargs -0 -n 1 node --check
+          git diff --check "$BASE_SHA" HEAD
+      - name: Run all deterministic model and integration checks
+        run: npm test 2>&1 | tee /tmp/banner-ci-model.log
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: always()
+        with:
+          name: model-evidence
+          path: /tmp/banner-ci-model.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  browser:
+    name: Browser (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: core
+            suites: test:browser test:browser:cards test:browser:realm
+          - group: world
+            suites: test:browser:3d test:browser:campaign test:browser:touch test:browser:movement
+          - group: dynasty
+            suites: test:browser:rollout test:browser:milestones test:browser:mortality test:browser:defence test:browser:review
+    env:
+      BANNER_QA_URL: http://127.0.0.1:4173
+      BROWSER_SUITES: ${{ matrix.suites }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Install the locked Playwright Chromium and system dependencies
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Run browser suites against the local static app
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist > /tmp/banner-ci-server.log 2>&1 &
+          banner_server_pid=$!
+          trap 'kill "$banner_server_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..50}; do
+            if curl --fail --silent "$BANNER_QA_URL" > /dev/null; then break; fi
+            sleep 0.2
+          done
+          curl --fail --silent "$BANNER_QA_URL" > /dev/null
+          failed=0
+          for suite in $BROWSER_SUITES; do
+            suite_timeout=300
+            # Software WebGL on hosted runners needs more than five minutes.
+            if [[ "$suite" == test:browser:3d ]]; then suite_timeout=600; fi
+            if ! timeout "${suite_timeout}s" npm run "$suite" 2>&1 | tee "/tmp/banner-ci-${suite//:/-}.log"; then
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: always()
+        with:
+          name: browser-evidence-${{ matrix.group }}
+          path: |
+            /tmp/banner-*.json
+            /tmp/banner-*.png
+            /tmp/banner-ci-*.log
+          if-no-files-found: ignore
+          retention-days: 14

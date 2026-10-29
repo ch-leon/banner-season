@@ -1,3 +1,4 @@
+import {beginObservation,endObservation,personLocation,remotePerson} from './knowledge.mjs';
 import {canPlay, clamp, note, person} from './core.mjs';
 
 const ATTRIBUTES = ['leadership', 'martial', 'stewardship', 'diplomacy'];
@@ -53,6 +54,7 @@ function availability(s,p) {
 export function personalGoalActionInfo(s,id,kind) {
   const p=person(s,id),g=goalFor(s,id),cost={court:kind==='claim'?0:1,gold:0};
   const deny=reason=>({allowed:false,reason,cost});
+  if(p&&remotePerson(s,p.id))return deny('Recall this relative before personal court decisions.');
   const unavailable=availability(s,p);if(unavailable)return deny(unavailable);
   if(kind==='claim'){
     if(!g)return deny('Choose a personal goal first.');
@@ -92,8 +94,10 @@ export function evaluatePersonalGoals(s) {
   ensurePersonalGoals(s);let completed=0;
   for(const g of records(s)){
     if(g.readyYear!==null||!alive(person(s,g.personId)))continue;
+    const observation=beginObservation(s,{source:g.personId,location:personLocation(s,g.personId)});
     g.progress=progress(s,g);
     if(g.progress===g.target){g.readyYear=s.year;completed++;note(s,`${person(s,g.personId).name} fulfils a personal goal: ${CATALOG[g.kind].title}. Celebrate it from their character page.`, 'personal-goal');}
+    endObservation(s,observation);
   }
   return completed;
 }

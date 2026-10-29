@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
-import {chromium} from '/opt/codex/cua_node/lib/node_modules/playwright/index.mjs';
+import {chromium} from 'playwright';
 import {resumeCampaign,mainMenu,newCampaign,closeCampaignDialogs} from './campaign-navigation.mjs';
 const BASE=process.env.BANNER_QA_URL||'http://127.0.0.1:4173',GAME='banner-season-dynasties-v2';
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'}),page=await context.newPage(),cdp=await context.newCDPSession(page);
 page.setDefaultTimeout(15000);
 const results=[],errors=[],remote=[];

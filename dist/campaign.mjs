@@ -1,9 +1,13 @@
+import {appointmentFor} from './appointments.mjs';
+import {remotePerson,locallyKnown,beginObservation,endObservation,personLocation,knowledgeView,observe} from './knowledge.mjs';
 import {recordPersonalExpedition} from './personal-goals.mjs';
+import {resolveDeath} from './family.mjs';
+import {expeditionDeathRisk} from './mortality.mjs';
 import {cardModifiers, recordCardEvent} from './cards.mjs';
 import {clamp, rnd, uid, note, person, ruler, living, distance, activeArmy, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
 const names = ['Toma', 'Kaede', 'Itsuki', 'Mina', 'Riku', 'Emi', 'Jun'];
-const available = (s, p) => p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled && !(p.awayUntil >= s.year);
+const available = (s, p) => p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled && !(p.awayUntil >= s.year) && !remotePerson(s,p.id);
 const armyFor = (s, id) => id ? s.armies.find(a => a.id === id) : activeArmy(s);
 const nearby = (s, poi, army) => poi && army && army.hp > 0 && distance(poi, army) <= 1;
 const eventChoice = (id, label, detail) => ({id, label, detail});
@@ -60,17 +64,18 @@ export function campaignActionInfo(s, action, target) {
     return actionResult(guest&&s.court>=1,guest?'Requires 1 court decision.':'Requires a free adult relative or diplomat who is not heir.','1 court · 3 years abroad',guest?`Send ${guest.name} as a court ward`:'Exchange a court ward');
   }
   const a=armyFor(s,typeof target==='object'?target?.armyId:null);
+  if(a&&appointmentFor(s,a.id)&&['visit','expedition'].includes(action))return actionResult(false,'Recall this appointed banner before giving direct exploration orders.','','Independent command');
   const poi=s.pois.find(p=>p.id===(typeof target==='string'?target:target?.poiId));
   if(action==='visit')return actionResult(poi&&!poi.done&&poi.type!=='ruin'&&nearby(s,poi,a)&&a.ap>=2,!poi?'Choose a landmark.':poi.done?'This landmark is already visited.':!nearby(s,poi,a)?'Move an army beside this landmark.':'Requires 2 action points.','2 action points','Visit landmark');
   if(action==='expedition') {
     const ids=target?.partyIds||[];const party=ids.map(id=>person(s,id));
-    const valid=ids.length>=1&&ids.length<=3&&new Set(ids).size===ids.length&&party.every(p=>available(s,p)&&p.age>=18&&!p.injury&&p.stress<90);
+    const valid=ids.length>=1&&ids.length<=3&&new Set(ids).size===ids.length&&party.every(p=>available(s,p)&&!s.armies.some(a=>a.leaderId===p.id&&appointmentFor(s,a.id))&&p.age>=18&&!p.injury&&p.stress<90);
     const ok=!s.expedition&&poi?.type==='ruin'&&!poi.done&&nearby(s,poi,a)&&a.ap>=2&&valid;
     return actionResult(ok,s.expedition?'An expedition is already underway.':!nearby(s,poi,a)?'Move an army beside this ruin.':!valid?'Choose 1–3 healthy adults with stress below 90.':poi?.done?'This ruin is exhausted.':'Requires 2 action points.','2 action points','Enter the ruin');
   }
   if(action==='push') {
     const ex=s.expedition;const a=ex&&armyFor(s,ex.armyId);
-    return actionResult(ex&&a&&a.hp>0&&a.ap>=1&&ex.depth<4,ex?.depth>=4?'You have reached the final chamber. Return with your finds.':!a?.hp?'The army has retreated. Return from the expedition.':'Requires 1 action point.','1 action point','Explore deeper');
+    return {...actionResult(ex&&a&&a.hp>0&&a.ap>=1&&ex.depth<4,ex?.depth>=4?'You have reached the final chamber. Return with your finds.':!a?.hp?'The army has retreated. Return from the expedition.':'Requires 1 action point.','1 action point','Explore deeper'),...expeditionForecast(s)};
   }
   if(action==='return')return actionResult(s.expedition,'No expedition underway.','Free','Return safely');
   return actionResult(false,'Unknown action.','','Unavailable');
@@ -115,6 +120,15 @@ export function startExpedition(s,poiId,partyIds,armyId=s.selectedArmy) {
   return true;
 }
 
+export function expeditionForecast(s) {
+  const ex=s.expedition;
+  if(!ex)return {danger:0,deathRisk:0};
+  const prowess=ex.party.reduce((n,id)=>n+(person(s,id)?.attrs.martial||0),0);
+  const alliance=s.rivals.some(r=>r.allianceUntil>=s.year)?8:0;
+  const danger=clamp(10+(ex.depth+1)*16-prowess-alliance-cardModifiers(s).expeditionRisk,5,80);
+  return {danger,deathRisk:expeditionDeathRisk(s,ex.depth+1,danger)};
+}
+
 export function expeditionChoice(s,choice='push') {
   const info=campaignActionInfo(s,choice,null);if(!info.allowed)return false;
   const ex=s.expedition,party=ex.party.map(id=>person(s,id)).filter(p=>p&&p.role!=='Deceased');
@@ -132,14 +146,13 @@ export function expeditionChoice(s,choice='push') {
     s.expedition=null;return true;
   }
   a.ap--;ex.depth++;
-  const alliance=s.rivals.some(r=>r.allianceUntil>=s.year)?8:0;
-  const prowess=party.reduce((n,p)=>n+p.attrs.martial,0);
-  const risk=clamp(10+ex.depth*16-prowess-alliance-cardModifiers(s).expeditionRisk,5,80);ex.risk=risk;
+  const risk=expeditionForecast({...s,expedition:{...ex,depth:ex.depth-1}}).danger;ex.risk=risk;
   const danger=rnd(s)*100<risk;
   const treasure=12+ex.depth*8+Math.floor(rnd(s)*9);ex.loot+=treasure;
   for(const p of party)p.stress=clamp(p.stress+8+ex.depth*2);
   if(danger&&party.length){
     const p=party[Math.floor(rnd(s)*party.length)];p.injury=Math.max(p.injury,2);p.stress=clamp(p.stress+12);
+    if(expeditionDeathRisk(s,ex.depth,risk)>0&&rnd(s)<.25){resolveDeath(s,p.id,'expedition');return true;}
     if(!p.quirks.includes('Wary'))p.quirks.push('Wary');
     ex.findings.push(`${p.name} was injured in chamber ${ex.depth}.`);
     note(s,`A trap in chamber ${ex.depth} injures ${p.name}. The party still recovers ${treasure} gold. Return now or risk another chamber.`, 'expedition');
@@ -160,14 +173,14 @@ function annualEvent(s) {
   if(s.year%4===0){const p=adults.filter(p=>p.id!==s.ruler)[0]||ruler(s);return {id:'mentor',target:p.id,title:'Lessons worth passing on',text:`${p.name} has a quiet season to learn from the realm’s elders.`,choices:[eventChoice('lead','Study past campaigns','+2 leadership; +1 tradition of valor.'),eventChoice('heal','Learn the art of recovery','Clear one injury year; −15 stress.'),eventChoice('craft','Record the realm’s accounts','+2 stewardship; +8 gold.')]}}
   if(s.year%2===0){
     const difficult=['drought','winter'].includes(s.realm?.condition);
-    return {id:'harvest',title:difficult?'Stores for a difficult year':'The harvest is in',text:difficult?'The household opens its reserve stores. Sell a portion to support the treasury, share a meal to lift spirits, or provision your armies.': 'The harvest reaches your towns. Decide how the household’s share is used.',choices:[eventChoice('save',difficult?'Sell reserve provisions':'Store the surplus','+18 gold.'),eventChoice('feast',difficult?'Share a household meal':'Celebrate with the towns','−10 stress for the family; +1 tradition of care.'),eventChoice('train','Supply the training grounds','+12 strength to each army; +1 tradition of valor.')]};
+    return {id:'harvest',title:difficult?'Stores for a difficult year':'The harvest is in',text:difficult?'The household opens its reserve stores. Sell a portion to support the treasury, share a meal to lift spirits, or provision your armies.': 'The harvest reaches your towns. Decide how the household’s share is used.',choices:[eventChoice('save',difficult?'Sell reserve provisions':'Store the surplus','+18 gold.'),eventChoice('feast',difficult?'Share a household meal':'Celebrate with the towns','−10 stress for family present; +1 tradition of care.'),eventChoice('train','Supply the training grounds','+12 strength to armies present; +1 tradition of valor.')]};
   }
   return {id:'crossroads',title:'News from the valley',text:'A travelling envoy brings an opportunity to invest in the year ahead.',choices:[eventChoice('roads','Support the road wardens','10 gold; reveal land around your towns and +1 craft tradition.'),eventChoice('trade','Welcome the merchants','+10 gold; +5 relations with House Reed.'),eventChoice('rest','Keep a quiet household','−12 stress for your ruler and heir.')]};
 }
 
 export function resolveEvent(s,choiceId) {
   if(!canPlay(s)||!s.event||!s.event.choices.some(c=>c.id===choiceId))return false;
-  const ev=s.event,p=person(s,ev.target),r=ruler(s);const family=living(s).filter(p=>p.role!=='Rebel');
+  const ev=s.event,p=person(s,ev.target),r=ruler(s);const family=living(s).filter(p=>p.role!=='Rebel'&&!remotePerson(s,p.id));
   if((choiceId==='festival'&&s.gold<12)||(ev.id==='crossroads'&&choiceId==='roads'&&s.gold<10))return false;
   if(ev.id==='childhood'&&p){
     p.education=choiceId;
@@ -181,11 +194,11 @@ export function resolveEvent(s,choiceId) {
     if(choiceId==='festival'){s.gold-=12;for(const member of family){member.stress=clamp(member.stress-12);member.bonds[r.id]=clamp((member.bonds[r.id]||0)+5,-100,100)}}
   }
   if(ev.id==='mentor'&&p){if(choiceId==='lead'){p.attrs.leadership+=2;s.traditions.valor++}if(choiceId==='heal'){p.injury=Math.max(0,p.injury-1);p.stress=clamp(p.stress-15)}if(choiceId==='craft'){p.attrs.stewardship+=2;s.gold+=8;s.traditions.craft++}}
-  if(ev.id==='harvest'){if(choiceId==='save')s.gold+=18;if(choiceId==='feast'){family.forEach(p=>p.stress=clamp(p.stress-10));s.traditions.care++}if(choiceId==='train'){s.armies.forEach(a=>a.hp=Math.min(100,a.hp+12));s.traditions.valor++}}
+  if(ev.id==='harvest'){if(choiceId==='save')s.gold+=18;if(choiceId==='feast'){family.forEach(p=>p.stress=clamp(p.stress-10));s.traditions.care++}if(choiceId==='train'){s.armies.filter(a=>locallyKnown(s,a)).forEach(a=>a.hp=Math.min(100,a.hp+12));s.traditions.valor++}}
   if(ev.id==='crossroads'){
     if(choiceId==='roads'){s.gold-=10;s.traditions.craft++;const visible=new Set(s.explored);for(const t of s.map)if(ownedCities(s).some(c=>distance(c,t)<=3))visible.add(`${t.x},${t.y}`);s.explored=[...visible]}
     if(choiceId==='trade'){s.gold+=10;const reed=s.rivals.find(r=>r.id==='reed');if(reed)reed.relation=clamp(reed.relation+5,-100,100)}
-    if(choiceId==='rest'){r.stress=clamp(r.stress-12);const h=person(s,s.heir);if(h)h.stress=clamp(h.stress-12)}
+    if(choiceId==='rest'){r.stress=clamp(r.stress-12);const h=person(s,s.heir);if(h&&!remotePerson(s,h.id))h.stress=clamp(h.stress-12)}
   }
   for (const member of family) for (const key of ['leadership','martial','stewardship','diplomacy']) member.attrs[key]=clamp(member.attrs[key],1,12);
   note(s,`${ev.title}: ${ev.choices.find(c=>c.id===choiceId).label}.`, 'event');s.event=null;checkObjective(s);return true;
@@ -249,6 +262,8 @@ function reviewStewardship(s) {
 
 export function objectiveProgress(s) {
   const kind=s.settings.ambition, towns=ownedCities(s).length;
+  const achievement=s.campaign.achievement;
+  if(s.campaign.won&&achievement)return {title:achievement.title,detail:`Achieved in Year ${achievement.eventYear}; confirmed by received accounts in Year ${achievement.confirmedYear}. The ambition remains fulfilled as the realm changes.`,current:achievement.target,target:achievement.target};
   if(kind==='stewardship'){
     const record=s.campaign?.stewardship,developed=developedTownIds(s),names=record?.townIds?.map(id=>s.cities.find(c=>c.id===id)?.name||id).join(' and ');
     if(record?.status==='complete')return {title:'A realm worth inheriting',detail:`${names} stayed developed and loyal through succession and the following annual review.`,current:4,target:4};
@@ -261,11 +276,39 @@ export function objectiveProgress(s) {
   return {title:'Three generations',detail:`Reach generation 3 and guide its ruler to age 30. Now: generation ${s.generation}, ruler age ${age}.`,current:Math.min(2,s.generation-1)+(s.generation>=3?Math.min(1,age/30):0),target:3};
 }
 
+function achievementReport(report,kind){
+  return report.patches.some(({path})=>
+    kind==='prosper'&&path[0]==='gold'||
+    ['prosper','unify','stewardship'].includes(kind)&&path[0]==='cities'||
+    kind==='stewardship'&&['realm','campaign'].includes(path[0])||
+    kind==='legacy'&&['people','generation'].includes(path[0]));
+}
+export function validateAchievement(s){
+  const pending=s.knowledge?.achievement,confirmed=s.campaign?.achievement;
+  const valid=a=>a&&typeof a==='object'&&!Array.isArray(a)&&a.kind===s.settings.ambition&&typeof a.title==='string'&&a.title.length>0&&a.title.length<100&&Number.isInteger(a.eventYear)&&a.eventYear>=1&&a.eventYear<=s.year&&a.target===({prosper:400,unify:s.cities.length,legacy:3,stewardship:4}[a.kind]);
+  if(pending!==undefined&&(!valid(pending)||s.campaign.won||!Number.isSafeInteger(pending.throughSeq)||pending.throughSeq<0||pending.throughSeq>s.knowledge.sequence||typeof pending.hasReports!=='boolean'))throw new Error('Saved pending achievement is invalid.');
+  if(confirmed!==undefined&&(!valid(confirmed)||!s.campaign.won||!Number.isInteger(confirmed.confirmedYear)||confirmed.confirmedYear<confirmed.eventYear||confirmed.confirmedYear>s.year))throw new Error('Saved confirmed achievement is invalid.');
+}
 export function checkObjective(s) {
   if(s.campaign.ended||s.campaign.won)return;
   invalidateStewardship(s);
-  const p=objectiveProgress(s);
-  if(p.current>=p.target){s.campaign.won=true;s.campaign.ended=true;s.campaign.reason=p.title;recordCardEvent(s,'campaignWin');s.milestones.push({year:s.year,text:p.title});note(s,`Your dynasty has fulfilled its ambition: ${p.title}. The chronicle is ready; you may continue this realm.`, 'milestone')}
+  let p=objectiveProgress(s),achievement;
+  if(s.knowledge?.state){
+    // Settle the current local/remote transaction before inspecting received facts.
+    const barrier=beginObservation(s,{remote:false});endObservation(s,barrier);
+    const k=s.knowledge,kind=s.settings.ambition;
+    if(p.current>=p.target&&!k.achievement)k.achievement={kind,title:p.title,target:p.target,eventYear:s.year,throughSeq:k.sequence,hasReports:k.reports.some(r=>!r.received&&achievementReport(r,kind))};
+    const pending=k.achievement;if(!pending)return;
+    const known=objectiveProgress(knowledgeView(s));
+    const received=pending.hasReports&&!k.reports.some(r=>!r.received&&r.seq<=pending.throughSeq&&achievementReport(r,pending.kind));
+    if(known.current<known.target&&!received)return;
+    achievement={kind:pending.kind,title:pending.title,target:pending.target,eventYear:pending.eventYear,confirmedYear:s.year};
+    p={title:pending.title,current:pending.target,target:pending.target};
+  }
+  if(p.current>=p.target)observe(s,()=>{
+    if(achievement){s.campaign.achievement=achievement;delete s.knowledge.achievement;}
+    s.campaign.won=true;s.campaign.ended=true;s.campaign.reason=p.title;recordCardEvent(s,'campaignWin');s.milestones.push({year:s.year,text:p.title});note(s,`Your dynasty has fulfilled its ambition: ${p.title}.${achievement?` Achieved Year ${achievement.eventYear}, confirmed Year ${achievement.confirmedYear}.`:''} The chronicle is ready; you may continue this realm.`, 'milestone');
+  },{remote:false});
 }
 
 export function yearCampaign(s) {
@@ -290,14 +333,14 @@ export function yearCampaign(s) {
   if(s.generation>=2)quest(s,'succession');
   const traditionBonus=Math.floor((s.traditions.craft||0)/5);
   if(traditionBonus>0)s.gold+=Math.min(10,traditionBonus);
-  if((s.traditions.care||0)>=5)for(const p of living(s))p.stress=clamp(p.stress-2);
-  if((s.traditions.valor||0)>=5)for(const a of s.armies)a.hp=Math.min(100,a.hp+2);
+  if((s.traditions.care||0)>=5)for(const p of living(s)){const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});p.stress=clamp(p.stress-2);endObservation(s,observation);}
+  if((s.traditions.valor||0)>=5)for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});a.hp=Math.min(100,a.hp+2);endObservation(s,observation);}
   if(!s.event)s.event=annualEvent(s);
   checkObjective(s);
 }
 
 export function continueCampaign(s) {
-  if(!s.campaign.won||!s.campaign.ended)return false;
+  if(!s.campaign.won||!s.campaign.ended||s.campaign.defeated||ruler(s)?.role==='Deceased')return false;
   s.campaign.ended=false;s.campaign.continued=true;note(s,'The ambition is fulfilled, but the family’s story continues.','milestone');return true;
 }
 

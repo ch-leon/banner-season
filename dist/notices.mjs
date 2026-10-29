@@ -1,3 +1,4 @@
+import {knowledgeView} from './knowledge.mjs';
 import {BUILDINGS} from './realm.mjs';
 import {personalGoalsView} from './personal-goals.mjs';
 
@@ -23,6 +24,7 @@ function hash(value){let h=2166136261;for(const c of value){h^=c.codePointAt(0);
 /** Record observable outcomes after a resolved action; before is its state snapshot. */
 export function recordNotices(s,before){
   ensureNotices(s);if(!before)return s.notices;
+  if(s.knowledge?.state){const view=knowledgeView(s),old=knowledgeView(before);delete view.knowledge;delete old.knowledge;view.notices=s.notices;recordNotices(view,old);s.notices=view.notices;return s.notices;}
   function add(kind,title,detail,to,priority=2,stamp=''){
     if(!validTarget(s,to))return;
     const id=`notice-${s.year}-${hash(JSON.stringify([kind,to,title,detail,stamp]))}`;
@@ -35,7 +37,7 @@ export function recordNotices(s,before){
   for(const p of s.people||[]){
     const old=oldPeople.get(p.id),to=target('person',p.id);
     if(!old){if(alive(p))add('family',`${p.name} joins the household`,`A new family member, age ${p.age}. Meet them and guide their future.`,to);continue;}
-    if(old.role!=='Deceased'&&p.role==='Deceased'){add('family',`${p.name} is remembered`,`Their deeds remain in the family chronicle.`,to,3);continue;}
+    if(old.role!=='Deceased'&&p.role==='Deceased'){add('family',`${p.name} is remembered`,`${p.deathCause ? `Died in Year ${p.diedYear}: ${p.deathCause}. ` : ''}Their deeds remain in the family chronicle.`,to,3);continue;}
     if(!alive(p))continue;
     if(p.claim&&['settled','exiled'].includes(p.claim.stage)&&old.claim&&!['settled','exiled'].includes(old.claim.stage))dismiss('claim',p.id,n=>!n.title.includes('rebellion ends'));
     if(p.age>=18&&old.age<18)add('family',`${p.name} comes of age`,'Adult appointments, marriage and inheritance are now possible.',to);

@@ -40,6 +40,8 @@ Run `npm run test:browser:3d` against the local static server for the independen
 
 ## Campaign rules
 
+- New campaigns use **ruthless mortality**, independently of enemy difficulty. Army defeat kills the commander. A damaging exchange leaving 1–25 strength has a 45% immediate death risk, shown in the combat forecast. Serious wounds can kill at year end; active rest reduces that danger before passive annual healing. Deep ruin traps can also kill. Death is permanent.
+- Name an **available adult successor** before risking the ruler. Eligible adult household members outside the direct line may inherit; direct children can be designated at 16 but inherit only from 18. Current and former rulers cannot be named again. Without an eligible named successor, ruler death ends the dynasty. Old saves without mortality settings retain their earlier survival rules. A separate Chill mode is future work.
 - One shared year contains several army actions. Movement and battle never age characters. Rivals respond after tactical actions and finish their remaining action points before the year advances.
 - Choose a destination, inspect the route or deterministic damage preview, then confirm. Paths execute one step at a time so rivals can react.
 - At age 16 a child can be designated heir; at 18 they can inherit and hold adult roles. Retiring rulers can mentor the next generation.
@@ -86,7 +88,7 @@ Existing version-2 campaigns initialize the new systems without rebuilding the m
 
 ## Prototype scope
 
-This is a systems prototype rather than a finished commercial game. Combat is deterministic and resolves on the map, with optional presentation scenes. Art uses original procedural 3D models and an SVG fallback. Lifespans are explicit and configurable. Politics and annual events use compact authored rules. Town development combines specialisations with two building slots per town rather than a city-building grid. Expeditions are choices rather than a separate tactical battle screen. There are no live AI services, multiplayer, purchases or cloud accounts.
+This is a systems prototype rather than a finished commercial game. Combat damage is deterministic and resolves on the map, with optional presentation scenes; new campaigns add seeded fatality rolls with visible risk. Art uses original procedural 3D models and an SVG fallback. Old-age limits are explicit and configurable, but danger can kill earlier. Politics and annual events use compact authored rules. Town development combines specialisations with two building slots per town rather than a city-building grid. Expeditions are choices rather than a separate tactical battle screen. There are no live AI services, multiplayer, purchases or cloud accounts.
 
 Balance remains provisional: a terrain-aware test planner can complete standard conquest in years 3–4, before succession matters. The legacy objective has been completed through three generations using ordinary earned resources. Human playtesting should guide conquest pacing and incentives to continue the dynasty.
 
@@ -95,6 +97,7 @@ Balance remains provisional: a terrain-aware test planner can complete standard 
 - `dist/core.mjs`: shared state helpers and seeded randomness.
 - `dist/engine.mjs`: public facade, map generation, movement/combat, NPCs, yearly integration and save migration.
 - `dist/family.mjs`: character growth, family roles, succession, politics and inheritance.
+- `dist/mortality.mjs`: pure combat, wound and expedition death forecasts shared by the engine and interface.
 - `dist/campaign.mjs`: annual events, expeditions, rival dynasties, diplomacy and campaign objectives.
 - `dist/cards.mjs`: permanent card catalogue/profile, per-ruler inheritance, unlocks, derived bonuses and ambition progress.
 - `dist/realm.mjs`: town projects, annual conditions, council edicts and their derived effects.
@@ -109,9 +112,15 @@ Balance remains provisional: a terrain-aware test planner can complete standard 
 
 ## Verification
 
+`npm run test:mortality` covers fatal battles and wounds, immediate inheritance, heir eligibility, permanent loss after victory, expedition fatalities and save compatibility. `npm run test:browser:mortality` checks actual attack/rest flows, risk information, succession and campaign-loss UI, reload and mobile bounds. Model checks are included in `npm test`; evidence and provisional balance limits are in `tests/QA-MORTALITY.md`.
+
+The next phases and stable task IDs are in [DYNASTY_ROADMAP.md](DYNASTY_ROADMAP.md): independent appointments, delayed reports, household initiative, landless progression, three campaign origins and consequences across generations. Only the mortality foundation is implemented in this branch; the roadmap distinguishes follow-up tasks and research from shipped behaviour.
+
 Run `npm test` for the independent simulation acceptance suite. It covers connected maps, honest previews, bounded NPC actions, invalid-order/resource guards, multiple armies, succession, political outcomes, expeditions, diplomacy, saved-game validation, seeded military runs and an 80-year dynasty.
 
-`npm run test:browser` runs the independent browser suite against a local server. This execution environment supplies Playwright and Chromium; the browser suite documents its expected paths. Later-generation browser fixtures are declared test setup, while separate simulation tests exercise long progression.
+`npm run test:browser` runs the independent browser suite against a local server. Use the Node version in `.node-version`, run `npm ci --ignore-scripts`, then `npx --no-install playwright install --with-deps chromium`. Start `npm run dev` in another terminal. Browser tests use the locked Playwright browser by default; `CHROMIUM_PATH` optionally selects an installed Chromium. Later-generation browser fixtures are declared test setup, while separate simulation tests exercise long progression.
+
+GitHub Actions runs all deterministic model checks, module syntax, changed-line whitespace and every browser suite on pull requests and pushes to `main`. The workflow uses read-only repository permissions, has no deployment step, and retains logs/screenshots as artifacts for 14 days. See [tests/QA-CI.md](tests/QA-CI.md) for exact commands and integration constraints.
 
 Detailed evidence and limitations are in `tests/QA-SIMULATION.md` and `tests/QA-BROWSER.md`. The implementation work contract is retained in `BUILD_CONTRACT.md`.
 
@@ -134,3 +143,31 @@ Movement previews use a high-contrast route above scenery, numbered steps, and a
 Town models now show completed markets, granaries, infirmaries and watchposts in their courtyards. Active projects show scaffolding; trade and training towns have matching specialty props. Civilian character variants appear in family, learning and building scenes.
 
 Story moments include succession, birth, revolt, construction completion and claimed personal ambitions alongside battles, captures and learning. **Menu → Settings → Story moments → All** enables the full set; Important shows captures, succession and revolts. Scenes use resolved, saved outcomes, remain skippable and respect reduced motion. At most one scene plays per action/year transition (succession and revolt take priority); the Journal retains the other events. Reloading does not replay scenes. Run `npm run test:browser:milestones` for real-action scene checks and animation lifecycle verification.
+
+## Autonomous town defence checkpoint
+
+From Household, raise a relative's army and appoint it to defend a town. Choose
+its priority, risk and reserved lifetime spending authority. The commander then
+travels, protects the post, retreats, recovers or fights using local judgement.
+Use **Wait · ruler 1 AP**, a ruler action or End year to advance the shared schedule.
+Directions and account requests themselves never grant actions.
+
+Once appointments begin, remote banners and towns are shown from dated reports.
+Ordinary remote reports arrive the following year, with a possible extra year for
+serious wounds or occupation. An urgent account costs 10 gold and arrives on the
+next scheduled step; an ordinary request costs 5. The displayed treasury is the
+received account; actual spending still checks actual money. Field budgets are
+reserved up front. The map, family views and chronicle preserve earlier knowledge
+across reload until a report arrives.
+
+Revise directions, remove a responsibility or recall its commander from their
+responsibility panel. Removal leaves a holding banner; recall returns direct
+control only after physical return. An absent appointed heir cannot inherit.
+Recall follows the ruler's dispatched location, so send an updated recall if the
+ruler moves. Minor heirs and regency remain unchanged from the mortality foundation.
+
+Run `npm run test:defence` and `npm run test:browser:defence` for this slice.
+See `tests/QA-DEFENCE.md` for exact-commit verification evidence and
+`DYNASTY_ACCEPTANCE.md` for the full F0–F6 tracker, design decisions and
+requirement-to-test traceability. Later roadmap phases and human balance playtests
+remain pending; this is the first F1/F2 checkpoint.

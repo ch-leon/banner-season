@@ -1,0 +1,135 @@
+# Dynasty roadmap execution and acceptance
+
+Roadmap source: `DYNASTY_ROADMAP.md` at foundation commit
+`2c29f4185477711723c52e484dd627960c0db457` (29 October 2026).
+Local implementation branch: `codex/dynasty-defence-knowledge`.
+
+## Delivery boundaries
+
+This checkpoint implements the first F1/F2 slice: appoint an existing adult
+relative's banner to defend one town, let them act, and receive dated accounts.
+It is a checkpoint for independent review, not a claim that F1/F2 or the full
+roadmap are finished. F3–F6 remain sequenced below. Publication, remote CI, PRs,
+merge and deployment are outside the local authorization for this checkpoint.
+`DYNASTY_EXECUTION_PLAN.md` expands the remaining work into delivery checkpoints,
+technical evidence, independent verification and explicit human/design gates.
+
+The clean starting checkout was `work` at `9beff27`. The requested foundation
+was fetched and inspected before creating the new branch. No AGENTS.md or
+repository .agents/skills were found. Existing saves and unrelated files were
+not replaced. The foundation's 162 model checks passed before implementation.
+Parent-managed independent baseline review also passed mortality, rollout and
+milestone browser suites, and identified two malformed-import defects now fixed.
+
+Implementation sessions: coordinating architecture/integration session, GPT-6.1
+Sol high for the bounded appointment domain and integration tests, GPT-6.1 Sol
+high for UI and browser journeys. Neither implementation session substitutes for
+the parent-managed independent verification session. No paid API/model service
+was invoked by the application; the game remains self-contained static code.
+
+## Phase tracker
+
+| Phase/task | This checkpoint | Acceptance still required |
+| --- | --- | --- |
+| F0.1–F0.7 mortality foundation | Audited; baseline passed; import validation tightened | Independent regression verification of checkpoint |
+| F0.8 human balance playtest | Pending | Humans compare careful/reckless deaths, preparedness and recovery; automated fixtures cannot establish enjoyment |
+| F0.9 illness/political violence | Pending | Separate signalled dangers, decisions and counterplay |
+| F0.10 minor/regency policy | Unchanged | Design decision; minors still cannot rescue the campaign |
+| F1.1 persistent responsibilities | Defend-town slice implemented | Govern/explore/campaign responsibilities remain |
+| F1.2 objective/priority/budget/risk | Implemented for defence | Extend to other responsibilities after review |
+| F1.3 local autonomous actions | Defence travel, intercept, retreat, care, escrow reinforcement | Broader roles, hostile-town recovery and fuller path policy |
+| F1.4 adaptation/inability/refusal | Concrete deterministic reasons recorded | Human clarity and balance checks |
+| F1.5 traits/skills/bonds/resentment | Affect defence risk/refusal | Longer-term behaviour evaluation |
+| F1.6 revise/account/remove/recall | Implemented with scheduled delivery | Broader roles and narrative tuning |
+| F1.7 bounded shared schedule | AP-bounded pulses and annual drain; death/succession pause | Independent stress/repetition verification |
+| F2.1 world vs ruler knowledge | Persisted ruler projection; appointee local map and remembered towns | General per-character social/political knowledge deferred |
+| F2.2 dated/source messages | Orders and reports persist dates/source | Broader message types |
+| F2.3 annual delays | One-year remote reports; two-year wound/occupied-post disruption; immediate local witness | Human pacing check; calendar remains annual |
+| F2.4 dated remote displays | Map, army/person/town views use received projection | Independent cross-surface leak audit |
+| F2.5 accounts/urgent | Ordinary 5 gold; urgent 10 gold; processed by next pulse | Longer-distance courier model deferred |
+| F2.6 information and real budgets | Projection boundary and escrow; tests cover known leak surfaces | Independent audit required, especially legacy systems |
+| F2.7 absent successor | Explicit recall requirement; no teleportation; existing minor rules retained | Review policy before expanding absence/regency |
+| F3.1–F3.5 household initiative | Pending after F1/F2 review | Unassigned/adult/child activities with bounded resources and meaningful history |
+| F4.1–F4.7 rise from nobody | Pending after F3 | Earned-resource landless survival, work, recovery and first holding; human lifetime pacing |
+| F5.1–F5.5 three origins | Pending after F4 | Unknown, Dispossessed Heir and New Sovereign, all playable/selectable independently of difficulty |
+| F6.1–F6.6 generations | Pending after origins | Inherited obligations/authority, military/trade/diplomatic routes, founder-to-heir playtest; Chill only after ruthless loop evaluation |
+
+## Explicit slice decisions
+
+- Existing campaigns gain an empty appointments extension; existing mortality
+  rules remain. The persisted ruler-knowledge layer begins when the first defence
+  appointment is issued. It snapshots the currently available campaign record;
+  it does not retroactively erase previously supplied information.
+- Raise an army through the existing 25-gold/one-court flow, then issue defence
+  direction for one court decision and a reserved lifetime budget. The target
+  town, priority (town/people), risk (cautious/balanced/bold) and total budget are
+  directions. Appointed banners cannot be steered tile by tile or manually
+  reinforced, scouted, rested or sent into expeditions.
+- Escrow is removed from actual central money at dispatch. Reinforcement consumes
+  15 escrow and 2 AP; revisions cannot erase prior spending. Increases reserve
+  additional actual money immediately; reductions/removal refund unused authority
+  on delivery. The ruler learns remote refunds through a report. Actual spending
+  checks the actual treasury even when accounts are stale.
+- Every scheduled pulse gives each appointed banner at most one action and each
+  rival at most one action, using existing AP. Waiting costs ruler AP. A successful
+  ruler movement/response or annual drain drives the same schedule. Menus, repeated
+  directions and account requests do not grant actions. Battle/care retain their
+  existing AP costs. Waiting/blocked/refused actions consume at least 1 AP.
+- Report payloads are captured at dispatch and never read live world state when
+  opened. Remote events arrive next year; serious wounds or an occupied dispatch
+  post add a year. Multiple tactical entries may arrive together at the annual
+  boundary. Urgent accounts cost 10 gold and return at the next pulse in the same
+  year; ordinary accounts cost 5 and normally return the following year. These are
+  explicit prototype timings, not physical courier simulation.
+- Local witness radius is two tiles. Enemies outside any friendly observation do
+  not send omniscient reports. The appointee remembers disclosed terrain/town
+  ownership, observes nearby forces and uses their own judgement. They do not
+  change course because of an unseen distant town capture or army blocker. Defence
+  travel never invades a neutral town. Landmark/expedition APIs also enforce the
+  appointment lock; distant appointees do not receive instant court-festival care.
+- Removal ends the task but leaves the commander holding locally. Recall follows
+  the ruler's location sent in that instruction. If the ruler moves, send a renewed
+  recall; the appointee does not track the ruler's live position across the map.
+  Direct control returns only after the banner actually reaches the ruler.
+- An absent named adult cannot take over. They must physically return within the
+  local witness area before death; there is no remote accession or regency. A
+  nearby eligible adult inherits through existing F0 rules. The shared schedule
+  stops immediately on ruler death or generation change, including annual drain.
+- A dead appointed commander is not replaced by teleporting a household member.
+  Their surviving soldiers disperse locally; carried field funds are lost and count
+  against the consumed lifetime authority (the ledger's spent total). An appointment
+  inherited by a present successor ends and refunds its remaining authority.
+  Death location remains persisted so
+  ending the appointment cannot make an unreported death appear at court.
+- Visible objectives, notices/counts, chronicles/downloads, map labels/models,
+  transitions and scenes are rendered from the same ruler projection. Existing
+  save exports/debug diagnostics intentionally retain actual simulation state for
+  continuation/testing; they are not in-world intelligence screens.
+
+## Requirement-to-test traceability
+
+| Requirement | Reproducible evidence |
+| --- | --- |
+| F0 import consistency | `defence-integration.test.mjs`: invalid living death date and dead commander/governor/party rejection, no input mutation |
+| F1.1–F1.3 travel/defence/real spend | `appointments.test.mjs` escrow/path/local threat tests; `defence-integration.test.mjs` actual travel, reinforcement and combat |
+| F1.4–F1.5 judgement | Module tests for traits/skills/bonds/resentment, blocked routes, wounds, treaty and refusal; engine retreat/death checks |
+| F1.6 directions/recall | Module delayed directions/removal; integration pending reload, moving-ruler recall destination and actual succession |
+| F1.7 schedule | Integration repeated read/input/AP exhaustion and annual death/succession pause |
+| F2.1/F2.4/F2.6 knowledge | `knowledge.test.mjs` nested transactions, unobserved enemy, all-reader projection, stale report ordering, additive money; defence browser hidden remote death/town loss |
+| F2.2/F2.3 persistence | Integration partial travel/pending direction/unreceived battle/arrival/reload, immutable report payload, two-year serious-wound delay |
+| F2.5 accounts | Integration and browser ordinary/urgent costs, duplicate request guard, no instant click reveal, scheduled delivery |
+| F2.7 absent heir | Integration absent fatal failure, physical recall then succession, dispatched recall destination |
+| Browser/mobile interaction | `tests/defence-browser.mjs`, plus existing browser regression scripts |
+
+## Review gate
+
+Independent review of `37437bd` reproduced four blocking interaction defects:
+in-flight budget reductions, unseen town information in paid accounts, premature
+victory from remote income, and annual unobserved-enemy reports. Corrections and
+new regressions are described in `tests/QA-REVIEW-FIXES.md`; their exact follow-up
+commit must be independently re-reviewed before this gate is accepted.
+
+Do not mark later phases complete from this slice. Next: parent-managed independent
+verification of the exact local checkpoint, fix findings, review the above absence
+and reporting rules, then sequence the remaining F1/F2 responsibilities and F3.
+Human F0.8/F4.7/F6.5 acceptance remains explicitly outstanding.

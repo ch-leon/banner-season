@@ -1,3 +1,4 @@
+import {knowledgeLabel} from './knowledge.mjs';
 import {movementOverlay} from './movement-overlay.mjs';
 /* Original SVG tabletop art. Rendering has no side effects or game rules. */
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -74,12 +75,12 @@ function poiArt(poi, p) {
   return `<g${faint}><circle cx="${p.x-10}" cy="${p.y+8}" r="5" fill="#7b7758"/><circle cx="${p.x+11}" cy="${p.y+8}" r="5" fill="#7b7758"/><path d="M${p.x-16} ${p.y-5}h32v11h-32Z" fill="#af9166"/><path d="M${p.x-15} ${p.y-5}q0-21 15-21t15 21Z" fill="#e4d6b5"/><path d="M${p.x} ${p.y-26}v20" stroke="#c7b890" stroke-width="2"/></g>`;
 }
 
-function armyArt(army, p, own, selected, leader) {
+function armyArt(army, p, own, selected, leader, report='') {
   const color = ownerColor(own ? 'you' : army.faction);
   const name = own ? `${leader?.name || 'Willow'}’s banner` : army.name;
   const ap = Number(army.ap) || 0;
   const muted = army.hp <= 0;
-  return `<g class="map-army ${own?'own-army':'enemy-army'} ${selected?'selected-army':''}" ${own?`data-army="${escape(army.id)}" role="button" tabindex="0"`:''} data-x="${army.x}" data-y="${army.y}" aria-label="${escape(name)}, strength ${army.hp}${own?`, ${ap} action points`:''}" ${muted?'opacity=".45"':''}><title>${escape(name)} · ${army.hp} strength${own?` · ${ap} action points`:''}</title>${selected?`<ellipse class="army-selection" cx="${p.x}" cy="${p.y+4}" rx="24" ry="13" fill="#f1d68a44" stroke="#d0a44d" stroke-width="2"/>`:''}<ellipse cx="${p.x}" cy="${p.y+4}" rx="18" ry="8" fill="#31483c30"/><path d="M${p.x-14} ${p.y+1}l7-23h14l8 23Z" fill="${color}"/><path d="M${p.x} ${p.y-22}h7l8 23h-15Z" fill="#263d3926"/><path d="M${p.x-6} ${p.y+2}v5m11-5v5" stroke="#56634b" stroke-width="3"/><circle cx="${p.x}" cy="${p.y-29}" r="7" fill="#dcbb91"/><path d="M${p.x-8} ${p.y-30}q8-18 16 0Z" fill="#385449"/><path d="M${p.x-6} ${p.y-34}h12" stroke="#c8aa63" stroke-width="2"/><path d="M${p.x-11} ${p.y-13}l-10-9m0-8v26" stroke="#72785b" stroke-width="2"/><path d="M${p.x-21} ${p.y-36}l-3 8h6Z" fill="#d9d7b9"/>${banner(p.x+15,p.y+1,color,1,own?'✣':'◆')}<rect x="${p.x-18}" y="${p.y+10}" width="36" height="16" rx="5" fill="${color}"/><text class="map-unit-hp" x="${p.x}" y="${p.y+21}" text-anchor="middle">${army.hp}</text>${own?`<circle cx="${p.x+21}" cy="${p.y+19}" r="7" fill="${ap?'#e8d39e':'#c4c6ae'}"/><text class="map-unit-ap" x="${p.x+21}" y="${p.y+22}" text-anchor="middle">${ap}</text>`:''}</g>`;
+  return `<g class="map-army ${own?'own-army':'enemy-army'} ${selected?'selected-army':''}" ${own?`data-army="${escape(army.id)}" role="button" tabindex="0"`:''} data-x="${army.x}" data-y="${army.y}" aria-label="${escape(name)}, strength ${army.hp}${report?`, ${escape(report)}`:''}${own?`, ${ap} action points`:''}" ${muted?'opacity=".45"':''}><title>${escape(name)}${report?` · ${escape(report)}`:''} · ${army.hp} strength${own?` · ${ap} action points`:''}</title>${selected?`<ellipse class="army-selection" cx="${p.x}" cy="${p.y+4}" rx="24" ry="13" fill="#f1d68a44" stroke="#d0a44d" stroke-width="2"/>`:''}<ellipse cx="${p.x}" cy="${p.y+4}" rx="18" ry="8" fill="#31483c30"/><path d="M${p.x-14} ${p.y+1}l7-23h14l8 23Z" fill="${color}"/><path d="M${p.x} ${p.y-22}h7l8 23h-15Z" fill="#263d3926"/><path d="M${p.x-6} ${p.y+2}v5m11-5v5" stroke="#56634b" stroke-width="3"/><circle cx="${p.x}" cy="${p.y-29}" r="7" fill="#dcbb91"/><path d="M${p.x-8} ${p.y-30}q8-18 16 0Z" fill="#385449"/><path d="M${p.x-6} ${p.y-34}h12" stroke="#c8aa63" stroke-width="2"/><path d="M${p.x-11} ${p.y-13}l-10-9m0-8v26" stroke="#72785b" stroke-width="2"/><path d="M${p.x-21} ${p.y-36}l-3 8h6Z" fill="#d9d7b9"/>${banner(p.x+15,p.y+1,color,1,own?'✣':'◆')}<rect x="${p.x-18}" y="${p.y+10}" width="36" height="16" rx="5" fill="${color}"/><text class="map-unit-hp" x="${p.x}" y="${p.y+21}" text-anchor="middle">${army.hp}</text>${own?`<circle cx="${p.x+21}" cy="${p.y+19}" r="7" fill="${ap?'#e8d39e':'#c4c6ae'}"/><text class="map-unit-ap" x="${p.x+21}" y="${p.y+22}" text-anchor="middle">${ap}</text>`:''}</g>`;
 }
 
 export function renderMap(s, options = {}) {
@@ -101,7 +102,7 @@ export function renderMap(s, options = {}) {
     const available = known && reach.has(key(tile.x,tile.y)) && !options.busy;
     const isSelected=selected?.x===tile.x&&selected?.y===tile.y;
     const fill = known ? (colors[tile.terrain]||colors.plain)[(tile.x+tile.y)%2] : ((tile.x+tile.y)%2?'#c6cec0':'#ccd3c5');
-    const name = known ? [city?.name||poi?.name||tile.terrain,tile.road?'road':null,available?`${reach.get(key(tile.x,tile.y))} action points`:null].filter(Boolean).join(', ') : 'Unexplored land';
+    const name = known ? [city?.name||poi?.name||tile.terrain,city?knowledgeLabel(s,'cities',city.id):null,tile.road?'road':null,available?`${reach.get(key(tile.x,tile.y))} action points`:null].filter(Boolean).join(', ') : 'Unexplored land';
     tileShapes.push(`<g class="map-tile ${available?'reachable':''} ${isSelected?'is-selected':''} ${known?'':'fog-tile'}" data-x="${tile.x}" data-y="${tile.y}" role="button" tabindex="${known?'0':'-1'}" aria-label="${escape(name)}, column ${tile.x+1}, row ${tile.y+1}"><title>${escape(name)}</title><path d="M${p.x-38} ${p.y}l38 24 38-24v11l-38 24-38-24Z" fill="${known?(tile.terrain==='water'?'#84a69b':'#a3b18b'):'#aebca9'}"/><path class="tile-face" d="${diamond(p)}" fill="${fill}" stroke="${isSelected?'#b78b35':available?'#d3ab62':known?'#b7c69b':'#bec8b6'}" stroke-width="${isSelected?3:available?1.8:.8}"/>`);
     if (known && tile.road) {
       for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
@@ -127,12 +128,12 @@ export function renderMap(s, options = {}) {
     if(city||poi) {
       const title=city?.name||poi?.name;
       const symbol=poi?({ruin:'◇',shrine:'✣',watchtower:'△',caravan:'▣'}[poi.type]||'◇'):'';
-      labels.push(`<g class="map-location-label" pointer-events="none"><text x="${p.x}" y="${p.y+33}" text-anchor="middle">${symbol?`${symbol} `:''}${escape(title)}${poi?.done?' ✓':''}</text>${city?`<text x="${p.x}" y="${p.y+45}" text-anchor="middle" style="font-size:8px;fill:${ownerColor(city.owner)}">${escape(settlementOwnerLabel(s,city.owner))}</text>`:''}</g>`);
+      labels.push(`<g class="map-location-label" pointer-events="none"><text x="${p.x}" y="${p.y+33}" text-anchor="middle">${symbol?`${symbol} `:''}${escape(title)}${poi?.done?' ✓':''}</text>${city?`<text x="${p.x}" y="${p.y+45}" text-anchor="middle" style="font-size:8px;fill:${ownerColor(city.owner)}">${escape(settlementOwnerLabel(s,city.owner))}${s.knowledge?.observed?.[`cities:${city.id}`]?` · Y${s.knowledge.observed[`cities:${city.id}`].year}`:''}</text>`:''}</g>`);
     }
   }
   const route=movementOverlay({army:(s.armies||[]).find(a=>a.id===s.selectedArmy),selected,route:options.preview?.path||[],preview:options.preview,known:visible,project:point});
   const units=[...(s.enemies||[]).filter(a=>a.hp>0&&visible(a.x,a.y)).map(a=>({...a,own:false})),...(s.armies||[]).map(a=>({...a,own:true}))].sort((a,b)=>(a.x+a.y)-(b.x+b.y));
-  const armyShapes=units.map(a=>armyArt(a,point(a.x,a.y),a.own,a.id===s.selectedArmy,(s.people||[]).find(p=>p.id===a.leaderId))).join('');
+  const armyShapes=units.map(a=>armyArt(a,point(a.x,a.y),a.own,a.id===s.selectedArmy,(s.people||[]).find(p=>p.id===a.leaderId),knowledgeLabel(s,a.own?'armies':'enemies',a.id))).join('');
   let selectedMark='';
   if(selected&&visible(selected.x,selected.y)) {const p=point(selected.x,selected.y);selectedMark=`<path class="selected-tile-ring" d="${diamond(p,2)}" fill="none" stroke="#9e7734" stroke-width="2.5" pointer-events="none"/>`;}
   const north=`<g class="map-compass" transform="translate(825 78)" aria-hidden="true"><path d="M0-20 5 0 0 19-5 0Z" fill="#9ca98f"/><path d="M-19 0 0-5 19 0 0 5Z" fill="#bdc6ad"/><circle r="3" fill="#e9ead7"/><text y="-29" text-anchor="middle">N</text></g>`;
