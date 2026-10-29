@@ -31,3 +31,18 @@ test('urgent removal and recall charge once and preserve physical return',()=>{
  const after=s.gold;assert.equal(E.removeDefence(s,a.id,true,{urgent:true}),false);assert.equal(s.gold,after);
  const loaded=E.migrate(structuredClone(s));assert.equal(loaded.appointments.items[0].status,'recalling');
 });
+
+test('received card evidence persists to campaign without unlocking an unseen remote achievement',()=>{
+ const s=fixture();E.startKnowledge(s);
+ E.observe(s,()=>E.recordCardEvent(s,'shrine'),{source:'ren',location:{x:9,y:8}});
+ const profile=E.freshCardProfile();const before=E.reconcileReceivedCards(s,profile);
+ assert.ok(!before.profile.unlocked.includes('riverglass-ward'));
+ assert.ok(!s.knowledge.state.legacy.unlocked.includes('riverglass-ward'));
+ s.year=2;E.deliverReports(s);const received=E.reconcileReceivedCards(s,before.profile);
+ assert.ok(received.profile.unlocked.includes('riverglass-ward'));
+ assert.ok(s.legacy.unlocked.includes('riverglass-ward'));
+ assert.ok(s.knowledge.state.legacy.unlocked.includes('riverglass-ward'));
+ const loaded=E.migrate(structuredClone(s));assert.ok(loaded.legacy.unlocked.includes('riverglass-ward'));
+ const entries=loaded.log.filter(e=>e.type==='legacy').length;
+ E.reconcileReceivedCards(loaded,received.profile);assert.equal(loaded.log.filter(e=>e.type==='legacy').length,entries);
+});

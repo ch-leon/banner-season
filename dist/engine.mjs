@@ -11,7 +11,7 @@ import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family
 import {battleDeathRisk, ruthless} from './mortality.mjs';
 export * from './mortality.mjs';
 import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement } from './campaign.mjs';
-import {ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
+import {reconcileCards, ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
 import {ensureRealm, applyRealmYear, realmTownEffects, realmYearEffects} from './realm.mjs';
 import {ensureStories, yearStories} from './stories.mjs';
 import {ensurePersonalGoals,evaluatePersonalGoals} from './personal-goals.mjs';
@@ -450,4 +450,16 @@ export function scheduleStep(s,{wait=true}={}){
     syncCharacterMessages(s);processAccounts(s);witnessKnowledge(s);checkObjective(s);
     return true;
   }finally{endObservation(s,outer);}
+}
+
+/** Unlock from received evidence, then persist that public collection without
+ * copying hidden simulation counters or loadouts into the ruler projection. */
+export function reconcileReceivedCards(s,profile=null){
+  if(!s.knowledge?.state)return reconcileCards(s,profile);
+  const known=knowledgeView(s),result=reconcileCards(known,profile);
+  ensureLegacy(s,result.profile);
+  s.knowledge.state.legacy=structuredClone(known.legacy);
+  s.knowledge.state.log=structuredClone(known.log);
+  for(const entry of [...known.log].reverse())if(entry.type==='legacy'&&!s.log.some(old=>JSON.stringify(old)===JSON.stringify(entry)))s.log.unshift(structuredClone(entry));
+  return result;
 }

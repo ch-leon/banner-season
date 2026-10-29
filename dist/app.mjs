@@ -106,7 +106,7 @@ if (s.legacyProfile) {
 }
 
 function syncCards(notify = true) {
-  const result = E.reconcileCards(E.knowledgeView(s), cardProfile);
+  const result = E.reconcileReceivedCards(s, cardProfile);
   cardProfile = result.profile;
   if (notify && result.unlocked.length) {
     const unique = new Map(unlockNotices.map(card => [card.id, card]));
@@ -275,11 +275,10 @@ function nearHome(army = currentArmy()) { return army && s.cities.some(c => c.ow
 function previewSelected() { return selectedTile && currentArmy() && !appointmentForArmy(currentArmy().id) ? E.preview(s, selectedTile.x, selectedTile.y) : null; }
 
 function render() {
-  withKnowledge(renderKnown);save();
+  syncCards();withKnowledge(renderKnown);save();
 }
 function withKnowledge(fn,...args){const actual=s;s=E.knowledgeView(actual);try{return fn(...args);}finally{s=actual;}}
 function renderKnown() {
-  syncCards();
   renderCardNotices();
   const ruler = E.ruler(s);
   const army = currentArmy();
@@ -957,7 +956,7 @@ eventDialog=((read)=>(...args)=>withKnowledge(read,...args))(eventDialog);
 yearDialog=((read)=>(...args)=>withKnowledge(read,...args))(yearDialog);
 summaryDialog=((read)=>(...args)=>withKnowledge(read,...args))(summaryDialog);
 campaignDialog=((read)=>(...args)=>withKnowledge(read,...args))(campaignDialog);
-cardsDialog=((read)=>(...args)=>withKnowledge(read,...args))(cardsDialog);
+cardsDialog=((read)=>(...args)=>{syncCards();return withKnowledge(read,...args)})(cardsDialog);
 renderCardNotices=((read)=>(...args)=>withKnowledge(read,...args))(renderCardNotices);
 $('map').addEventListener('click',event=>{
   const tile=event.target.closest('[data-x][data-y]'),army=event.target.closest('[data-army]');

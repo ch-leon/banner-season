@@ -52,3 +52,26 @@ exact checkpoint head. No test result from the baseline certifies this new code.
 The parent-managed independent session must pass the exact new head before merge.
 Human balance and physical-device testing are not replaced by browser emulation.
 F0.8/F0.10, F4.7 and F6.5/F6.6 remain human/design gates in the execution plan.
+
+## Integration findings closed before final CI
+
+The first full browser pass exposed a real persistence defect: reconciling cards
+against a cloned ruler projection updated the browser collection but not the
+campaign's unlocked collection. `reconcileReceivedCards` now derives unlocks only
+from received evidence, then persists that public collection in the actual save
+and projection while retaining hidden counters/loadouts. The additional model
+regression covers an unseen remote shrine achievement, receipt, reload and repeated
+reconciliation. The original fourteen card-browser assertions remain enabled.
+Its declared setup mutations now use a witnessed observation transaction so the
+fixture's intended visible setup is represented in the ruler cache.
+
+A valid nonpolitical enemy faction such as `raiders` could also be observed but
+then rejected by character-memory validation on reload. Enemy faction names now
+accept bounded nonempty strings, matching existing save compatibility; settlement
+owners remain strictly validated. A new regression retains both a live sighting
+and the memory of a subsequently defeated/removed force across reloads.
+
+The first local capture browser check timed out on a disabled Inspect control;
+its focused rerun passed. The full campaign suite is repeated before acceptance.
+No timeout or gameplay assertion is weakened. Full remote CI on the final head
+and independent review remain the gate; earlier runs do not certify later fixes.
