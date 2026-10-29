@@ -1,3 +1,5 @@
+import {appointmentFor} from './appointments.mjs';
+import {remotePerson,locallyKnown} from './knowledge.mjs';
 import {recordPersonalExpedition} from './personal-goals.mjs';
 import {resolveDeath} from './family.mjs';
 import {expeditionDeathRisk} from './mortality.mjs';
@@ -5,7 +7,7 @@ import {cardModifiers, recordCardEvent} from './cards.mjs';
 import {clamp, rnd, uid, note, person, ruler, living, distance, activeArmy, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
 const names = ['Toma', 'Kaede', 'Itsuki', 'Mina', 'Riku', 'Emi', 'Jun'];
-const available = (s, p) => p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled && !(p.awayUntil >= s.year);
+const available = (s, p) => p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled && !(p.awayUntil >= s.year) && !remotePerson(s,p.id);
 const armyFor = (s, id) => id ? s.armies.find(a => a.id === id) : activeArmy(s);
 const nearby = (s, poi, army) => poi && army && army.hp > 0 && distance(poi, army) <= 1;
 const eventChoice = (id, label, detail) => ({id, label, detail});
@@ -62,11 +64,12 @@ export function campaignActionInfo(s, action, target) {
     return actionResult(guest&&s.court>=1,guest?'Requires 1 court decision.':'Requires a free adult relative or diplomat who is not heir.','1 court · 3 years abroad',guest?`Send ${guest.name} as a court ward`:'Exchange a court ward');
   }
   const a=armyFor(s,typeof target==='object'?target?.armyId:null);
+  if(a&&appointmentFor(s,a.id)&&['visit','expedition'].includes(action))return actionResult(false,'Recall this appointed banner before giving direct exploration orders.','','Independent command');
   const poi=s.pois.find(p=>p.id===(typeof target==='string'?target:target?.poiId));
   if(action==='visit')return actionResult(poi&&!poi.done&&poi.type!=='ruin'&&nearby(s,poi,a)&&a.ap>=2,!poi?'Choose a landmark.':poi.done?'This landmark is already visited.':!nearby(s,poi,a)?'Move an army beside this landmark.':'Requires 2 action points.','2 action points','Visit landmark');
   if(action==='expedition') {
     const ids=target?.partyIds||[];const party=ids.map(id=>person(s,id));
-    const valid=ids.length>=1&&ids.length<=3&&new Set(ids).size===ids.length&&party.every(p=>available(s,p)&&p.age>=18&&!p.injury&&p.stress<90);
+    const valid=ids.length>=1&&ids.length<=3&&new Set(ids).size===ids.length&&party.every(p=>available(s,p)&&!s.armies.some(a=>a.leaderId===p.id&&appointmentFor(s,a.id))&&p.age>=18&&!p.injury&&p.stress<90);
     const ok=!s.expedition&&poi?.type==='ruin'&&!poi.done&&nearby(s,poi,a)&&a.ap>=2&&valid;
     return actionResult(ok,s.expedition?'An expedition is already underway.':!nearby(s,poi,a)?'Move an army beside this ruin.':!valid?'Choose 1–3 healthy adults with stress below 90.':poi?.done?'This ruin is exhausted.':'Requires 2 action points.','2 action points','Enter the ruin');
   }
@@ -170,14 +173,14 @@ function annualEvent(s) {
   if(s.year%4===0){const p=adults.filter(p=>p.id!==s.ruler)[0]||ruler(s);return {id:'mentor',target:p.id,title:'Lessons worth passing on',text:`${p.name} has a quiet season to learn from the realm’s elders.`,choices:[eventChoice('lead','Study past campaigns','+2 leadership; +1 tradition of valor.'),eventChoice('heal','Learn the art of recovery','Clear one injury year; −15 stress.'),eventChoice('craft','Record the realm’s accounts','+2 stewardship; +8 gold.')]}}
   if(s.year%2===0){
     const difficult=['drought','winter'].includes(s.realm?.condition);
-    return {id:'harvest',title:difficult?'Stores for a difficult year':'The harvest is in',text:difficult?'The household opens its reserve stores. Sell a portion to support the treasury, share a meal to lift spirits, or provision your armies.': 'The harvest reaches your towns. Decide how the household’s share is used.',choices:[eventChoice('save',difficult?'Sell reserve provisions':'Store the surplus','+18 gold.'),eventChoice('feast',difficult?'Share a household meal':'Celebrate with the towns','−10 stress for the family; +1 tradition of care.'),eventChoice('train','Supply the training grounds','+12 strength to each army; +1 tradition of valor.')]};
+    return {id:'harvest',title:difficult?'Stores for a difficult year':'The harvest is in',text:difficult?'The household opens its reserve stores. Sell a portion to support the treasury, share a meal to lift spirits, or provision your armies.': 'The harvest reaches your towns. Decide how the household’s share is used.',choices:[eventChoice('save',difficult?'Sell reserve provisions':'Store the surplus','+18 gold.'),eventChoice('feast',difficult?'Share a household meal':'Celebrate with the towns','−10 stress for family present; +1 tradition of care.'),eventChoice('train','Supply the training grounds','+12 strength to armies present; +1 tradition of valor.')]};
   }
   return {id:'crossroads',title:'News from the valley',text:'A travelling envoy brings an opportunity to invest in the year ahead.',choices:[eventChoice('roads','Support the road wardens','10 gold; reveal land around your towns and +1 craft tradition.'),eventChoice('trade','Welcome the merchants','+10 gold; +5 relations with House Reed.'),eventChoice('rest','Keep a quiet household','−12 stress for your ruler and heir.')]};
 }
 
 export function resolveEvent(s,choiceId) {
   if(!canPlay(s)||!s.event||!s.event.choices.some(c=>c.id===choiceId))return false;
-  const ev=s.event,p=person(s,ev.target),r=ruler(s);const family=living(s).filter(p=>p.role!=='Rebel');
+  const ev=s.event,p=person(s,ev.target),r=ruler(s);const family=living(s).filter(p=>p.role!=='Rebel'&&!remotePerson(s,p.id));
   if((choiceId==='festival'&&s.gold<12)||(ev.id==='crossroads'&&choiceId==='roads'&&s.gold<10))return false;
   if(ev.id==='childhood'&&p){
     p.education=choiceId;
@@ -191,11 +194,11 @@ export function resolveEvent(s,choiceId) {
     if(choiceId==='festival'){s.gold-=12;for(const member of family){member.stress=clamp(member.stress-12);member.bonds[r.id]=clamp((member.bonds[r.id]||0)+5,-100,100)}}
   }
   if(ev.id==='mentor'&&p){if(choiceId==='lead'){p.attrs.leadership+=2;s.traditions.valor++}if(choiceId==='heal'){p.injury=Math.max(0,p.injury-1);p.stress=clamp(p.stress-15)}if(choiceId==='craft'){p.attrs.stewardship+=2;s.gold+=8;s.traditions.craft++}}
-  if(ev.id==='harvest'){if(choiceId==='save')s.gold+=18;if(choiceId==='feast'){family.forEach(p=>p.stress=clamp(p.stress-10));s.traditions.care++}if(choiceId==='train'){s.armies.forEach(a=>a.hp=Math.min(100,a.hp+12));s.traditions.valor++}}
+  if(ev.id==='harvest'){if(choiceId==='save')s.gold+=18;if(choiceId==='feast'){family.forEach(p=>p.stress=clamp(p.stress-10));s.traditions.care++}if(choiceId==='train'){s.armies.filter(a=>locallyKnown(s,a)).forEach(a=>a.hp=Math.min(100,a.hp+12));s.traditions.valor++}}
   if(ev.id==='crossroads'){
     if(choiceId==='roads'){s.gold-=10;s.traditions.craft++;const visible=new Set(s.explored);for(const t of s.map)if(ownedCities(s).some(c=>distance(c,t)<=3))visible.add(`${t.x},${t.y}`);s.explored=[...visible]}
     if(choiceId==='trade'){s.gold+=10;const reed=s.rivals.find(r=>r.id==='reed');if(reed)reed.relation=clamp(reed.relation+5,-100,100)}
-    if(choiceId==='rest'){r.stress=clamp(r.stress-12);const h=person(s,s.heir);if(h)h.stress=clamp(h.stress-12)}
+    if(choiceId==='rest'){r.stress=clamp(r.stress-12);const h=person(s,s.heir);if(h&&!remotePerson(s,h.id))h.stress=clamp(h.stress-12)}
   }
   for (const member of family) for (const key of ['leadership','martial','stewardship','diplomacy']) member.attrs[key]=clamp(member.attrs[key],1,12);
   note(s,`${ev.title}: ${ev.choices.find(c=>c.id===choiceId).label}.`, 'event');s.event=null;checkObjective(s);return true;

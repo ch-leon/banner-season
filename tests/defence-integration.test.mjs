@@ -195,3 +195,25 @@ test('remote removal refunds real escrow before its delayed financial account ar
   assert.equal(E.knowledgeView(s).gold,known,'A remote escrow refund must remain unreported until delivery.');
   assert.notEqual(E.knowledgeView(s).appointments.items.find(a=>a.id===appointment(s).id).status,'holding');
 });
+
+test('appointed relatives cannot be redirected through visit or expedition APIs',()=>{
+ const s=campaign(),a=banner(s),ruin=s.pois.find(p=>p.type==='ruin'),landmark=s.pois.find(p=>p.type==='shrine');
+ a.x=ruin.x;a.y=ruin.y;
+ assert.equal(E.startExpedition(s,ruin.id,['ren'],a.id),false);
+ a.x=landmark.x;a.y=landmark.y;
+ assert.equal(E.visit(s,landmark.id,a.id),false);
+});
+
+test('local court festivities cannot heal or reinforce absent appointees',()=>{
+ const s=travelled(),a=banner(s);a.hp=35;commander(s).stress=60;
+ s.event={id:'harvest',title:'Harvest',choices:[{id:'train',label:'Train',detail:'Local troops'}]};
+ E.observe(s,()=>E.resolveEvent(s,'train'),{remote:false});assert.equal(a.hp,35);
+ s.event={id:'harvest',title:'Harvest',choices:[{id:'feast',label:'Feast',detail:'Local family'}]};
+ E.observe(s,()=>E.resolveEvent(s,'feast'),{remote:false});assert.equal(commander(s).stress,60);
+});
+
+test('a present appointed heir inherits without remaining trapped behind autonomous controls',()=>{
+ const s=campaign({heir:true,budget:20}),heirArmy=banner(s),gold=s.gold;
+ E.resolveDeath(s,'hana','battle');assert.equal(s.ruler,'ren');assert.equal(appointment(s).status,'ended');assert.equal(s.gold,gold+20);
+ assert.ok(E.reachable(s,heirArmy.id).length>0);assert.doesNotThrow(()=>E.migrate(s));
+});

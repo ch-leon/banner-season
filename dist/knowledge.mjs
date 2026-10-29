@@ -90,6 +90,7 @@ function settle(s,t,text){
   const after=world(s),patches=diff(t.before,after).filter(p=>!['log','notices','year','court','selectedArmy','lastBattle','lastNpc'].includes(p.path[0]));
   const entries=newLog(t.before.log,after.log),k=s.knowledge;
   for(const p of patches)if(p.path.length===1&&p.path[0]==='gold')p.delta=after.gold-t.before.gold;
+  if(!patches.length&&!entries.length){t.before=after;return;}
   if(t.remote){if(t.report)queueReport(s,patches.filter(p=>!['lastBattle','lastNpc'].includes(p.path[0])),entries,t.source,text||entries[0]?.text,t.location);}
   else {
     const seq=++k.sequence;

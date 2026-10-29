@@ -143,10 +143,10 @@ function peaceful(s,e) { const r=(s.rivals||[]).find(r=>r.id===e.faction);return
 function passable(s,a,army,p,enemies,allowEnemy=false) {
   if(!a.known.includes(key(p)))return false;
   const t=(s.map||[]).find(t=>key(t)===key(p));
-  if(!t || ['mountain','water'].includes(t.terrain) || (s.armies||[]).some(b=>b.id!==army.id && b.hp>0 && key(b)===key(p)))return false;
+  if(!t || ['mountain','water'].includes(t.terrain) || (s.armies||[]).some(b=>b.id!==army.id && b.hp>0 && distance(b,army)<=2 && key(b)===key(p)))return false;
   const city=(s.cities||[]).find(c=>key(c)===key(p));
   const owner=city && a.towns.find(t=>t.id===city.id)?.owner;
-  if(owner && owner!=='you' && owner!=='neutral')return false;
+  if(owner && owner!=='you')return false;
   return allowEnemy || !enemies.some(e=>key(e)===key(p));
 }
 function route(s,a,army,target,enemies,hooks) {

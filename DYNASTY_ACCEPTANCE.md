@@ -82,7 +82,9 @@ was invoked by the application; the game remains self-contained static code.
 - Local witness radius is two tiles. Enemies outside any friendly observation do
   not send omniscient reports. The appointee remembers disclosed terrain/town
   ownership, observes nearby forces and uses their own judgement. They do not
-  change course because of an unseen distant town capture.
+  change course because of an unseen distant town capture or army blocker. Defence
+  travel never invades a neutral town. Landmark/expedition APIs also enforce the
+  appointment lock; distant appointees do not receive instant court-festival care.
 - Removal ends the task but leaves the commander holding locally. Recall follows
   the ruler's location sent in that instruction. If the ruler moves, send a renewed
   recall; the appointee does not track the ruler's live position across the map.

@@ -134,3 +134,14 @@ test('order and action observation hooks bracket their actual mutations',()=>{
     onAction(s,r,a,token){assert.equal(token,'action token');assert.equal(army(s).ap,7);phases.push('after action');}});
   assert.deepEqual(phases,['before order','after order','before action','after action']);
 });
+
+test('defence travel does not invade neutral towns or plan around unseen friendly armies',()=>{
+  const s=fixture();s.cities.push({id:'neutral',name:'Neutral market',owner:'neutral',x:2,y:2});appoint(s);deliver(s);A.appointmentStep(s,hooks);
+  assert.notDeepEqual([army(s).x,army(s).y],[2,2],'Defence travel must not turn into an unrequested capture');
+  const corridor=fixture(),open=new Set(['0,0','1,1','2,2','3,3','4,4','5,5','2,1','3,1','4,2','5,3','5,4']);
+  for(const t of corridor.map)t.terrain=open.has(`${t.x},${t.y}`)?'plain':'mountain';
+  appoint(corridor);deliver(corridor);const other=structuredClone(corridor);
+  other.armies.push({id:'unseen',leaderId:'other',x:4,y:4,hp:100,ap:0});
+  A.appointmentStep(corridor,hooks);A.appointmentStep(other,hooks);
+  assert.deepEqual([army(other).x,army(other).y],[army(corridor).x,army(corridor).y]);
+});
