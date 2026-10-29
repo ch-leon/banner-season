@@ -8,3 +8,5 @@ import './tests/succession.test.mjs';
 import './tests/personal-goals.test.mjs';
 import './tests/stewardship.test.mjs';
 import './tests/notices.test.mjs';
+
+import './tests/moments.test.mjs';

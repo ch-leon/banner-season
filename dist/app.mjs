@@ -1,3 +1,4 @@
+import {detectMoment,shouldShowMoment} from './moment-events.mjs';
 import * as E from './engine.mjs';
 import {createGameShell} from './game-shell.mjs';
 import {createCampaignView} from './campaign-view.mjs';
@@ -684,14 +685,7 @@ function download(name, content, type) {
 }
 
 function transactionSnapshot(){return {state:structuredClone(s),logHead:s.log[0]};}
-function transactionMoment(before,learning=null){
-  const changed=s.cities.find(c=>{const old=before.state.cities.find(x=>x.id===c.id);return old&&old.owner!==c.owner&&(old.owner==='you'||c.owner==='you');});
-  if(changed)return {kind:'capture',faction:changed.owner==='you'?'you':'enemy',title:changed.owner==='you'?`${changed.name} joins your realm`:`${changed.name} has been taken`,description:changed.owner==='you'?'Your banner now flies over this settlement.':'Another banner flies above the town. Your dynasty can still reclaim it.'};
-  const index=s.log.indexOf(before.logHead),recent=index<0?s.log.slice(0,24):s.log.slice(0,index);
-  const battle=recent.find(e=>e.type==='battle');
-  if(battle)return {kind:'battle',title:'Banners meet in the valley',description:battle.text};
-  return learning;
-}
+function transactionMoment(before,learning=null){return detectMoment(before.state,s,{logHead:before.logHead,learning});}
 function reopenDetail(previous){
   if(!previous)return;
   const {mode,id}=previous;
@@ -699,7 +693,7 @@ function reopenDetail(previous){
 }
 async function presentMoment(before,learning=null){
   const event=transactionMoment(before,learning),preference=shell.getSettings().moments;
-  if(!event||preference==='off'||preference==='important'&&event.kind!=='capture')return false;
+  if(!shouldShowMoment(event,preference))return false;
   const previous=dialogMode&&$('game-dialog').open?{...dialogMode}:null,origin=dialogReturnTarget;
   closeDialog({restore:false});shell.closeAll();
   await moments.play(event);

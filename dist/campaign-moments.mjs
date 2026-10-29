@@ -1,5 +1,5 @@
-const KINDS=new Set(['battle','capture','learning']);
-const DEFAULTS={battle:'Banners meet',capture:'A town changes hands',learning:'A lesson for the next generation'};
+import {MOMENT_TITLES,shouldShowMoment} from './moment-events.mjs';
+const KINDS=new Set(Object.keys(MOMENT_TITLES)),DEFAULTS=MOMENT_TITLES;
 
 /** Presentation only. Call after the simulation result has been applied and saved. */
 export function createCampaignMoments({getPreference=()=> 'important',getReducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches,onBusy=()=>{}}={}){
@@ -43,7 +43,7 @@ export function createCampaignMoments({getPreference=()=> 'important',getReduced
   async function play(event){
     if(disposed||!event||!KINDS.has(event.kind)||active)return;
     const preference=getPreference();
-    if(preference==='off'||preference==='important'&&event.kind!=='capture')return;
+    if(!shouldShowMoment(event,preference))return;
     let resolve;const completion=new Promise(done=>{resolve=done;});
     const record={resolve,view:null,opener:document.activeElement,kind:event.kind};active=record;onBusy(true);
     title.textContent=event.title||DEFAULTS[event.kind];body.textContent=event.description||'';
@@ -52,7 +52,7 @@ export function createCampaignMoments({getPreference=()=> 'important',getReduced
     try{
       const {createVignette}=await import('./vignettes-3d.mjs');
       if(active!==record||disposed)return completion;
-      record.view=createVignette(host,{kind:event.kind,faction:event.faction==='you'?'you':'enemy',reducedMotion:Boolean(getReducedMotion()),
+      record.view=createVignette(host,{kind:event.kind,building:event.building,child:Boolean(event.child),faction:event.faction==='you'?'you':'enemy',reducedMotion:Boolean(getReducedMotion()),
         onComplete:reason=>{if(active!==record)return;status.textContent=reason==='error'?'The scene is unavailable. Your result is safe; continue when ready.':'Moment complete. Return to your campaign when ready.';skip.textContent='Continue';},
         onError:()=>{if(active!==record)return;status.textContent='The scene is unavailable. You can continue safely.';skip.textContent='Continue';}
       });

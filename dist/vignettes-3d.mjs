@@ -1,5 +1,6 @@
+import {MOMENT_TITLES} from './moment-events.mjs';
 import * as THREE from './vendor/three.module.js';
-import {makeTown, makeHero, makeTree, makeRocks, animateHero, disposeModels} from './models-3d.mjs';
+import {makeTown, makeBuilding, makeHero, makeTree, makeRocks, animateHero, disposeModels} from './models-3d.mjs';
 
 // Presentation only. These little stages never read or write campaign state.
 const COLOURS={jade:0x285b4c,rust:0xa75136,cream:0xede5cf,gold:0xc7a35c,grass:0x9aa66b,stone:0xc5bca6,ink:0x423b2d};
@@ -92,7 +93,7 @@ function buildCapture(stage,reducedMotion,faction){
   };
 }
 function buildLearning(stage,reducedMotion){
-  const mentor=place(makeHero({faction:'you'}),stage,-.68,.03,.26,1.25);mentor.rotation.y=Math.PI/2;
+  const mentor=place(makeHero({faction:'you',civilian:true}),stage,-.68,.03,.26,1.25);mentor.rotation.y=Math.PI/2;
   const child=place(makeHero({faction:'you',child:true}),stage,.62,.03,.28,1.3);child.rotation.y=-Math.PI/2;
   box(stage,0x8c6947,.65,.08,.46,0,.42,.24);
   for(const x of [-.24,.24])for(const z of [.09,.39])box(stage,0x75563b,.06,.40,.06,x,.22,z);
@@ -107,10 +108,54 @@ function buildLearning(stage,reducedMotion){
   };
 }
 
+function buildMilestone(stage,kind,reducedMotion,{building='market',child=false}={}){
+  const hero=place(makeHero({faction:'you',child,civilian:['birth','construction','ambition'].includes(kind)}),stage,-.85,.03,.65,child?.95:1.15);
+  hero.rotation.y=Math.PI/2;
+  let feature,other=null,standard=null;
+  if(kind==='construction'){
+    feature=place(makeBuilding(building),stage,.4,.03,-.25,1.8);
+    place(makeBuilding('construction'),stage,-1.2,.03,-.65,.7);
+  }else if(kind==='birth'){
+    feature=new THREE.Group();stage.add(feature);feature.position.set(.25,.25,.2);
+    box(feature,COLOURS.ink,.72,.08,.42,0,-.1,0);
+    for(const z of [-.24,.24])box(feature,COLOURS.gold,.78,.24,.045,0,.01,z);
+    for(const x of [-.38,.38])box(feature,COLOURS.gold,.045,.24,.46,x,.01,0);
+    mesh(new THREE.CapsuleGeometry(.105,.22,3,6),COLOURS.cream,feature,0,.05,0).rotation.z=Math.PI/2;
+    mesh(new THREE.IcosahedronGeometry(.09,0),0xd2a77e,feature,-.17,.12,0);
+    other=place(makeHero({faction:'you',civilian:true}),stage,1,.03,.1,1.05);other.rotation.y=-Math.PI/2;
+  }else if(kind==='succession'){
+    other=place(makeHero({faction:'you'}),stage,.85,.03,.65,1.15);other.rotation.y=-Math.PI/2;
+    standard=makeStandard(stage,'you',0,.03,-.5);
+    feature=new THREE.Group();stage.add(feature);
+    mesh(new THREE.CylinderGeometry(.22,.22,.09,8),COLOURS.gold,feature);
+    for(let i=0;i<6;i++){const a=i*Math.PI/3;mesh(new THREE.ConeGeometry(.055,.16,4),COLOURS.gold,feature,Math.cos(a)*.19,.1,Math.sin(a)*.19);}
+  }else if(kind==='revolt'){
+    feature=place(makeTown({faction:'enemy',kind:'keep'}),stage,.4,.03,-.6,1.15);
+    other=place(makeHero({faction:'enemy'}),stage,.8,.03,.8,1.15);other.rotation.y=-Math.PI/2;
+    standard=makeStandard(stage,'enemy',1.4,.03,-.1);
+  }else{
+    feature=new THREE.Group();stage.add(feature);feature.position.set(.35,.03,.2);
+    box(feature,COLOURS.ink,.55,.23,.4,0,.12,0);box(feature,COLOURS.gold,.60,.065,.45,0,.26,0);
+    mesh(new THREE.OctahedronGeometry(.16,0),COLOURS.gold,feature,0,.65,0);
+    ring(stage,COLOURS.gold,.5).position.set(.35,.04,.2);
+  }
+  const motes=kind==='revolt'?[]:sparkles(stage,9);
+  return time=>{
+    const t=reducedMotion?4.2:time,p=ease(t/2.5);
+    animateHero(hero,time,{learning:kind!=='revolt',reducedMotion});
+    if(other)animateHero(other,time+.4,{learning:kind==='birth'||kind==='succession',reducedMotion});
+    if(kind==='construction')feature.scale.setScalar(1.8*(.3+.7*p));
+    if(kind==='birth')feature.rotation.z=reducedMotion?0:Math.sin(t*2)*.035;
+    if(kind==='succession')feature.position.set(-.6+1.2*p,1.2+Math.sin(p*Math.PI)*.4,.65);
+    if(standard)standard.crest.rotation.y=reducedMotion?0:Math.sin(t*2)*.05;
+    for(let i=0;i<motes.length;i++){const a=i*2.4,r=.5+(i%3)*.12;motes[i].position.set(Math.cos(a)*r,.7+(t*.3+i*.12)%1,Math.sin(a)*r);motes[i].material.opacity=reducedMotion?0:Math.sin(clamp((t-1)/3)*Math.PI)*.6;}
+  };
+}
+
 /** A disposable four-second stage. onComplete is called once; dispose alone is silent. */
-export function createVignette(host,{kind='battle',faction='you',reducedMotion=false,onComplete=()=>{},onError=()=>{}}={}){
+export function createVignette(host,{kind='battle',faction='you',building='market',child=false,reducedMotion=false,onComplete=()=>{},onError=()=>{}}={}){
   if(!host||typeof host.appendChild!=='function')throw new Error('A moment needs a display area.');
-  if(!['battle','capture','learning'].includes(kind))throw new Error('Unknown moment.');
+  if(!Object.hasOwn(MOMENT_TITLES,kind))throw new Error('Unknown moment.');
   faction=faction==='you'?'you':'enemy';
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xe9e4d4);scene.fog=new THREE.Fog(0xe9e4d4,14,23);
   const camera=new THREE.OrthographicCamera(-3.5,3.5,2.2,-2.2,.1,40);
@@ -119,13 +164,13 @@ export function createVignette(host,{kind='battle',faction='you',reducedMotion=f
   catch {throw new Error('This device cannot display the 3D moment. You can keep playing without it.');}
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
   renderer.shadowMap.enabled=window.innerWidth>600;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-  renderer.domElement.style.cssText='display:block;width:100%;height:100%;touch-action:none;';renderer.domElement.setAttribute('aria-label',`${kind==='learning'?'A child learns with a mentor':kind==='capture'?'A town receives a new banner':'Two banners meet in battle'} — animated miniature scene`);renderer.domElement.setAttribute('role','img');
+  renderer.domElement.style.cssText='display:block;width:100%;height:100%;touch-action:none;';renderer.domElement.setAttribute('aria-label',`${MOMENT_TITLES[kind]} — animated miniature scene`);renderer.domElement.setAttribute('role','img');
   host.appendChild(renderer.domElement);
   const hemi=new THREE.HemisphereLight(0xfff5d8,0x69715a,2.4);scene.add(hemi);
   const sun=new THREE.DirectionalLight(0xfff0d0,3);sun.position.set(-3,6,5);sun.castShadow=renderer.shadowMap.enabled;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-4;sun.shadow.camera.right=4;sun.shadow.camera.top=4;sun.shadow.camera.bottom=-4;sun.shadow.normalBias=.035;scene.add(sun);
   mesh(new THREE.PlaneGeometry(100,100),0xe9e4d4,scene,0,-.28,0).rotation.x=-Math.PI/2;
   let update;
-  try {const stage=makeStage(scene,kind);update=kind==='battle'?buildBattle(stage,reducedMotion):kind==='capture'?buildCapture(stage,reducedMotion,faction):buildLearning(stage,reducedMotion);}
+  try {const stage=makeStage(scene,kind);update=kind==='battle'?buildBattle(stage,reducedMotion):kind==='capture'?buildCapture(stage,reducedMotion,faction):kind==='learning'?buildLearning(stage,reducedMotion):buildMilestone(stage,kind,reducedMotion,{building,child});}
   catch(error){disposeModels(scene);renderer.dispose();renderer.domElement.remove();throw error;}
   let disposed=false,complete=false,frame=0,elapsed=0,lastTime=null,frames=0;
   const duration=reducedMotion?1:4.2;

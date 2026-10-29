@@ -88,7 +88,37 @@ export function makeRocks(seed=0){
   }
   return bake(group);
 }
-export function makeTown({faction='you',kind='town'}={}){
+export function makeBuilding(kind='market',{faction='you'}={}){
+  const {group,mat,mesh,box,cylinder}=kit(`building-${kind}`);
+  const wood=mat('wood',palette.wood),cream=mat('cream',palette.cream),accent=mat('accent',colourFor(faction)),gold=mat('gold',palette.gold),stone=mat('stone',palette.stone);
+  if(kind==='market'){
+    box(.76,.12,.5,wood,0,.18,0);
+    for(const x of [-.34,.34])for(const z of [-.21,.21])box(.035,.62,.035,wood,x,.31,z);
+    mesh(roofGeometry(.86,.18,.65),accent,0,.62,0);
+    for(let i=0;i<3;i++){box(.19,.1,.22,cream,-.24+i*.24,.29,.05);mesh(new THREE.IcosahedronGeometry(.065,0),i===1?accent:gold,-.24+i*.24,.39,.05);}
+  }else if(kind==='granary'){
+    for(const x of [-.22,.22]){cylinder(.18,.21,.62,cream,x,.38,0,8);mesh(new THREE.ConeGeometry(.26,.25,8),gold,x,.81,0);for(const y of [.2,.55])cylinder(.215,.215,.035,wood,x,y,0,8);}
+    box(.8,.1,.55,stone,0,.05,0);box(.21,.2,.2,gold,0,.15,.31);
+  }else if(kind==='infirmary'){
+    box(.72,.49,.56,cream,0,.245,0);mesh(roofGeometry(.84,.27,.67),accent,0,.49,0);
+    box(.16,.27,.02,wood,-.17,.135,.29);box(.23,.07,.03,accent,.18,.33,.30);box(.07,.23,.03,accent,.18,.33,.30);
+  }else if(kind==='watchpost'){
+    for(const x of [-.22,.22])for(const z of [-.22,.22])box(.065,.9,.065,wood,x,.45,z);
+    box(.65,.08,.65,stone,0,.76,0);for(const x of [-.3,.3])box(.05,.23,.65,cream,x,.92,0);
+    box(.65,.23,.05,cream,0,.92,-.3);mesh(roofGeometry(.8,.22,.8),accent,0,1.06,0);
+    for(let i=0;i<5;i++)box(.27,.025,.035,wood,0,.15+i*.12,.25);
+  }else if(kind==='construction'){
+    box(.8,.08,.65,stone,0,.04,0);for(const x of [-.33,.33])for(const z of [-.25,.25])box(.045,.8,.045,wood,x,.4,z);
+    for(const y of [.3,.65]){box(.78,.04,.07,wood,0,y,.25);box(.78,.04,.07,wood,0,y,-.25);}
+    box(.8,.04,.38,wood,0,.61,0);box(.23,.17,.2,cream,.14,.12,.36);
+  }else if(kind==='training'){
+    box(.8,.06,.6,stone,0,.03,0);box(.055,.8,.055,wood,0,.4,0);box(.55,.05,.06,wood,0,.57,0);
+    cylinder(.15,.18,.32,cream,0,.48,0,6);mesh(new THREE.IcosahedronGeometry(.12,0),gold,0,.77,0);
+    box(.035,.58,.035,stone,.3,.31,.12).rotation.z=-.25;
+  }
+  return bake(group);
+}
+export function makeTown({faction='you',kind='town',buildings=[],specialty='',project=false}={}){
   const k=kit(`town-${faction}`),{group,mat,mesh,box,cylinder}=k;
   const accent=mat('faction',colourFor(faction)),wall=mat('plaster',palette.cream),stone=mat('stone',palette.stone),dark=mat('doors',palette.ink),wood=mat('timber',palette.wood),gold=mat('gold',palette.gold);
   group.userData.faction=faction;group.userData.factionMaterials=[accent];
@@ -99,7 +129,14 @@ export function makeTown({faction='you',kind='town'}={}){
     box(.075,.13,.014,dark,0,.066,d/2+.008,b);box(.065,.065,.013,dark,w*.26,h*.65,d/2+.008,b);
     box(w+.014,.027,d+.014,wood,0,h*.60,0,b);
   };
-  house(-.23,.25,.28,.29,.30);house(.24,.26,.26,.26,.28);house(-.23,-.24,.28,.29,.39,Math.PI/2);
+  const district=[...buildings];
+  if(project&&district.length<2)district.push('construction');
+  if(!district.length&&['trade','training'].includes(specialty))district.push(specialty==='trade'?'market':'training');
+  for(const [i,x]of [-.23,.24].entries()){
+    if(district[i]){const prop=makeBuilding(district[i],{faction});prop.scale.setScalar(.52);prop.position.set(x,.055,.25);group.add(prop);}
+    else house(x,.25,.28,.29,.30);
+  }
+  house(-.23,-.24,.28,.29,.39,Math.PI/2);
   house(.16,-.21,.33,.35,kind==='keep'?.49:.43);
   const tower=(x,z,h)=>{
     box(.24,h,.24,wall,x,h/2+.05,z);box(.275,.075,.275,stone,x,h+.04,z);
@@ -137,8 +174,8 @@ export function makeBridge(){
   for(const x of [-.66,.66]){const ramp=box(.20,.07,.64,stone,x,.09,0);ramp.rotation.z=x>0?.30:-.30;}
   return bake(group);
 }
-export function makeHero({faction='you',child=false}={}){
-  const {group,mat,mesh,box,cylinder}=kit(child?'child':'hero');
+export function makeHero({faction='you',child=false,civilian=false}={}){
+  const {group,mat,mesh,box,cylinder}=kit(child?'child':civilian?'courtier':'hero');
   const accent=mat('faction',colourFor(faction)),dark=mat('boots',palette.dark),skin=mat('skin',palette.skin),steel=mat('steel',palette.steel),gold=mat('gold',palette.gold),cream=mat('shirt',palette.cream),hair=mat('hair',0x5a4432),wood=mat('wood',palette.wood);
   const rig={};group.userData.rig=rig;group.userData.faction=faction;group.userData.factionMaterials=[accent];
   const pivot=(name,x,y,z)=>{const g=new THREE.Group();g.name=name;g.position.set(x,y,z);group.add(g);rig[name]=g;return g;};
@@ -149,7 +186,7 @@ export function makeHero({faction='you',child=false}={}){
   const cape=mesh(new THREE.ConeGeometry(.22,.35,4,1,true),accent,0,-.005,-.075,rig.body);cape.rotation.y=Math.PI/4;cape.scale.set(.85,1,.30);rig.cape=cape;
   rig.head=pivot('head',0,.745,0);
   mesh(new THREE.IcosahedronGeometry(.13,0),skin,0,0,.015,rig.head);
-  if(child){const cap=mesh(new THREE.SphereGeometry(.132,6,3,0,Math.PI*2,0,Math.PI*.56),hair,0,.025,0,rig.head);cap.scale.y=.8;}
+  if(child||civilian){const cap=mesh(new THREE.SphereGeometry(.132,6,3,0,Math.PI*2,0,Math.PI*.56),hair,0,.025,0,rig.head);cap.scale.y=.8;}
   else{
     mesh(new THREE.SphereGeometry(.143,6,3,0,Math.PI*2,0,Math.PI*.58),steel,0,.018,0,rig.head);
     box(.025,.055,.15,gold,0,.14,0,rig.head);
@@ -157,8 +194,8 @@ export function makeHero({faction='you',child=false}={}){
   // A small nose makes facing and head turns visible at map scale.
   box(.044,.045,.055,skin,0,-.005,.127,rig.head);
   rig.leftArm=pivot('leftArm',-.195,.58,0);rig.rightArm=pivot('rightArm',.195,.58,0);
-  for(const arm of [rig.leftArm,rig.rightArm]){cylinder(.058,.048,.21,child?cream:steel,0,-.07,0,5,arm);mesh(new THREE.IcosahedronGeometry(.055,0),skin,0,-.20,0,arm);}
-  if(!child){
+  for(const arm of [rig.leftArm,rig.rightArm]){cylinder(.058,.048,.21,child||civilian?cream:steel,0,-.07,0,5,arm);mesh(new THREE.IcosahedronGeometry(.055,0),skin,0,-.20,0,arm);}
+  if(!child&&!civilian){
     const shield=mesh(new THREE.CylinderGeometry(.145,.13,.035,6),accent,-.055,-.10,.045,rig.leftArm);shield.rotation.z=Math.PI/2;shield.rotation.x=.12;
     const boss=mesh(new THREE.IcosahedronGeometry(.04,0),gold,-.083,-.10,.045,rig.leftArm);
     box(.035,.34,.035,steel,0,-.05,.09,rig.rightArm);box(.13,.03,.045,gold,0,-.18,.09,rig.rightArm);

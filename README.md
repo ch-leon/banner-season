@@ -130,3 +130,7 @@ Detailed evidence and limitations are in `tests/QA-SIMULATION.md` and `tests/QA-
 The existing private Site identity is retained in `.openai/hosting.json`. Only publish an archive from the exact source commit pushed to that Site's configured repository. Credentials must remain in session memory, never in this checkout or its history.
 
 Movement previews use a high-contrast route above scenery, numbered steps, and a destination badge with AP cost. Red markers identify attacks or unavailable destinations. The overlay follows pan/zoom, respects undiscovered terrain, and works in the 2D fallback. Run `npm run test:browser:movement` against the local preview for the focused interaction checks.
+
+Town models now show completed markets, granaries, infirmaries and watchposts in their courtyards. Active projects show scaffolding; trade and training towns have matching specialty props. Civilian character variants appear in family, learning and building scenes.
+
+Story moments include succession, birth, revolt, construction completion and claimed personal ambitions alongside battles, captures and learning. **Menu → Settings → Story moments → All** enables the full set; Important shows captures, succession and revolts. Scenes use resolved, saved outcomes, remain skippable and respect reduced motion. At most one scene plays per action/year transition (succession and revolt take priority); the Journal retains the other events. Reloading does not replay scenes. Run `npm run test:browser:milestones` for real-action scene checks and animation lifecycle verification.

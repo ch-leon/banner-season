@@ -242,11 +242,12 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     for (const c of s.cities || []) {
       if(!isKnown(c.x,c.y))continue;
       retained.add(c.id);
-      const signature = `${mapSize}|${c.owner}|${c.specialty}|${c.x},${c.y}|${bridges.has(key(c.x,c.y))?1:0}`;
+      const district=s.realm?.towns?.[c.id];
+      const signature = `${district?.built?.join(',')||''}|${district?.project?.id||''}|${mapSize}|${c.owner}|${c.specialty}|${c.x},${c.y}|${bridges.has(key(c.x,c.y))?1:0}`;
       let record = towns.get(c.id);
       if (record?.signature !== signature) {
         if (record) {townLayer.remove(record.model);disposeModels(record.model);}
-        const model = makeTown({faction:c.owner==='you'?'you':c.owner==='neutral'?'neutral':'enemy',kind:c.specialty==='fortress'||c.id.includes('keep')?'keep':'town'});
+        const model = makeTown({buildings:district?.built||[],project:Boolean(district?.project),specialty:c.specialty,faction:c.owner==='you'?'you':c.owner==='neutral'?'neutral':'enemy',kind:c.specialty==='fortress'||c.id.includes('keep')?'keep':'town'});
         const p = world(c.x,c.y);
         model.userData.pickTile={x:c.x,y:c.y};
         // Settlements sit a little back on their tile, leaving the foreground for armies.
