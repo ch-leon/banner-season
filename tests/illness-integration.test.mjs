@@ -121,3 +121,14 @@ test('backdated reports or personal evidence cannot claim health facts from thei
  const bad=copy(s);bad.knowledge.reports.find(r=>r.id===report.id).patches=[{path:['people','ren','illness'],present:true,value:copy(h(s,'ren').illness)}];assert.throws(()=>E.migrate(bad));
  const badMemory=copy(s),m=badMemory.characterKnowledge.records.ren.people.ren;assert.equal(m.facts.illness.stage,'ill');m.year=2;if(m.fieldEvidence?.illness)m.fieldEvidence.illness.year=2;assert.throws(()=>E.migrate(badMemory));valid(s);
 });
+
+
+test('an existing illness plan never blocks ordinary paid wound and stress recovery',()=>{
+ for(const plan of ['rest','care']){
+  const s=illnessFixture({stage:'ill'});local(s,()=>h(s).injury=3);assert.equal(local(s,()=>E.recover(s,'hana',plan)),true);
+  // Wounds are separate from illness: care leaves all three injury years;
+  // initial rest heals two. A later ordinary rest retains the recorded plan.
+  const before=copy(s),priorHealth=copy(h(s).illness);army(s,'hana').ap=0;before.armies[0].ap=0;
+  assert.equal(E.familyActionInfo(s,'recover','hana','rest').allowed,true,plan);assert.equal(local(s,()=>E.recover(s,'hana','rest')),true);assert.equal(s.court,before.court-1);assert.equal(s.gold,before.gold);assert.equal(army(s,'hana').ap,0);assert.deepEqual(h(s).illness,priorHealth);assert.equal(h(s).injury,Math.max(0,h(before).injury-2));valid(s);
+ }
+});

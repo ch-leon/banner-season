@@ -23,6 +23,10 @@ const COSTS = {
   transferHeirloom: [1, 0], memorial: [1, 20]
 };
 
+function newIllnessPlan(s,p,activity) {
+  return activeIllness(p) && s.year < p.illness.resolveYear && (activity==='care' && p.illness.plan!=='care' || activity==='rest' && p.illness.plan==='none');
+}
+
 function available(p) {
   return !!p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled;
 }
@@ -221,10 +225,10 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       info.label = arg === 'care' ? 'Arrange illness care' : arg === 'festival' ? 'Attend a festival' : arg === 'training' ? 'Train together' : 'Rest and recover';
       if (!['rest', 'care', 'festival', 'training'].includes(arg || 'rest')) return deny('Choose rest, illness care, a festival or training.');
       if (arg === 'care' && !activeIllness(p)) return deny('Illness care requires a current illness warning.');
-      if (activeIllness(p) && ['rest','care'].includes(arg || 'rest')) {
+      const illnessPlan = newIllnessPlan(s,p,arg || 'rest');
+      if (arg === 'care' && !illnessPlan) return deny('This illness care plan is already recorded or its outcome is due.');
+      if (illnessPlan) {
         if (appointmentForPerson(s,p.id)) return deny('Recall this appointed relative for personal court care; their local rest uses their own actions.');
-        if (s.year >= p.illness.resolveYear) return deny('This recorded illness outcome is already due; wait for a current account.');
-        if (p.illness.plan === 'care' || p.illness.plan === 'rest' && (arg || 'rest') === 'rest') return deny('This illness care plan is already recorded.');
         const army = leading(s,p.id);
         info.cost.ap = army ? 2 : 0;
         if (army && (army.ap < 2 || s.expedition?.armyId === army.id)) return deny('Illness rest or care needs 2 available army AP and return from any expedition.');
@@ -232,9 +236,9 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       if (arg === 'training' && activeIllness(p)) return deny('Rest or seek care before training while ill.');
       if (arg === 'training' && p.age < 12) return deny('Formal training begins at age 12.');
       if (arg === 'training' && p.injury > 0) return deny('Recover from injury before training.');
-      if ((arg || 'rest') === 'rest' && p.stress === 0 && p.injury === 0 && !activeIllness(p)) return deny(`${p.name} is already rested and healthy.`);
+      if ((arg || 'rest') === 'rest' && p.stress === 0 && p.injury === 0 && !illnessPlan) return deny(`${p.name} is already rested and healthy.`);
       info.reason = arg === 'care' ? `12 gold + 1 court decision${leading(s,p.id) ? ' + 2 army AP' : ''}. Arrange illness care and recovery at the next transition; illness fatal risk becomes 0%.`
-        : activeIllness(p) && (arg || 'rest') === 'rest' ? `1 court decision${leading(s,p.id) ? ' + 2 army AP' : ''}. Rest prevents exposed illness, or reduces established illness fatal risk to ${ruthless(s) ? 5 : 0}%.`
+        : illnessPlan && (arg || 'rest') === 'rest' ? `1 court decision${leading(s,p.id) ? ' + 2 army AP' : ''}. Rest prevents exposed illness, or reduces established illness fatal risk to ${ruthless(s) ? 5 : 0}%.`
         : arg === 'festival' ? '12 gold + 1 court decision. Ease household stress and strengthen family bonds.'
         : arg === 'training' ? '8 gold + 1 court decision. Improve the chosen attribute and gain confidence.'
         : '1 court decision. Reduce stress by 25 and injury recovery time by two years.';
@@ -482,7 +486,7 @@ export function marry(s, id, alliance = 'cedar') {
 export function recover(s, id, activity = 'rest') {
   if (!pay(s, 'recover', id, activity)) return false;
   const p = person(s, id);
-  if (activeIllness(p) && ['rest','care'].includes(activity)) {
+  if (newIllnessPlan(s,p,activity)) {
     const army = leading(s,id); if (army) army.ap -= 2;
     planIllnessCare(s,p,activity);
   }

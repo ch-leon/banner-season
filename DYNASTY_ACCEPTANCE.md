@@ -402,7 +402,7 @@ violence, regency, calendar redesign and later household goals are not included.
 | Requirement | Implementation and evidence |
 | --- | --- |
 | Signalled risk and counterplay | Stress-triggered exposure, full warning year, illness decision year, then bounded seeded resolution; explicit dated numeric forecasts and care/rest controls |
-| Actual costs and authority | 12 gold/one court for care, one court for rest, 2 existing army AP for commanders; autonomous role recovery uses 2 actual local AP; atomic unavailable/remote/duplicate rejection |
+| Actual costs and authority | 12 gold/one court for care, one court for a new illness rest plan, 2 existing army AP for commanders arranging a plan; ordinary wound/stress rest keeps its original cost; autonomous role recovery uses 2 actual local AP; atomic unavailable/remote/duplicate rejection |
 | Knowledge and factual accounts | One sealed health snapshot with original dates, local witness or existing couriers; paired worlds, stale exposure before receipt, out-of-order accounts and remembered successor evidence |
 | Persistence and corruption | Optional additive illness record; no live reconstruction; actual/memory/future malformed values rejected; nested health patches forbidden; atomic browser import preservation and reload at every stage |
 | Mortality and succession | Common atomic death, physically present adult inheritance or permanent defeat, no minor rescue; annual pause before income/AP refresh; no teleported replacement commander |

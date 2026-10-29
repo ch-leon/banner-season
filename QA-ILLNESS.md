@@ -23,7 +23,7 @@ review; this is not a real disease or medical simulation.
 - Court rest costs one court decision; a commander also spends 2 actual army AP.
   Paid illness care costs 12 gold, one court decision and the same 2 army AP when
   applicable. Upgrading rest to care pays that full additional price. Illness care
-  does not heal wounds. Existing ordinary wound/stress rest benefits remain.
+  does not heal wounds. Existing ordinary wound/stress rest remains available after either plan for its original one-court cost, without extra army AP or a second illness benefit.
 - Army rest keeps its existing 2 AP / once-per-year / friendly-town requirement.
   Autonomous appointees use that real local rest path; governors spend their own
   2 personal AP at an actual friendly town. Every role adapts toward care using
