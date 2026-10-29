@@ -55,3 +55,13 @@ test('malformed pending terrain reports reject on import before delivery can dam
  }
  const good=E.migrate(structuredClone(s));good.year=2;E.deliverReports(good);assert.equal(E.knowledgeView(good).map[0].terrain,'forest');assert.doesNotThrow(()=>E.migrate(good));
 });
+
+test('a returned successor immediately knows their present position despite an older received travel account',()=>{
+ const s=fixture();E.startKnowledge(s);const a=s.armies.find(a=>a.leaderId==='ren');
+ E.observe(s,()=>{a.x=9;a.y=2;E.observeCharacterKnowledge(s,'ren');},{source:'ren',location:{x:9,y:2}});
+ s.year=2;E.deliverReports(s);assert.equal(E.knowledgeView(s).armies.find(x=>x.id===a.id).x,9);
+ E.observe(s,()=>{a.x=1;a.y=8;E.observeCharacterKnowledge(s,'ren');},{source:'ren',location:{x:9,y:2}});
+ E.observe(s,()=>{s.heir='ren';s.court=3;},{remote:false});assert.equal(E.succeed(s),true);
+ let view=E.knowledgeView(s);assert.deepEqual([view.armies.find(x=>x.leaderId==='ren').x,view.armies.find(x=>x.leaderId==='ren').y],[1,8]);
+ const loaded=E.migrate(s);loaded.year=4;E.deliverReports(loaded);view=E.knowledgeView(loaded);assert.deepEqual([view.armies.find(x=>x.leaderId==='ren').x,view.armies.find(x=>x.leaderId==='ren').y],[1,8]);assert.doesNotThrow(()=>E.migrate(loaded));
+});

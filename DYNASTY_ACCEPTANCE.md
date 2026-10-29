@@ -170,7 +170,7 @@ These are the implemented rules submitted for independent verification.
   political dispatches carry the ruler's received facts, not unseen world politics.
 - **Death, office and cancellation:** sent directions keep their original named
   source and recipient/appointment, even if the issuer dies or changes office;
-  they are not forwarded to a new commander. There is no in-flight cancellation.
+  they are not forwarded to a new commander. There is no user in-flight cancellation.
   New revision/removal/recall waits for a prior pending direction to settle.
   A dead/dispersed recipient loses carried field funds; unreceived extra reserves
   still held centrally return when the late direction is processed. No late order
@@ -195,7 +195,9 @@ These are the implemented rules submitted for independent verification.
   no AP, troop mix, death cause or replacement commander is invented to fill a
   simulation-shaped cache. Personal and court records are combined without
   silently erasing either account. The snapshot and ordering survive reload;
-  repeating the transfer cannot duplicate rewards, actions or effects.
+  repeating the transfer cannot duplicate rewards, actions or effects. A local
+  eyewitness refresh immediately confirms the returned ruler’s present position
+  and nearby conditions, without reading distant world truth.
 - **Urgency:** ordinary direction courier fee is zero, costs one court decision,
   and uses the disclosed local/one-year/two-year estimate. Urgent directions cost
   ten actual gold plus court and any new reserve, all atomically on successful

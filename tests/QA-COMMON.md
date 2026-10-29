@@ -117,3 +117,13 @@ Map report validation now requires the existing coordinate set, valid terrain an
 optional boolean roads, or valid nondeleting per-tile terrain/road patches. A new
 import regression rejects malformed maps/scalars without input mutation and keeps
 valid report delivery/reload passing. This is checked before any pending report runs.
+
+The parent-requested cancellation audit now distinguishes receipt from settlement.
+When a recipient inherits, or a courier reaches a dead/ended command, the order is
+cancelled with its own year/reason and no received year. Original dispatch and
+estimated arrival remain unchanged. Central reserves refund once; field-fund loss
+and courier fees retain their original rules. Issuer death does not cancel or
+forward a living recipient's direction. The original real-succession budget test
+retains its exact conservation/no-repeat assertions and now checks truthful
+cancellation metadata. A separate returning-heir test confirms their present local
+position immediately, rather than waiting for an older travel report to arrive.

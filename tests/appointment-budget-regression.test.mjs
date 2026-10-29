@@ -200,11 +200,11 @@ for(const consumed of [15,30])test(`real engine reduction after ${consumed} spen
 test('real succession cancels a pending increase once and leaves its old delivery harmless',()=>{
   const s=campaign({heir:true});
   assert.equal(E.reviseDefence(s,item(s).id,{budget:60}),true);
-  const order=pending(s),before=s.gold;
+  const order=pending(s),before=s.gold,arrival=order.arrivalYear;
   // Place the named adult heir within the existing physical succession radius.
   E.observe(s,()=>{const ruler=s.armies.find(a=>a.leaderId===s.ruler);banner(s).x=ruler.x+1;banner(s).y=ruler.y;},{remote:false});
   assert.equal(E.resolveDeath(s,'hana','battle'),true);
   assert.equal(s.ruler,'ren');assert.equal(item(s).status,'ended');assert.equal(s.gold,before+60);
-  assert.equal(order.status,'delivered');assert.equal(order.reserved,0);roundtrip(s);
+  assert.equal(order.status,'cancelled');assert.equal(order.reserved,0);assert.equal(order.cancelledYear,s.year);assert.equal(order.arrivalYear,arrival);assert.equal(order.receivedYear,undefined);roundtrip(s);
   const after=clone(s);assert.equal(A.applyAppointmentOrder(s,order),false);assert.deepEqual(s,after);
 });

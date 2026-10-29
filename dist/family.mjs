@@ -1,5 +1,5 @@
-import {inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
-import {appointmentFor} from './appointments.mjs';
+import {witnessKnowledge,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
+import {cancelPendingAppointmentOrders,appointmentFor} from './appointments.mjs';
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
 import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
@@ -554,7 +554,7 @@ export function succeed(s, forced = false) {
   const inheritedAppointment=s.appointments?.items.find(a=>a.personId===heir.id&&a.status!=='ended');
   if(inheritedAppointment){
     s.gold+=inheritedAppointment.funds;inheritedAppointment.funds=0;inheritedAppointment.budget=inheritedAppointment.spent;inheritedAppointment.status='ended';inheritedAppointment.updatedYear=s.year;
-    for(const order of s.appointments.orders)if(order.appointmentId===inheritedAppointment.id&&order.status==='pending'){s.gold+=order.reserved;order.reserved=0;order.status='delivered';order.arrivalYear=s.year;}
+    cancelPendingAppointmentOrders(s,inheritedAppointment.id,'Recipient inherited the banner');
   }
   s.heir = null;
   s.generation++;
@@ -582,6 +582,7 @@ export function succeed(s, forced = false) {
   recordStewardshipSuccession(s, stewardshipBefore);
   note(s, `${heir.name} inherits the banner. ${forced ? `${old.name} is remembered.` : `${old.name} stays as a mentor.`} Generation ${s.generation} begins.`, 'succession');
   inheritRulerKnowledge(s,heir.id);
+  witnessKnowledge(s);
   return true;
   }finally{endObservation(s,successionObservation);}
 }

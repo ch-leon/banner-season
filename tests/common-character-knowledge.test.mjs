@@ -364,7 +364,7 @@ test('unknown contacts and witnessed deaths transfer as partial memories without
   const contact=memories.enemies.find(e=>e.id==='unknown-patrol');assert.equal(contact.hp,44);assert.equal(contact.ap,undefined);assert.equal(contact.troops,undefined);
   const dead=memories.people.find(p=>p.id==='aki');assert.equal(dead.role,'Deceased');assert.equal(dead.deathCause,undefined);assert.equal(dead.diedYear,undefined);
   assert.equal(known.people.find(p=>p.id==='aki').role,'Commander');
-  assert.deepEqual(known.armies.find(a=>a.id===akiArmy.id),knownArmy,'The complete cached lifecycle remains internally consistent pending its atomic report.');
+  assert.equal(known.armies.find(a=>a.id===akiArmy.id),undefined,'The returned ruler observes the old court position empty without learning the distant command’s fate.');
   assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
 });
 
