@@ -141,3 +141,30 @@ Movement previews use a high-contrast route above scenery, numbered steps, and a
 Town models now show completed markets, granaries, infirmaries and watchposts in their courtyards. Active projects show scaffolding; trade and training towns have matching specialty props. Civilian character variants appear in family, learning and building scenes.
 
 Story moments include succession, birth, revolt, construction completion and claimed personal ambitions alongside battles, captures and learning. **Menu → Settings → Story moments → All** enables the full set; Important shows captures, succession and revolts. Scenes use resolved, saved outcomes, remain skippable and respect reduced motion. At most one scene plays per action/year transition (succession and revolt take priority); the Journal retains the other events. Reloading does not replay scenes. Run `npm run test:browser:milestones` for real-action scene checks and animation lifecycle verification.
+
+## Autonomous town defence checkpoint
+
+From Household, raise a relative's army and appoint it to defend a town. Choose
+its priority, risk and reserved lifetime spending authority. The commander then
+travels, protects the post, retreats, recovers or fights using local judgement.
+Use **Wait · ruler 1 AP**, a ruler action or End year to advance the shared schedule.
+Directions and account requests themselves never grant actions.
+
+Once appointments begin, remote banners and towns are shown from dated reports.
+Ordinary remote reports arrive the following year, with a possible extra year for
+serious wounds or occupation. An urgent account costs 10 gold and arrives on the
+next scheduled step; an ordinary request costs 5. The displayed treasury is the
+received account; actual spending still checks actual money. Field budgets are
+reserved up front. The map, family views and chronicle preserve earlier knowledge
+across reload until a report arrives.
+
+Revise directions, remove a responsibility or recall its commander from their
+responsibility panel. Removal leaves a holding banner; recall returns direct
+control only after physical return. An absent appointed heir cannot inherit.
+Recall follows the ruler's dispatched location, so send an updated recall if the
+ruler moves. Minor heirs and regency remain unchanged from the mortality foundation.
+
+Run `npm run test:defence` and `npm run test:browser:defence` for this slice.
+See `DYNASTY_ACCEPTANCE.md` for the full F0–F6 tracker, design decisions and
+requirement-to-test traceability. Later roadmap phases and human balance playtests
+remain pending; this is the first F1/F2 checkpoint.

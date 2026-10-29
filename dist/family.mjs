@@ -1,3 +1,5 @@
+import {beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
+import {appointmentFor} from './appointments.mjs';
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
 import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
@@ -50,7 +52,7 @@ function clearOffice(s, id) {
 }
 function readyForRule(s, p) {
   return available(p) && p.id !== s.ruler && p.age >= 18 && !away(s, p) && !onExpedition(s, p.id)
-    && !(ruthless(s) && Object.hasOwn(s.legacy?.loadouts || {}, p.id));
+    && !remotePerson(s,p.id) && !(ruthless(s) && Object.hasOwn(s.legacy?.loadouts || {}, p.id));
 }
 
 export function successionReadiness(s) {
@@ -58,7 +60,7 @@ export function successionReadiness(s) {
   const reason = !heir ? 'No successor is named.' : !available(heir) ? `${heir.name} cannot inherit.`
     : heir.age < 18 ? `${heir.name} cannot inherit until age 18.` : away(s, heir) ? `${heir.name} is away and cannot inherit yet.`
     : onExpedition(s, heir.id) ? `${heir.name} must return from the expedition to inherit.`
-    : !ready ? `${heir.name} cannot inherit.` : `${heir.name} can carry the banner if the ruler dies.`;
+    : remotePerson(s,heir.id) ? `${heir.name} is absent. Recall them to the ruler before they can inherit; there is no regency.` : !ready ? `${heir.name} cannot inherit.` : `${heir.name} can carry the banner if the ruler dies.`;
   return {heirId: heir?.id || null, ready, reason, woundRisk: woundDeathRisk(s, ruler(s))};
 }
 
@@ -241,6 +243,8 @@ export function familyActionInfo(s, action, id = null, arg = null) {
     default: return deny('Unknown family action.');
   }
   if (s.court < info.cost.court) return deny(`Requires ${info.cost.court} court decision; more become available next year.`);
+  if(p && remotePerson(s,p.id) && !['chooseHeir','succeed'].includes(action))return deny('Recall this absent relative before giving personal court instructions.');
+  if(p && s.armies.some(a=>a.leaderId===p.id&&appointmentFor(s,a.id)) && action==='assignRole')return deny('Recall the appointed defender before changing their office.');
   if (s.gold < info.cost.gold) return deny(`Requires ${info.cost.gold} gold.`);
   return info;
 }
@@ -544,6 +548,11 @@ export function succeed(s, forced = false) {
   heir.resentment = 0;
   settleGrievances(heir);
   s.ruler = heir.id;
+  const inheritedAppointment=s.appointments?.items.find(a=>a.personId===heir.id&&a.status!=='ended');
+  if(inheritedAppointment){
+    s.gold+=inheritedAppointment.funds;inheritedAppointment.funds=0;inheritedAppointment.budget=inheritedAppointment.spent;inheritedAppointment.status='ended';inheritedAppointment.updatedYear=s.year;
+    for(const order of s.appointments.orders)if(order.appointmentId===inheritedAppointment.id&&order.status==='pending'){s.gold+=order.reserved;order.reserved=0;order.status='delivered';order.arrivalYear=s.year;}
+  }
   s.heir = null;
   s.generation++;
   ensureLegacy(s);recordCardEvent(s, 'succession');
@@ -584,6 +593,7 @@ function removeDeadCommand(s, deceased) {
   clearOffice(s, deceased.id);
   const army = leading(s, deceased.id);
   if (!army) return;
+  if(appointmentFor(s,army.id)){s.armies=s.armies.filter(a=>a.id!==army.id);if(s.selectedArmy===army.id)s.selectedArmy=s.armies.find(a=>a.leaderId===s.ruler)?.id||null;note(s,`${deceased.name}’s surviving soldiers disperse locally; no replacement commander is teleported to the post.`,'family');return;}
   const replacement = living(s).find(p => available(p) && p.age >= 18 && !away(s, p)
     && !leading(s, p.id) && !onExpedition(s, p.id) && ['Child', 'Commander'].includes(p.role));
   if (replacement) {
@@ -598,7 +608,11 @@ function removeDeadCommand(s, deceased) {
 }
 
 /** One death path for combat, expeditions, wounds and old age. No fallback heir. */
-export function resolveDeath(s, id, cause) {
+export function resolveDeath(s,id,cause){
+  const observation=beginObservation(s,{source:id,location:personLocation(s,id),remote:id===s.ruler?false:null});
+  try{return resolveDeathInternal(s,id,cause);}finally{endObservation(s,observation,'A death and its consequences are reported.');}
+}
+function resolveDeathInternal(s, id, cause) {
   const p = person(s, id);
   if (!canPlay(s) || !p || p.role === 'Deceased' || !['battle', 'expedition', 'wounds', 'age'].includes(cause)) return false;
   // A fatal expedition ends immediately; survivors return without its unbanked loot.
@@ -607,6 +621,7 @@ export function resolveDeath(s, id, cause) {
     note(s, 'The expedition is abandoned. Its unbanked treasure is lost.', 'expedition');
   }
   if (p.role === 'Rebel' && !p.exiled) dismissRebellion(s, p);
+  const deathLocation=personLocation(s,id);if(deathLocation)p.deathLocation={x:deathLocation.x,y:deathLocation.y};
   p.role = 'Deceased'; p.diedYear = s.year; p.deathCause = cause;
   if (s.event?.target === id) s.event = null;
   const description = {battle:'is killed in battle',expedition:'dies in the ruins',wounds:'dies from untreated wounds',age:`dies at age ${p.age}`}[cause];
@@ -673,6 +688,8 @@ export function yearFamily(s) {
   const oldRulerId = s.ruler;
   const wounds = living(s).map(p => ({id:p.id, risk:woundDeathRisk(s, p)}));
   for (const p of living(s)) {
+    const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});
+    try{
     normalizePerson(p);
     p.age++;
     if (p.injury > 0 && !onExpedition(s, p.id)) p.injury--;
@@ -751,6 +768,7 @@ export function yearFamily(s) {
       p.resentment = clamp(p.resentment + 5);
       note(s, `${p.name} becomes wary after years of strain. Rest or a family festival may help.`, 'recovery');
     }
+    }finally{endObservation(s,observation,'Annual household account.');}
   }
 
   const lifespan = clamp(s.settings?.lifespan || 72, 50, 100);

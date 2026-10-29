@@ -1,3 +1,4 @@
+import {beginObservation,endObservation,personLocation} from './knowledge.mjs';
 import {clamp, note, canPlay, ownedCities} from './core.mjs';
 
 export const BUILDINGS=Object.freeze([
@@ -128,10 +129,12 @@ export function applyRealmYear(s){
   r.activeEdict=r.edict?.year===s.year-1?{id:r.edict.id,year:s.year}:null;r.edict=null;
   for(const city of ownedCities(s)){
     const t=r.towns[city.id],project=t?.project;if(!project||project.started>=s.year)continue;
+    const observation=beginObservation(s,{source:city.name,location:city});
     project.remaining--;
     if(project.remaining<=0){t.built.push(project.id);t.project=null;city.history.push(`Completed ${buildings.get(project.id).name} in Year ${s.year}.`);note(s,`${city.name} completes its ${buildings.get(project.id).name}. Its benefits begin this year.`,'project');}
+    endObservation(s,observation,`${city.name} reports on its building project.`);
   }
-  if(r.activeEdict?.id==='care')for(const p of s.people)if(!p.exiled&&!['Deceased','Rebel','Exiled'].includes(p.role))p.stress=clamp(p.stress-8);
+  if(r.activeEdict?.id==='care')for(const p of s.people)if(!p.exiled&&!['Deceased','Rebel','Exiled'].includes(p.role)){const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});p.stress=clamp(p.stress-8);endObservation(s,observation);}
   note(s,`Year ${s.year} brings ${conditions.get(r.condition).name.toLowerCase()}.${r.activeEdict?' The council’s '+edicts.get(r.activeEdict.id).name+' edict now takes effect.':''} Next year: ${conditions.get(r.forecast).name}.`,'outlook');
   return true;
 }

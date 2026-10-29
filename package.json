@@ -20,6 +20,8 @@
     "test:browser:movement": "node tests/movement-browser.mjs",
     "test:browser:milestones": "node tests/milestones-browser.mjs",
     "test:mortality": "node tests/mortality.test.mjs",
-    "test:browser:mortality": "node tests/mortality-browser.mjs"
+    "test:browser:mortality": "node tests/mortality-browser.mjs",
+    "test:defence": "node --test tests/appointments.test.mjs tests/defence-integration.test.mjs tests/knowledge.test.mjs",
+    "test:browser:defence": "node tests/defence-browser.mjs"
   }
 }
