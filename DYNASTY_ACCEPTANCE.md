@@ -141,3 +141,69 @@ commit `6123d785` passed independent re-review before the gate was accepted.
 
 Do not mark later phases complete from this slice. Current next step: implement and independently verify common F1/F2 infrastructure, then govern a town.
 Human F0.8/F4.7/F6.5 acceptance remains explicitly outstanding.
+
+## Checkpoint 1 review contract — 29 October 2026
+
+Candidate runtime includes the causal reconstruction fix `e2f50ce`; see PR #3.
+These are the current implemented rules, including an explicit unresolved gap.
+
+- **Creation and sources:** every existing person receives a character record.
+  The ruler starts with disclosed terrain/towns and initial political facts;
+  other living, physically placed characters observe only radius-two physical
+  facts and hear initial politics when co-located with the ruler. Away/guest/exiled
+  people without a physical banner have no invented court location. Routine town
+  and friendly-watch reports may have named settlement/watch sources; they are not
+  synthetic people with omniscient character records. Enemy observation retains
+  the friendly-observer gate. New playable campaigns start the ruler projection
+  before their first appointment.
+- **Migration:** existing character records are validated and retained verbatim.
+  A missing extension is seeded only from persisted ruler-cache facts, explicit
+  legacy appointment-known coordinates/town owners and sender memories. The clock
+  is recovered from immutable actual/cached direction payloads. Pending facts do
+  not become received facts. An existing malformed clock fails validation. Saves
+  without a ruler projection preserve their legacy disclosed-information contract;
+  first-slice reporting still begins when such a campaign appoints its first banner.
+- **Treaties:** actual legal peace takes effect immediately in authoritative action
+  and NPC checks. An appointee chooses from received treaty facts, including known
+  expiry dates. A stale attempted attack can fail the actual legality check; receipt
+  changes informed decisions, never retroactively legalizes an attack. Annual
+  political dispatches carry the ruler's received facts, not unseen world politics.
+- **Death, office and cancellation:** sent directions keep their original named
+  source and recipient/appointment, even if the issuer dies or changes office;
+  they are not forwarded to a new commander. There is no in-flight cancellation.
+  New revision/removal/recall waits for a prior pending direction to settle.
+  A dead/dispersed recipient loses carried field funds; unreceived extra reserves
+  still held centrally return when the late direction is processed. No late order
+  revives a command. A commander who inherits ends their autonomous appointment
+  and returns remaining field authority; undelivered increases settle separately.
+  Removing a responsibility leaves a holding commander; only physical recall
+  restores direct controls. Normal source/recipient changes do not duplicate fees,
+  spending authority or already-resolved effects.
+- **Successor knowledge — unresolved acceptance gap:** the court's received ruler
+  projection continues across succession, personal character records persist, and
+  local eyewitness refresh uses the present successor's actual position. No world
+  cache rebuild occurs. Distant personal memories are currently not promoted into
+  the new ruler's displayed projection. A complete court-plus-personal transfer,
+  with causal ordering against outstanding reports, is not claimed. The verifier
+  should treat this as an explicit gap in common knowledge acceptance and report
+  it before this checkpoint can be considered complete.
+- **Urgency:** ordinary direction courier fee is zero, costs one court decision,
+  and uses the disclosed local/one-year/two-year estimate. Urgent directions cost
+  ten actual gold plus court and any new reserve, all atomically on successful
+  dispatch. They arrive this year at the next shared step; sending grants no AP
+  or immediate delivery. Paid accounts remain five ordinary/ten urgent gold.
+  Delivered orders record actual received year. Fees pay for a dispatch and are
+  not refunded by later death/removal; unused field authority follows its ledger.
+- **Cards:** browser collection, campaign unlocked mirror and ruler projection
+  reconcile only received evidence; known unlocks persist to both save and profile.
+  Hidden actual counters/loadouts are not copied into the projection. A sealed
+  loadout remains persisted for that ruler and is not resealed or stacked by
+  collection reconciliation. Prior ruler loadouts remain archived after succession.
+  Card browser fixtures mark their injected setup changes as witnessed; original
+  gameplay/persistence assertions remain enabled. The paired remote-achievement
+  regression verifies no unlock before receipt, then exactly-once persistence.
+
+The shared lifecycle remains exercised by defence only. Govern/explore/campaign
+are later role checkpoints; no full F1/F2 completion is asserted. Independent
+review and green final-head CI remain merge conditions. The successor-memory gap
+above is substantive, not satisfied by retaining a raw save record alone.
