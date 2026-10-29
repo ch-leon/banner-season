@@ -4,7 +4,8 @@ Roadmap source: `DYNASTY_ROADMAP.md` at foundation commit
 `2c29f4185477711723c52e484dd627960c0db457` (29 October 2026).
 First-slice implementation branch: `codex/dynasty-defence-knowledge` (merged).
 Common infrastructure: PR #3 merged at `c5d36a37129101d4a351cf508353125170865410`.
-Current checkpoint 2 branch: `codex/dynasty-governor`.
+Governor: PR #4 merged at `db4f12bd47933ec1255d3cf8e7447eb31ba2dac8`.
+Current checkpoint 3a branch: `codex/dynasty-exploration`.
 
 ## Delivery boundaries
 
@@ -217,9 +218,10 @@ These are the implemented rules submitted for independent verification.
   gameplay/persistence assertions remain enabled. The paired remote-achievement
   regression verifies no unlock before receipt, then exactly-once persistence.
 
-The shared lifecycle remains exercised by defence only. Govern/explore/campaign
-are later role checkpoints; no full F1/F2 completion is asserted. Independent
-review and green final-head CI remain merge conditions. Successor acceptance includes visible inherited facts and partial contacts, not merely retention of raw save records.
+This paragraph originally described the common-infrastructure checkpoint. Defence
+and governance now exercise the merged shared lifecycle; exploration is the current
+review candidate and campaigning remains next. No full F1/F2 completion is asserted.
+Independent review and green final-head CI remain merge conditions. Successor acceptance includes visible inherited facts and partial contacts, not merely retention of raw save records.
 
 The independent rejection of `0a84326` added two explicit regression gates. Every
 pending report must pass semantic value validation before import can replace
@@ -291,3 +293,31 @@ Model traceability is in `tests/governor-model.test.mjs` (bounded domain) and
 `tests/governor-integration.test.mjs` (engine, reports, migration and guards).
 Browser traceability and provisional numeric rules are recorded in `QA-GOVERNOR.md`.
 A candidate is not independently accepted merely because implementation tests pass.
+
+
+## Checkpoint 3a exploration contract — 29 October 2026
+
+Governance is independently accepted and merged through PR #4 at `db4f12bd`.
+This candidate adds exploration only; campaigning, F0.9 and F3–F6 remain scheduled.
+The earlier phase table records the first slice, not current completion of all roles.
+
+| Requirement | Implementation / evidence |
+| --- | --- |
+| Objective, priority, budget, risk | Existing raised adult relative's army; centre plus fixed radius 2; survey/discoveries priority; shared escrow and immutable directions; actual visible form |
+| Physical travel and bounded action | Personally known routes, real army AP and terrain costs, paid surveys/visits, one action per pulse, no control via map/army/manual expeditions; no conquest authorization |
+| Independent judgement | Personal terrain/places/threats/politics, traits, skills, wounds, resentment and bond; paired hidden-world and ruler-only-card fixtures |
+| Discovery and risk | Existing landmark rewards and ruin rolls; separate expedition context per appointee, exclusive occupancy, reserved return AP, signalled wounds/death, no replacement troops |
+| Dated causal evidence | Terrain and landmark facts sealed at observation; no mutable distant place state from a tower; immutable dispatch, paid accounts repeat sender memories with original observation dates; receiver charts enable manual routing only after receipt |
+| Shared lifecycle | Revised objective resets survey progress on delivery, revision inside ruin returns first, remove exits then holds, recall physically returns, death/succession abandons unbanked loot and refunds unused authority once |
+| Partial ordering and money | Deferred nested ruin fields do not fabricate a missing context; reports seal complete authority triplets; uniquely determined legacy same-event pairs remain valid; projection budget floors never change actual funds or overwrite authority clocks |
+| Migration and corruption | Old character records/court memories gain empty landmark maps, never reconstructed from world truth; malformed future targets rejected atomically even if stale; old saves and all earlier findings retained |
+| Inheritance | Received court landmarks merge with personal evidence; original dates and partial contacts survive subsequent succession, ordinary year and reload; physical adult-return requirement unchanged |
+| Owner-visible journey | Mobile appoint, depart, unreceived discovery, reload, dated receipt and physical recall; separate ruin/removal/account and inherited-landmark browser journeys |
+
+`tests/exploration-model.test.mjs` covers bounded role decisions;
+`tests/exploration-integration.test.mjs` covers engine, causal reports, migration,
+authority, mortality and 20 seeded four-year traces (400 validated snapshots).
+`tests/exploration-browser.mjs` exercises eight desktop/mobile journeys, including
+paired received views and downloaded chronicle. `QA-EXPLORATION.md` records numeric
+assumptions, commands and test limits. Implementation tests do not establish
+independent acceptance, physical-device compatibility or human balance.

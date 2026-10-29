@@ -1,6 +1,7 @@
-import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
+import {withExplorationTurn} from './exploration-authority.mjs';
+import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, appointExplorer, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
 export * from './appointments.mjs';
-import {syncCharacterMessages, initializeCharacterKnowledge, ensureCharacterKnowledge, startKnowledge, ensureKnowledge, validateKnowledgeState, knowledgeView, beginObservation, endObservation, observe, witnessKnowledge, deliverReports, processAccounts, directionEstimate, personLocation, locallyKnown} from './knowledge.mjs';
+import {syncCharacterMessages, initializeCharacterKnowledge, ensureCharacterKnowledge, startKnowledge, ensureKnowledge, validateKnowledgeState, knowledgeView, beginObservation, endObservation, observe, witnessKnowledge, deliverReports, processAccounts, directionEstimate, personLocation, locallyKnown, observeExplorationEvidence, recordObservationEvidence} from './knowledge.mjs';
 export * from './knowledge.mjs';
 const autonomous = new WeakSet();
 import {
@@ -10,7 +11,7 @@ import {
 import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family.mjs';
 import {battleDeathRisk, ruthless} from './mortality.mjs';
 export * from './mortality.mjs';
-import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement } from './campaign.mjs';
+import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement, visitExplorationLandmark, enterExplorationRuin, explorationRuinChoice, explorationForecast } from './campaign.mjs';
 import {reconcileCards, ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
 import {ensureRealm, applyRealmYear, realmTownEffects, realmYearEffects} from './realm.mjs';
 import {ensureStories, yearStories} from './stories.mjs';
@@ -51,7 +52,7 @@ function reveal(s,a,radius=2) {
   for (const t of s.map) if (distance(t,a) <= radius) seen.add(key(t));
   s.explored = [...seen];
 }
-function known(s,x,y) { return !s.settings.fog || s.explored.includes(`${x},${y}`); }
+function known(s,x,y) { return !s.settings.fog || autonomous.has(s) || (s.knowledge?.state?.explored||s.explored).includes(`${x},${y}`); }
 function atPeace(s,faction) {
   const rival = s.rivals.find(r => r.id === faction);
   return Boolean(rival && (rival.truceUntil >= s.year || rival.allied === true || rival.alliance === true));
@@ -434,6 +435,32 @@ export function issueGovernor(s,personId,cityId,options={}){
   },{remote:false});
   if(!result&&!hadKnowledge)delete s.knowledge;return result;
 }
+export function issueExploration(s,personId,cityId,options={}){
+  if(!canPlay(s)||s.court<1)return false;
+  const hadKnowledge=Boolean(s.knowledge);startKnowledge(s);
+  const result=observe(s,()=>{
+    const estimate=directionEstimate(s,personId,{urgent:options.urgent===true});
+    if(!appointExplorer(s,personId,cityId,{...options,...estimate,source:s.ruler}))return false;
+    s.court--;note(s,`Exploration direction sent to ${person(s,personId)?.name}: survey the area centred ${options.objective.x+1}, ${options.objective.y+1}. Arrival Year ${estimate.arrivalYear}; ${options.budget??30} gold reserved. New discoveries reach the ruler by dated account.`,'appointment');return true;
+  },{remote:false});
+  if(!result&&!hadKnowledge)delete s.knowledge;return result;
+}
+function sealExploration(s,a,centre=null,radius=2){
+  const army=s.armies.find(unit=>unit.id===a.armyId&&unit.leaderId===a.personId);
+  if(!army)return false;
+  const evidence=observeExplorationEvidence(s,a.personId,centre||army,radius);if(!evidence)return false;
+  const indices=new Map(s.map.map((tile,index)=>[key(tile),String(index)])),patches=[];
+  for(const t of evidence.terrain)for(const field of ['terrain','road'])patches.push({path:['map',indices.get(key(t)),field],present:true,value:t[field]});
+  for(const poi of evidence.places)patches.push({path:['pois',poi.id],present:true,value:poi});
+  s.explored=[...new Set([...s.explored,...evidence.terrain.map(key)])];
+  recordObservationEvidence(s,patches);return true;
+}
+function surveyExploration(s,a){
+  const army=s.armies.find(unit=>unit.id===a.armyId&&unit.leaderId===a.personId);
+  if(a.kind!=='explore'||a.status!=='active'||!army||army.ap<2||a.funds<5)return false;
+  if(!withExplorationTurn(s,()=>sealExploration(s,a)))return false;
+  army.ap-=2;note(s,`${person(s,a.personId)?.name} surveys the local terrain around ${army.x+1}, ${army.y+1}; the chart is sealed for the ruler.`,'discovery');return true;
+}
 export function reviseDefence(s,id,options={}){
   const a=s.appointments?.items.find(a=>a.id===id);if(!a||s.court<1)return false;
   return observe(s,()=>{if(!reviseAppointment(s,id,{...options,...directionEstimate(s,a.personId,{urgent:options.urgent===true}),source:s.ruler}))return false;s.court--;note(s,'Revised responsibility dispatched. The previous responsibility continues until it arrives.','appointment');return true;},{remote:false});
@@ -469,8 +496,19 @@ export function scheduleStep(s,{wait=true}={}){
       afterOrder:(s,o,a,t)=>endObservation(s,t,`${o.kind} direction delivered to ${person(s,a.personId)?.name}.`),
       beforeTurn:(s,a)=>beginObservation(s,{source:a.personId,location:personLocation(s,a.personId)}),
       afterTurn:(s,a,t)=>endObservation(s,t,`${person(s,a.personId)?.name}: ${a.history.at(-1)?.reason||'Holds the post.'} ${a.history.at(-1)?.result||''}`),
-      move:(s,a,x,y)=>autoRun(s,()=>actInternal(s,x,y,a.id)),
-      battle:(s,a,e)=>autoRun(s,()=>actInternal(s,e.x,e.y,a.id)),
+      move:(s,a,x,y)=>{
+        if(appointmentFor(s,a.id)?.kind==='explore'&&(enemyAt(s,x,y)||atCity(s,x,y)&&atCity(s,x,y).owner!=='you'))return false;
+        return autoRun(s,()=>actInternal(s,x,y,a.id));
+      },
+      battle:(s,a,e)=>{
+        if(appointmentFor(s,a.id)?.kind==='explore'&&atCity(s,e.x,e.y)&&atCity(s,e.x,e.y).owner!=='you')return false;
+        return autoRun(s,()=>actInternal(s,e.x,e.y,a.id));
+      },
+      survey:(s,a)=>surveyExploration(s,a),
+      discover:(s,a,poi)=>withExplorationTurn(s,()=>{if(!visitExplorationLandmark(s,a,poi.id))return false;sealExploration(s,a,poi.type==='watchtower'?poi:null,poi.type==='watchtower'?4:2);return true;}),
+      enterRuin:(s,a,poi)=>withExplorationTurn(s,()=>{if(!enterExplorationRuin(s,a,poi.id))return false;sealExploration(s,a);return true;}),
+      ruinChoice:(s,a,choice)=>withExplorationTurn(s,()=>{const ok=explorationRuinChoice(s,a,choice);if(ok&&person(s,a.personId)?.role!=='Deceased')sealExploration(s,a);return ok;}),
+      explorationForecast:(s,a)=>explorationForecast(s,a),
       rest:(s,a)=>autoRun(s,()=>restArmy(s,a.id)),
       governDefend:(s,a,e)=>governDefend(s,a,e),
       reinforce:(s,a)=>{if(a.ap<2||a.hp>=100||!nearHome(s,a))return false;a.ap-=2;a.hp=Math.min(100,a.hp+35);return true;}

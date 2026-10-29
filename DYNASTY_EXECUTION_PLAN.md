@@ -1,9 +1,9 @@
 # Remaining dynasty roadmap execution
 
 Planning record, 29 October 2026. Read with `DYNASTY_ROADMAP.md` and
-`DYNASTY_ACCEPTANCE.md`; their task IDs remain authoritative. This document does
-not mark work complete. Reviewed checkpoint `bb3b99f66d8b653575fb637f823330f564cc40a0`
-and its portable package remain immutable. No runtime changes accompany this plan.
+`DYNASTY_ACCEPTANCE.md`; their task IDs remain authoritative. Its current-status section records completed technical gates; historical planning
+text does not independently establish acceptance. Reviewed checkpoint `bb3b99f66d8b653575fb637f823330f564cc40a0`
+and its portable package remain immutable.
 
 ## Current status — 29 October 2026
 
@@ -20,11 +20,19 @@ Independent acceptance covered exact head `f891658b4f8de2b431cccde7121eb7af1e27a
 Main-base readiness CI `40905784909` and post-merge CI `40908226366` passed all
 four jobs. The merge tree exactly matched the independently reviewed tree.
 
-Checkpoint 2, town governance, is now in progress on `codex/dynasty-governor`
-from that main. Exploration and campaigning remain checkpoint 3. Push and draft
-PR are authorized; this checkpoint must receive fresh CI and parent-managed
-independent acceptance before merge. No deployment or formal approval review is
-authorized.
+Checkpoint 2, town governance, merged through PR #4 into verified main
+`db4f12bd47933ec1255d3cf8e7447eb31ba2dac8`. Independent acceptance covered exact
+head `78347e5f06cf03df2e15eb615fdd86636b0280ed`: 390 model checks, 68 syntax
+checks, all 14 browser suites (146 journeys), and 400 validated snapshots across
+20 seeded four-year traces. Readiness CI `40924480316` and post-merge CI
+`40925958257` passed all four jobs. Main's tree matched the reviewed tree.
+
+Checkpoint 3a, autonomous exploration, is implemented for review on
+`codex/dynasty-exploration` from that main. See `QA-EXPLORATION.md` for the bounded
+mechanics, exact acceptance coverage and remaining gates. Campaigning is the
+separate next increment, checkpoint 3b. Push and draft PR are authorized; this
+checkpoint requires fresh CI and parent-managed independent acceptance before
+merge. No deployment or formal approval review is authorized.
 
 ## Sequence and review gates
 
@@ -142,6 +150,6 @@ danger requirement, then reviewed with concrete playable evidence.
   Re-run impacted checks after fixes; do not apply earlier broad-suite results to
   changed runtime code. No remote CI is claimed without an actual remote run.
 
-The current runtime action is checkpoint 2 town governance; checkpoint 1 common infrastructure is merged. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
+The current runtime action is checkpoint 3a exploration; common infrastructure and town governance are merged. Campaigning follows independent acceptance of exploration. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
 This plan keeps all later roadmap work scheduled; it does not replace execution
 or authorize crossing the explicitly pending human/design/review gates.

@@ -29,3 +29,6 @@ import './tests/heirloom-authority-regression.test.mjs';
 
 import './tests/governor-model.test.mjs';
 import './tests/governor-integration.test.mjs';
+
+import './tests/exploration-model.test.mjs';
+import './tests/exploration-integration.test.mjs';

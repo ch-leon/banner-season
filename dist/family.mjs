@@ -558,6 +558,7 @@ export function succeed(s, forced = false) {
   s.ruler = heir.id;
   const inheritedAppointment=s.appointments?.items.find(a=>a.personId===heir.id&&a.status!=='ended');
   if(inheritedAppointment){
+    if(inheritedAppointment.kind==='explore'&&inheritedAppointment.expedition){inheritedAppointment.expedition=null;delete inheritedAppointment.expeditionReturn;note(s,'The successor abandons the unfinished exploration expedition and its unbanked finds to take up the banner.','expedition');}
     s.gold+=inheritedAppointment.funds;inheritedAppointment.funds=0;inheritedAppointment.budget=inheritedAppointment.spent;inheritedAppointment.status='ended';inheritedAppointment.updatedYear=s.year;
     cancelPendingAppointmentOrders(s,inheritedAppointment.id,'Recipient inherited the banner');
   }
@@ -649,6 +650,7 @@ function resolveDeathInternal(s, id, cause) {
     return true;
   }
   mourn(s, p); removeDeadCommand(s, p);
+  if(responsibility?.kind==='explore')endUnavailableCommand(s,responsibility);
   for (const item of s.heirlooms || []) if (item.holderId === id) moveHeirloom(s, item, ruler(s), `in memory of ${p.name}`);
   if (s.heir === id) { s.heir = null; note(s, 'Your designated successor has died. Name another before risking the ruler.', 'warning'); }
   return true;
