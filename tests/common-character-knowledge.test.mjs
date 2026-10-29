@@ -179,6 +179,43 @@ test('first-slice migration keeps explicitly shared routes from cached terrain i
   assert.notDeepEqual([loaded.armies.find(a=>a.leaderId==='ren').x,loaded.armies.find(a=>a.leaderId==='ren').y],[1,9],'The inherited known route still permits travel.');
 });
 
+test('an omitted character domain preserves dispatch clocks without learning pending intelligence on migration',()=>{
+  const s=E.fresh({fog:false});s.gold=100;s.enemies=[];
+  assert.equal(E.recruitArmy(s,'ren','willow-home'),true);
+  assert.equal(E.issueDefence(s,'ren','willow-home',{budget:0}),true);
+  const sent=copy(s.appointments.orders[0].intelligence);
+  const requiredSequence=Math.max(...['terrain','towns','politics'].flatMap(group=>Object.values(sent[group]).map(m=>m.seq)));
+  assert.ok(requiredSequence>1);delete s.characterKnowledge;
+  const other=copy(s);town(other,'cedar-keep').owner='bandits';town(other,'cedar-keep').history.push('Unseen actual capture');
+  other.map.find(t=>t.x===8&&t.y===0).terrain='water';
+  const loaded=E.migrate(copy(s)),changed=E.migrate(copy(other));
+  assert.ok(loaded.characterKnowledge.sequence>=requiredSequence);
+  assert.deepEqual(changed.characterKnowledge,loaded.characterKnowledge);
+  assert.equal(view(loaded).rivals.length,0,'Pending political facts have not been received.');
+  assert.deepEqual(loaded.appointments.orders[0].intelligence,sent);
+  assert.deepEqual(E.migrate(copy(loaded)).characterKnowledge,loaded.characterKnowledge);
+  assert.equal(E.scheduleStep(loaded),true);assert.equal(E.scheduleStep(changed),true);
+  assert.ok(view(loaded).directions.some(d=>d.id===loaded.appointments.orders[0].id));
+  assert.equal(view(loaded).rivals.find(r=>r.id==='cedar').truceUntil,sent.politics.cedar.facts.truceUntil);
+  assert.deepEqual(changed.characterKnowledge,loaded.characterKnowledge);
+  assert.deepEqual(loaded.appointments.orders[0].intelligence,sent);
+  assert.deepEqual(E.migrate(copy(loaded)).characterKnowledge,loaded.characterKnowledge);
+  const record=loaded.characterKnowledge.records.ren.politics.cedar;
+  assert.ok(loaded.characterKnowledge.sequence>=record.seq);
+  const delivered=copy(loaded);delete delivered.characterKnowledge;
+  const deliveredReload=E.migrate(delivered);
+  assert.ok(deliveredReload.characterKnowledge.sequence>=requiredSequence);
+  assert.deepEqual(deliveredReload.appointments.orders[0].intelligence,sent);
+  assert.equal(E.scheduleStep(deliveredReload),true);
+  assert.deepEqual(E.migrate(copy(deliveredReload)).characterKnowledge,deliveredReload.characterKnowledge);
+  for(const invalidSequence of [-1,.5,Infinity,Number.MAX_SAFE_INTEGER+1]){
+    const bad=copy(s);bad.appointments.orders[0].intelligence.politics.cedar.seq=invalidSequence;
+    const before=copy(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);
+  }
+  const corruptClock=copy(loaded);corruptClock.characterKnowledge.sequence=0;
+  assert.throws(()=>E.migrate(corruptClock),'An existing malformed clock is rejected, never repaired from dispatches.');
+});
+
 test('corrupt dates, schemas, origins, messages and oversized records reject without mutating input',()=>{
   const s=fixture();acknowledgePolitics(s,4);K.syncCharacterMessages(s,{dispatch:true});
   K.receiveCharacterDirection(s,'ren',direction(s,'received',K.captureCharacterDispatch(s,s.ruler)));

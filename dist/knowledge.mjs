@@ -71,6 +71,11 @@ function recordCharacterFact(s,id,group,identity,facts,{year=s.year,seq=null,sou
 export function initializeCharacterKnowledge(s,{newCampaign=false}={}){
   if(s.characterKnowledge===undefined){
     s.characterKnowledge={version:1,sequence:0,records:{},messages:[],lastDispatchYear:0};
+    // An additive import may still contain immutable modern dispatches even if
+    // its optional character records were omitted. Preserve their causal clock
+    // before accepting receipt; the payload itself is not learned until arrival.
+    const orders=[...(s.appointments?.orders||[]),...Object.values(s.knowledge?.state?.appointments?.orders||{})];
+    for(const order of orders)for(const group of ['terrain','towns','politics'])for(const memory of Object.values(order.intelligence?.[group]||{}))if(Number.isSafeInteger(memory?.seq)&&memory.seq>=0)s.characterKnowledge.sequence=Math.max(s.characterKnowledge.sequence,memory.seq);
     for(const p of s.people)s.characterKnowledge.records[p.id]=emptyCharacter();
     // Preserve already persisted sender memories when continuing the first slice.
     for(const [id,towns] of Object.entries(s.knowledge?.senders||{}))if(person(s,id))for(const [cityId,memory] of Object.entries(towns)){
