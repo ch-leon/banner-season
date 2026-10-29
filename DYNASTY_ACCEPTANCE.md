@@ -407,7 +407,7 @@ violence, regency, calendar redesign and later household goals are not included.
 | Persistence and corruption | Optional additive illness record; no live reconstruction; actual/memory/future malformed values rejected; nested health patches forbidden; atomic browser import preservation and reload at every stage |
 | Mortality and succession | Common atomic death, physically present adult inheritance or permanent defeat, no minor rescue; annual pause before income/AP refresh; no teleported replacement commander |
 | Existing rules | Legacy survival nonfatal; enemy difficulty independent; independent wound/battle/age/ruin rules remain; healthy peaceful people have no arbitrary annual death roll |
-| Visible evidence | Eight desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
+| Visible evidence | Ten desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
 
 Pure domain tests cover matched seeds, forecasts, validation, cooldown and retry
 invariants. Integration tests cover costs, all four roles, personal inheritance,
@@ -415,3 +415,12 @@ reports, authority, corrupt saves and 12 five-year reload-equivalent traces.
 `QA-ILLNESS.md` records the complete provisional numeric contract, commands,
 fixture disclosures and independent/human gates. Passing implementation tests
 cannot establish independent acceptance or enjoyable balance.
+
+Independent review of initial illness head `c827257` failed for a P2 stale
+forecast: outcome-year exposure still described future care, and early paid care
+needed its own earlier presentation deadline. Replacement coverage requires
+absolute event years, unconfirmed state at equality, care/rest onset+1 recovery,
+paired hidden outcomes and unchanged actual due-year mortality. The intervening
+implementation corrections also preserve wound recovery after a care plan and
+the existing 17→18 inheritance threshold. Only the final replacement head is a
+valid target for the next independent review.

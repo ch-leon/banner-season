@@ -14,3 +14,26 @@ export function illnessFixture({personId='hana',stage='exposed',remote=false,mor
 }
 export function resolveIllnessEvent(s){if(s.event)E.observe(s,()=>E.resolveEvent(s,s.event.choices[0].id),{remote:false});}
 export function advanceIllnessYear(s){resolveIllnessEvent(s);return E.endYear(s);}
+
+const healthReport=(r,id)=>r.patches.some(p=>p.path[0]==='people'&&p.path[1]===id&&(p.path[2]==='illness'||p.path.length===2&&p.value?.illness));
+// Original independent reproduction: older envelopes use the supported two-year
+// delay, so a Year-2 warning arrives only after the actual Year-4 outcome.
+export function delayedIllnessOutcomePair(){
+ const s=illnessFixture({personId:'ren',remote:true});
+ for(const r of s.knowledge.reports)if(!r.received&&healthReport(r,'ren'))r.arrivalYear=4;
+ advanceIllnessYear(s);
+ for(const r of s.knowledge.reports)if(!r.received&&r.eventYear===3&&healthReport(r,'ren'))r.arrivalYear=5;
+ resolveIllnessEvent(s);
+ return [1,614923].map(seed=>{const state=structuredClone(s);state.rng=seed;E.endYear(state);return state;});
+}
+// Care is paid locally through the actual action, then this mechanism fixture
+// places the known departing army remotely. Recovery is due Year 3, before the
+// episode's original hard Year-4 deadline; its ordinary account has not arrived.
+export function earlyCareOutcomePair(plan='care'){
+ const s=illnessFixture({personId:'ren'});
+ E.observe(s,()=>{E.recover(s,'ren',plan);E.recruitArmy(s,'ren','willow-home');Object.assign(s.armies.find(a=>a.leaderId==='ren'),{x:9,y:2});},{remote:false});
+ advanceIllnessYear(s);
+ const hidden=structuredClone(s),a=hidden.armies.find(a=>a.leaderId==='ren');
+ E.observe(hidden,()=>E.resolveDeath(hidden,'ren','battle'),{source:'ren',location:a,report:false});
+ return [s,hidden];
+}

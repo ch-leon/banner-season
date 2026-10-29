@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import * as E from '../dist/engine.mjs';
+import {delayedIllnessOutcomePair,earlyCareOutcomePair} from './illness-fixtures.mjs';
 import {seedRegressionPreferences,resumeCampaign,closeCampaignDialogs,openPanel,revealAction} from './campaign-navigation.mjs';
 
 // Mechanism fixtures declare quiet NPCs, funded care and induced strain. These
@@ -68,6 +69,13 @@ try{
  });
  await check('legacy illness forecasts remain nonfatal and the real annual outcome reloads normally',async()=>{
   await install(fixture({stage:'ill',mortality:'legacy'}));await inspect();assert.match(await page.locator('#dialog-content').innerText(),/illness death risk is 0%/);await advance();assert.equal(person(await state()).illness.stage,'recovered');assert.equal(person(await state()).role,'Ruler');await reload();assert.equal((await state()).settings.mortality,'legacy');assert.equal(person(await state()).illness.stage,'recovered');
+ });
+ await check('mobile outcome-year stale exposure offers no future care and cannot reveal a hidden fatal or recovered outcome',async()=>{
+  await page.setViewportSize({width:390,height:844});const pair=delayedIllnessOutcomePair();assert.equal(person(pair[0],'ren').role,'Deceased');assert.equal(person(pair[1],'ren').illness.stage,'recovered');
+  const render=async s=>{await install(s);await inspect('ren');const relative=await page.locator('#dialog-content').innerText();assert.match(relative,/outcome awaits an updated account/);assert.match(relative,/expected outcome year was Year 4/);assert.ok(!/next year|before ending|new illness rest plan costs/i.test(await page.locator('#dialog-content section[data-illness-person="ren"]').innerText()));await action('yearDialog');const annual=await page.locator('#dialog-content').innerText();assert.ok(!annual.includes('Inspect care choices'));await bounded();const prose=await chronicle();return {relative,annual,prose};};assert.deepEqual(await render(pair[0]),await render(pair[1]));await reload();await inspect('ren');assert.match(await page.locator('#dialog-content').innerText(),/outcome awaits an updated account/);await page.screenshot({path:'/tmp/banner-illness-stale-outcome-mobile.png'});
+ });
+ await check('mobile early paid care and rest expire at Year 3 without claiming survival or waiting until the hard Year 4 deadline',async()=>{
+  for(const plan of ['care','rest']){const pair=earlyCareOutcomePair(plan);const render=async s=>{await install(s);await inspect('ren');const relative=await page.locator('#dialog-content').innerText();assert.match(relative,/expected outcome year was Year 3/);assert.match(relative,/does not confirm present recovery or survival/);assert.ok(!/next year|before ending|new illness rest plan costs/i.test(await page.locator('#dialog-content section[data-illness-person="ren"]').innerText()));await action('yearDialog');const annual=await page.locator('#dialog-content').innerText();assert.ok(!annual.includes('Inspect care choices'));return {relative,annual,prose:await chronicle()};};assert.deepEqual(await render(pair[0]),await render(pair[1]));await reload();await inspect('ren');assert.match(await page.locator('#dialog-content').innerText(),/expected outcome year was Year 3/);await bounded();}
  });
  assert.deepEqual(errors,[]);assert.equal(results.filter(r=>!r.passed).length,0,JSON.stringify(results.filter(r=>!r.passed)));
 }finally{await browser.close();}

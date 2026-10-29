@@ -45,7 +45,7 @@ Whole health snapshots travel through existing dated local observations and
 ordinary/paid accounts. Personal memories and repeated inheritance retain them
 by existing causal clocks. No nested future patch can splice a phase into an
 unrelated plan. The UI labels the original forecast year and received confidence;
-a stale exposure report is not a current-risk forecast. Report inspection,
+a stale exposure report is not a current-risk forecast. Expected progression and outcomes use absolute observation dates, not a moving future window. On or after an expected progression/outcome year, the view says the condition/outcome is unconfirmed. Paid care or early rest can resolve in onset+1 rather than the untreated hard onset+2 deadline; display expiry follows that earlier expected recovery. These presentation clocks never change the actual due-year 20%/5%/0% roll. Report inspection,
 requests, save/reload and duplicate care cannot reroll a sealed outcome.
 
 The common death transaction commits fatal illness and deceased person together,
@@ -71,7 +71,7 @@ fields, even when stale. Legitimate delayed or out-of-order evidence stays loada
 | Death/succession and old mortality | Prepared/unprepared/minor/absent heirs; remote death and cleanup; independent wound risk, battle-death identity and legacy nonfatal checks |
 | Save safety | Actual, memory, full-person, scalar/future patch corruption; browser import atomicity and Continue/reload |
 | Bounded simulations | 12 five-year declared mechanism traces, with every annual snapshot compared against a migrated copy |
-| Visible journey | Eight desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
+| Visible journey | Ten desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
 
 ```sh
 npm ci --ignore-scripts
@@ -97,3 +97,12 @@ an earned-resource founder journey, physical-device test or human balance verdic
 Independent acceptance and exact-head CI remain separate merge gates. Political
 violence is the next bounded F0.9 slice; broader family initiative and F3–F6 remain
 sequenced in the execution plan. No deployment or formal approval is included.
+
+The first independent illness review at `c827257` found a stale-forecast defect:
+a Year-2 exposure arriving in Year 4 still offered future care; early care also
+resolved before its original hard deadline. `delayedIllnessOutcomePair` reproduces
+the exact two-year envelopes, and `earlyCareOutcomePair` pays through the real care
+or rest action before departure. New model/mobile paired-world regressions require
+identical received guidance and prose for unreceived fatal/recovered outcomes,
+absolute dates, no new care window, and reload safety. This is a replacement
+acceptance gate; implementation evidence is not an independent PASS.

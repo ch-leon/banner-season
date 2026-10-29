@@ -135,7 +135,7 @@ test('episodes paused during rebellion or exile safely recover after reconciliat
 test('overdue forecasts preserve dated uncertainty while normal due-year risks remain twenty/five/zero',()=>{
   for(const plan of ['none','rest','care']){
     const s=fixture({seed:1});ill(s);if(plan!=='none')planIllnessCare(s,hero(s),plan);s.year=3;
-    assert.equal(illnessDeathRisk(s,hero(s)),plan==='none'?20:plan==='rest'?5:0);assert.equal(illnessOutlook(s,hero(s)).overdue,false);
+    assert.equal(illnessDeathRisk(s,hero(s)),plan==='none'?20:plan==='rest'?5:0);assert.equal(illnessOutlook(s,hero(s)).overdue,true,'a due-year dated snapshot no longer promises a future outcome');
     const due=copy(s),rng=s.rng;assert.equal(advanceIllness(due,hero(due)).death,plan!=='care','ordinary deadline keeps its seeded outcome');
     s.year=4;const before=copy(s),outlook=illnessOutlook(s,hero(s));assert.equal(outlook.active,true);assert.equal(outlook.overdue,true);assert.equal(outlook.risk,0);assert.match(outlook.description,/outcome awaits an updated account/);assert.match(outlook.description,/does not confirm present recovery or survival/);assert.deepEqual(s,before);
     assert.deepEqual(advanceIllness(s,hero(s)),{changed:true,death:false});assert.equal(s.rng,rng);assert.equal(hero(s).illness.stage,'recovered');
@@ -181,8 +181,40 @@ test('malformed records cannot be repaired by reading, care or annual progressio
 });
 
 test('forecasts state separate risks, dates and decisions without consuming RNG or mutating records',()=>{
-  const s=fixture();expose(s);let outlook=illnessOutlook(s,hero(s));assert.equal(outlook.active,true);assert.equal(outlook.risk,0);assert.equal(outlook.resolveYear,3);assert.match(outlook.description,/No illness death risk at the next transition/);assert.match(outlook.description,/20% untreated illness death risk/);
+  const s=fixture();expose(s);let outlook=illnessOutlook(s,hero(s));assert.equal(outlook.active,true);assert.equal(outlook.risk,0);assert.equal(outlook.resolveYear,3);assert.equal(outlook.outcomeYear,3);assert.match(outlook.description,/0% illness death risk on entering Year 2/);assert.match(outlook.description,/20% untreated illness death risk/);
   const legacy=fixture({mortality:'legacy'});expose(legacy);assert.match(illnessOutlook(legacy,hero(legacy)).description,/0% under legacy survival/);
   s.year=2;advanceIllness(s,hero(s));outlook=illnessOutlook(s,hero(s));assert.match(outlook.description,/20%/);assert.match(outlook.description,/Year 3/);planIllnessCare(s,hero(s),'rest');assert.match(illnessOutlook(s,hero(s)).description,/5%/);planIllnessCare(s,hero(s),'care');assert.match(illnessOutlook(s,hero(s)).description,/Other dangers remain separate/);
   const before=copy(s);for(let i=0;i<100;i++)illnessOutlook(s,hero(s));assert.deepEqual(s,before);
+});
+
+test('outlook equality and early recovery clocks stop presenting elapsed records as future care opportunities',()=>{
+  const records=[
+    {stage:'exposed',plan:'none',changedYear:2,outcomeYear:4,uncertainYear:3},
+    {stage:'exposed',plan:'rest',changedYear:2,outcomeYear:3,uncertainYear:3},
+    {stage:'ill',plan:'none',changedYear:3,outcomeYear:4,uncertainYear:4},
+    {stage:'ill',plan:'rest',changedYear:3,outcomeYear:4,uncertainYear:4},
+    {stage:'treated',plan:'care',changedYear:2,outcomeYear:3,uncertainYear:3},
+    {stage:'treated',plan:'care',changedYear:3,outcomeYear:4,uncertainYear:4}
+  ];
+  for(const {outcomeYear,uncertainYear,...record} of records){
+    const s=fixture();hero(s).illness={onsetYear:2,resolveYear:4,...record};
+    for(const year of [record.changedYear,uncertainYear,outcomeYear,outcomeYear+1]){
+      s.year=year;const before=copy(s),outlook=illnessOutlook(s,hero(s));assert.equal(outlook.outcomeYear,outcomeYear);assert.equal(outlook.resolveYear,4,'the persisted hard deadline stays distinct');assert.equal(outlook.overdue,year>=uncertainYear,JSON.stringify({record,year}));assert.deepEqual(s,before);
+      assert.doesNotMatch(outlook.description,/next year|next annual transition|seek care before ending the year/i);
+      if(outlook.overdue){assert.match(outlook.description,/updated account/);assert.match(outlook.description,/does not confirm present recovery or survival/);assert.doesNotMatch(outlook.description,/arrange care|local care before|illness death risk.*%|recovery is expected/i);}
+    }
+  }
+});
+
+test('an old untreated exposure does not move expected progression or resolution forward when its report arrives',()=>{
+  const s=fixture(),record={stage:'exposed',onsetYear:2,changedYear:2,resolveYear:4,plan:'none'};hero(s).illness=copy(record);
+  s.year=2;const fresh=illnessOutlook(s,hero(s));assert.equal(fresh.overdue,false);assert.match(fresh.description,/illness is expected in Year 3/);assert.match(fresh.description,/outcome is due Year 4/);assert.match(fresh.description,/before the transition to Year 3/);
+  s.year=3;const stale=illnessOutlook(s,hero(s));assert.equal(stale.overdue,true);assert.equal(stale.outcomeYear,4);assert.match(stale.description,/illness was expected in Year 3/);assert.match(stale.description,/current condition is unconfirmed/);assert.doesNotMatch(stale.description,/illness is expected in Year 4|next year|before ending the year/);
+  s.year=4;const due=illnessOutlook(s,hero(s));assert.equal(due.overdue,true);assert.match(due.description,/expected outcome year was Year 4/);assert.match(due.description,/illness was expected in Year 3/);assert.match(due.description,/outcome awaits an updated account/);assert.deepEqual(hero(s).illness,record);
+});
+
+test('dated outlooks depend only on received records and never disclose the hidden resolved outcome',()=>{
+  const a=fixture(),b=fixture(),recorded={id:'ren',name:'Ren',role:'Commander',illness:{stage:'exposed',onsetYear:2,changedYear:2,resolveYear:4,plan:'none'}};
+  a.year=b.year=4;a.people[0].illness={stage:'fatal',onsetYear:2,changedYear:4,resolveYear:4,plan:'none'};a.people[0].role='Deceased';b.people[0].illness={stage:'recovered',onsetYear:2,changedYear:4,resolveYear:4,plan:'rest'};
+  const beforeA=copy(a),beforeB=copy(b),recordBefore=copy(recorded);assert.deepEqual(illnessOutlook(a,recorded),illnessOutlook(b,copy(recorded)));assert.equal(illnessOutlook(a,recorded).overdue,true);assert.deepEqual(a,beforeA);assert.deepEqual(b,beforeB);assert.deepEqual(recorded,recordBefore);
 });

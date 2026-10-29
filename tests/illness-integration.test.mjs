@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../dist/engine.mjs';
-import {illnessFixture,advanceIllnessYear,resolveIllnessEvent} from './illness-fixtures.mjs';
+import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair} from './illness-fixtures.mjs';
 const local=(s,f)=>E.observe(s,f,{remote:false});
 const h=(s,id='hana')=>E.person(s,id);
 const copy=s=>structuredClone(s);
@@ -138,4 +138,14 @@ test('illness and wound deaths use the same annual adult-heir boundary and retai
  for(const cause of ['illness','wounds'])for(const beforeAge of [16,17]){
   const s=cause==='illness'?illnessFixture({stage:'ill'}):E.fresh({fog:false});s.enemies=[];resolveIllnessEvent(s);local(s,()=>{h(s,'aki').age=beforeAge;E.chooseHeir(s,'aki');if(cause==='wounds')h(s).injury=3;});const skill=h(s,'aki').attrs[h(s,'aki').education];s.rng=1;assert.equal(E.endYear(s),true);assert.equal(h(s,'aki').age,beforeAge+1,`${cause}/${beforeAge}`);assert.equal(s.campaign.ended,beforeAge<17);assert.equal(s.ruler,beforeAge===17?'aki':'hana');if(beforeAge===17){assert.ok(h(s,'aki').quirks.includes('Coming of age'));assert.ok(h(s,'aki').attrs[h(s,'aki').education]>skill);}valid(s);
  }
+});
+
+
+test('delayed exposure arriving at the outcome year never presents a new future care window',()=>{
+ const [fatal,recovered]=delayedIllnessOutcomePair();assert.equal(h(fatal,'ren').role,'Deceased');assert.equal(h(recovered,'ren').illness.stage,'recovered');
+ for(const s of [fatal,recovered]){assert.equal(s.year,4);const view=E.knowledgeView(s),record=h(view,'ren');assert.equal(record.role,'Commander');assert.equal(record.illness.stage,'exposed');const outlook=E.illnessOutlook(view,record);assert.equal(outlook.overdue,true);assert.equal(outlook.outcomeYear,4);assert.match(outlook.description,/outcome awaits an updated account/);assert.ok(!/next year|before ending|arrange care/i.test(outlook.description));valid(s);}
+ assert.deepEqual(h(E.knowledgeView(fatal),'ren'),h(E.knowledgeView(recovered),'ren'));assert.deepEqual(E.illnessOutlook(E.knowledgeView(fatal),h(E.knowledgeView(fatal),'ren')),E.illnessOutlook(E.knowledgeView(recovered),h(E.knowledgeView(recovered),'ren')));
+});
+test('early care and rest use the actual expected recovery year without revealing unreceived survival',()=>{
+ for(const plan of ['care','rest']){const [alive,dead]=earlyCareOutcomePair(plan);assert.equal(alive.year,3);assert.equal(h(alive,'ren').illness.stage,'recovered');assert.equal(h(dead,'ren').role,'Deceased');for(const s of [alive,dead]){const view=E.knowledgeView(s),record=h(view,'ren'),outlook=E.illnessOutlook(view,record);assert.equal(record.illness.plan,plan);assert.equal(outlook.outcomeYear,3);assert.equal(outlook.resolveYear,4);assert.equal(outlook.overdue,true);assert.match(outlook.description,/expected outcome year was Year 3/);assert.ok(!/next year|before ending|arrange care/i.test(outlook.description));valid(s);}assert.deepEqual(h(E.knowledgeView(alive),'ren'),h(E.knowledgeView(dead),'ren'));}
 });

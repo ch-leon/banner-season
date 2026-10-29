@@ -34,16 +34,26 @@ export function illnessDeathRisk(s, p) {
 
 /** Reads the supplied person's recorded condition, never another world's truth. */
 export function illnessOutlook(s, p) {
-  const h = p?.illness, active = activeIllness(p), overdue = active && s.year > h.resolveYear, risk = illnessDeathRisk(s, p);
+  const h = p?.illness, active = activeIllness(p), risk = illnessDeathRisk(s, p);
+  // Presentation clocks describe this dated snapshot. They neither advance it
+  // nor imply that its unreceived continuation is still available to influence.
+  const outcomeYear = !h ? null : h.stage === 'treated' ? h.changedYear + 1
+    : h.stage === 'exposed' && h.plan === 'rest' ? h.onsetYear + 1 : h.resolveYear;
+  const outcomeUnconfirmed = active && s.year >= outcomeYear;
+  const progressionUnconfirmed = h?.stage === 'exposed' && h.plan === 'none' && s.year >= h.onsetYear + 1;
+  const overdue = outcomeUnconfirmed || progressionUnconfirmed;
   let description;
   if (!h) description = 'No illness is recorded. Stress of 70 or more at an annual transition can begin a warned strain illness; healthy, peaceful people have no arbitrary early-death roll.';
-  else if (overdue) description = `Dated illness record from Year ${h.changedYear}; its outcome was due Year ${h.resolveYear}. The outcome awaits an updated account. This record does not confirm present recovery or survival, and does not forecast a new delayed illness death roll.`;
-  else if (h.stage === 'exposed') description = `Strain warning since Year ${h.onsetYear}. No illness death risk at the next transition. ${h.plan === 'rest' ? 'Rest is arranged; recovery is expected next year.' : `Without rest or care, illness can develop next year and resolve in Year ${h.resolveYear}, with ${ruthless(s) ? '20%' : '0% under legacy survival'} untreated illness death risk.`} Seek care or rest before ending the year.`;
-  else if (h.stage === 'ill') description = `Illness recorded in Year ${h.changedYear}; outcome due Year ${h.resolveYear}. Illness death risk at resolution: ${risk}%. ${h.plan === 'rest' ? 'Rest is arranged.' : 'No care or rest is arranged.'} Local care removes this illness risk; rest reduces it${ruthless(s) ? ' from 20% to 5%' : '; legacy survival remains nonfatal'}. Other dangers remain separate.`;
-  else if (h.stage === 'treated') description = `Care arranged in Year ${h.changedYear}. Illness death risk: 0%; recovery is expected at the next annual transition. Other dangers remain separate.`;
-  else if (h.stage === 'recovered') description = `Recovered from strain illness in Year ${h.changedYear}. A new warning cannot begin for at least three years.`;
+  else if (outcomeUnconfirmed) description = `Dated illness record from Year ${h.changedYear}; its expected outcome year was Year ${outcomeYear}.${h.stage === 'exposed' && h.plan === 'none' ? ` Without rest or care, illness was expected in Year ${h.onsetYear + 1}.` : ''} The outcome awaits an updated account. This record does not confirm present recovery or survival.`;
+  else if (progressionUnconfirmed) description = `Dated strain warning from Year ${h.onsetYear}. Without rest or care, illness was expected in Year ${h.onsetYear + 1}; the current condition is unconfirmed. The recorded outcome year is Year ${outcomeYear}. An updated account is needed; this record does not confirm present recovery or survival.`;
+  else if (h.stage === 'exposed') description = h.plan === 'rest'
+    ? `Strain warning recorded in Year ${h.onsetYear}. Rest is arranged; recovery is expected in Year ${outcomeYear}, with 0% illness death risk for that expected outcome. Other dangers remain separate.`
+    : `Strain warning recorded in Year ${h.onsetYear}. This episode has 0% illness death risk on entering Year ${h.onsetYear + 1}. Without rest or care before that transition, illness is expected in Year ${h.onsetYear + 1} and its outcome is due Year ${outcomeYear}, with ${ruthless(s) ? '20%' : '0% under legacy survival'} untreated illness death risk. Arrange care or rest before the transition to Year ${h.onsetYear + 1}.`;
+  else if (h.stage === 'ill') description = `Illness recorded in Year ${h.changedYear}; outcome due Year ${outcomeYear}. Illness death risk at the recorded resolution: ${risk}%. ${h.plan === 'rest' ? 'Rest is arranged.' : 'No care or rest is arranged.'} ${ruthless(s) ? `Local care before Year ${outcomeYear} removes this illness risk${h.plan === 'rest' ? '.' : '; rest reduces it from 20% to 5%.'}` : 'Legacy survival keeps this illness nonfatal.'} Other dangers remain separate.`;
+  else if (h.stage === 'treated') description = `Care arranged in Year ${h.changedYear}. Recovery is expected in Year ${outcomeYear}, with 0% illness death risk for that expected outcome. Other dangers remain separate.`;
+  else if (h.stage === 'recovered') description = `Recovered from strain illness in Year ${h.changedYear}. A new warning cannot begin before Year ${h.changedYear + 3}.`;
   else description = `The strain illness was fatal in Year ${h.changedYear}. Death is permanent.`;
-  return {active, overdue, stage:h?.stage || 'none', risk, resolveYear:h?.resolveYear || null, description};
+  return {active, overdue, stage:h?.stage || 'none', risk, outcomeYear, resolveYear:h?.resolveYear || null, description};
 }
 
 /** Caller enforces physical presence, authority and actual resource/AP payment. */
