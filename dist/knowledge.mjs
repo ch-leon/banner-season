@@ -367,6 +367,8 @@ export function personLocation(s,id){
   // needs this extra guard when a previously located banner left visible ground;
   // the actual world above already resolves its physical command directly.
   if(!s.knowledge?.state&&s.knowledge?.unlocatedPeople?.includes(id))return null;
+  const governor=s.appointments?.items.find(a=>a.personId===id&&a.kind==='govern'&&a.status!=='ended');
+  if(governor?.actor)return governor.actor;
   const office=s.cities.find(c=>c.governorId===id);if(office)return office;
   const assignment=s.appointments?.items.find(a=>a.personId===id&&a.status!=='ended');
   if(assignment)return s.cities.find(c=>c.id===assignment.cityId);
@@ -393,6 +395,7 @@ export function knowledgeView(s){
   // Keep the complete dated base in court records for later causal updates.
   for(const group of ['armies','enemies'])out[group]=out[group].filter(unit=>!s.knowledge.absences?.some(a=>a.group===group&&a.id===unit.id&&a.x===unit.x&&a.y===unit.y&&a.seq>=Math.max(coveringSequence(s.knowledge,[group,unit.id,'x']),coveringSequence(s.knowledge,[group,unit.id,'y']))));
   const unlocatedPeople=[...new Set(['armies','enemies'].flatMap(group=>Object.values(s.knowledge.state[group]).filter(unit=>!out[group].some(visible=>visible.id===unit.id)).map(unit=>unit.leaderId)).filter(id=>typeof id==='string'))];
+  for(const a of out.appointments?.items||[])if(a.kind==='govern'&&a.status!=='ended'&&s.knowledge.absences?.some(absence=>absence.group==='governors'&&absence.id===a.id&&absence.x===a.actor.x&&absence.y===a.actor.y&&absence.seq>=Math.max(coveringSequence(s.knowledge,['appointments','items',a.id,'actor','x']),coveringSequence(s.knowledge,['appointments','items',a.id,'actor','y']))))unlocatedPeople.push(a.personId);
   // Calendar, sent directions and selected UI context are the ruler's own information.
   out.year=s.year;out.court=s.court;out.selectedArmy=s.knowledge.selection??s.selectedArmy;if(!out.armies.some(a=>a.id===out.selectedArmy))out.selectedArmy=out.armies.find(a=>a.leaderId===out.ruler)?.id||null;out.rng=s.rng;out.nextId=s.nextId;
   out.knowledge={version:1,observed:clone(s.knowledge.observed),reports:reportsView(s),...(unlocatedPeople.length?{unlocatedPeople}:{}),...(s.knowledge.fragments?.length?{partial:partialView(s.knowledge)}:{}),...(s.knowledge.absences?.length?{absences:clone(s.knowledge.absences)}:{}),...(s.knowledge.memories?{memories:memoriesView(s.knowledge.memories)}:{})};
@@ -492,6 +495,7 @@ function applyAndMark(k,p,seq,year,source,receipt={}){
   if(!apply(k,p,seq,{year,source,...receipt}))return false;mark(k,p,year,source,seq,receipt);return true;
 }
 function mark(k,p,year,source,seq,receipt={}){
+  if(p.path[0]==='appointments'&&p.path[1]==='items'&&p.path.length>=3){const id=`appointments:${p.path[2]}`,old=k.observed[id];if(!old||old.seq<=seq)k.observed[id]={year,source,seq,...receipt};}
   if(COLLECTIONS.has(p.path[0])&&p.path.length>1){const id=`${p.path[0]}:${p.path[1]}`,old=k.observed[id];if(!old||old.seq<=seq)k.observed[id]={year,source,seq,...receipt};}
 }
 function delayAt(s,location,source){
@@ -511,8 +515,8 @@ function queueReport(s,patches,entries,source,text,location,{urgent=false,force=
 function rememberSenderTowns(s){
   const k=s.knowledge;if(!k)return;
   for(const a of s.appointments?.items||[]){
-    const army=s.armies.find(x=>x.id===a.armyId&&x.leaderId===a.personId);
-    if(!army||army.hp<=0||a.status==='ended')continue;
+    const army=a.kind==='govern'?personLocation(s,a.personId):s.armies.find(x=>x.id===a.armyId&&x.leaderId===a.personId);
+    if(!army||army.hp!==undefined&&army.hp<=0||a.status==='ended'||['Deceased','Rebel','Exiled'].includes(person(s,a.personId)?.role))continue;
     k.senders??={};const towns=k.senders[a.personId]??={};
     for(const city of s.cities){
       if(distance(army,city)>2)continue;
@@ -608,6 +612,19 @@ export function witnessKnowledge(s){
       }
     }
   }
+  for(const a of s.appointments?.items||[]){
+    if(a.kind!=='govern')continue;
+    const known=k.state.appointments?.items?.[a.id];
+    if(locallyKnown(s,personLocation(s,a.personId))){
+      const patch={path:['appointments','items',a.id],present:true,value:clone(a)};
+      apply(k,patch,seq);k.observed[`appointments:${a.id}`]={year:s.year,source:'Eyewitness',seq};
+    }else if(known?.kind==='govern'&&locallyKnown(s,known.actor)){
+      k.absences=(k.absences||[]).filter(old=>old.group!=='governors'||old.id!==a.id||old.x!==known.actor.x||old.y!==known.actor.y);
+      k.absences.push({group:'governors',id:a.id,x:known.actor.x,y:known.actor.y,seq,year:s.year,source:'Eyewitness'});
+      if(k.absences.length>2000)k.absences.splice(0,k.absences.length-2000);
+    }
+  }
+
 }
 export function deliverReports(s){
   if(!s.knowledge)return;
@@ -649,11 +666,11 @@ export function processAccounts(s){
     // The commander can report their own command's current condition. Select its
     // fields explicitly so unrelated nested world/history data cannot hitch a ride.
     if(army){for(const field of ARMY_FACTS)if(Object.hasOwn(army,field))patches.push({path:['armies',a.armyId,field],present:true,value:clone(field==='troops'?Object.fromEntries(['spear','bow','horse'].map(t=>[t,army.troops[t]])):army[field])});}
-    else patches.push({path:['armies',a.armyId],present:false});
+    else if(a.kind!=='govern')patches.push({path:['armies',a.armyId],present:false});
     const memory=s.knowledge.senders?.[a.personId]?.[a.cityId];
     if(memory)for(const [field,value] of Object.entries(memory.facts))patches.push({path:['cities',a.cityId,field],present:true,value:clone(value),observedSeq:memory.seq,observedYear:memory.year});
     patches.push({path:['appointments','items',a.id],present:true,value:clone(a)});
-    queueReport(s,patches,[],a.personId,`${p?.name||'The post'} reports ${army?`${army.hp} strength at ${army.x+1}, ${army.y+1}`:'no surviving command'}. ${a.history.at(-1)?.reason||'Awaiting orders.'}`,army||city,{urgent:r.urgent,force:true});
+    queueReport(s,patches,[],a.personId,`${p?.name||'The post'} reports ${a.kind==='govern'?`${a.actor.ap} personal actions at ${a.actor.x+1}, ${a.actor.y+1}`:army?`${army.hp} strength at ${army.x+1}, ${army.y+1}`:'no surviving command'}. ${a.history.at(-1)?.reason||'Awaiting orders.'}`,a.kind==='govern'?a.actor:army||city,{urgent:r.urgent,force:true});
   }
   s.knowledge.requests=[];deliverReports(s);
 }
@@ -693,7 +710,7 @@ export function ensureKnowledge(s,{validate=false}={}){
     if(!Array.isArray(k.absences)||k.absences.length>2000)fail();
     const places=new Set();
     for(const absence of k.absences){
-      if(!obj(absence)||Object.keys(absence).some(field=>!['group','id','x','y','seq','year','source'].includes(field))||!['armies','enemies'].includes(absence.group)||typeof absence.id!=='string'||!absence.id.length||absence.id.length>300||!Number.isInteger(absence.x)||!Number.isInteger(absence.y)||absence.x<0||absence.y<0||absence.x>=s.mapSize||absence.y>=s.mapSize||!Number.isSafeInteger(absence.seq)||absence.seq<0||absence.seq>k.sequence||!date(absence.year)||absence.source!=='Eyewitness')fail();
+      if(!obj(absence)||Object.keys(absence).some(field=>!['group','id','x','y','seq','year','source'].includes(field))||!['armies','enemies','governors'].includes(absence.group)||typeof absence.id!=='string'||!absence.id.length||absence.id.length>300||!Number.isInteger(absence.x)||!Number.isInteger(absence.y)||absence.x<0||absence.y<0||absence.x>=s.mapSize||absence.y>=s.mapSize||!Number.isSafeInteger(absence.seq)||absence.seq<0||absence.seq>k.sequence||!date(absence.year)||absence.source!=='Eyewitness')fail();
       const place=key([absence.group,absence.id,String(absence.x),String(absence.y)]);if(places.has(place))fail();places.add(place);
     }
   }
@@ -757,7 +774,7 @@ function validateReportValue(s,p){
   const rootRequired=['version','year','generation','gold','court','ruler','nextId','lastBirth','rng','settings','mapSize','map','explored',...COLLECTIONS,'log','campaign','traditions','memorials','milestones','yearReport'];
   const structures={campaign:['won','ended','continued'],settings:['scenario','difficulty','ambition','actions','lifespan','fog','mapSize','mortality'],traditions:['valor','care','craft']};
   const nullable=path=>path.length===1&&['heir','event','expedition','selectedArmy','lastBattle'].includes(path[0])||path[0]==='people'&&path.length===3&&['parent','spouse','promise'].includes(path[2])||path[0]==='cities'&&path.length===3&&path[2]==='governorId'||path[0]==='realm'&&['edict','activeEdict','project'].includes(path.at(-1))||path[0]==='stories'&&path.at(-1)==='active';
-  const requiredAt=path=>path.length===0?rootRequired:path.length===1?structures[path[0]]||[]:path.length===2&&COLLECTIONS.has(path[0])?required[path[0]]||[]:path.length===3&&path[0]==='people'&&path[2]==='attrs'?['leadership','martial','stewardship','diplomacy']:path.length===3&&['armies','enemies'].includes(path[0])&&path[2]==='troops'?['spear','bow','horse']:path.length===3&&path[0]==='rivals'&&['ruler','heir'].includes(path[2])?['name','age']:[];
+  const requiredAt=path=>path.length===4&&path[0]==='appointments'&&path[1]==='items'&&path[3]==='actor'?['x','y','ap','year']:path.length===3&&path[0]==='appointments'&&path[1]==='items'&&s.appointments?.items.find(a=>a.id===path[2])?.kind==='govern'?['actor']:path.length===0?rootRequired:path.length===1?structures[path[0]]||[]:path.length===2&&COLLECTIONS.has(path[0])?required[path[0]]||[]:path.length===3&&path[0]==='people'&&path[2]==='attrs'?['leadership','martial','stewardship','diplomacy']:path.length===3&&['armies','enemies'].includes(path[0])&&path[2]==='troops'?['spear','bow','horse']:path.length===3&&path[0]==='rivals'&&['ruler','heir'].includes(path[2])?['name','age']:[];
   const fail=()=>{throw new Error('Invalid report value.');};
   if(['log','notices','year','court','selectedArmy','lastBattle','lastNpc'].includes(p.path[0]))fail();
   let template=s.knowledge.state;
@@ -776,6 +793,10 @@ function validateReportValue(s,p){
       if(Array.isArray(model)!==Array.isArray(value)||typeof value!==typeof model)fail();
     }
     const group=path[0],field=path[2],last=path.at(-1),number=(min,max)=>Number.isFinite(value)&&value>=min&&value<=max;
+    if(group==='appointments'&&path[1]==='items'&&path[3]==='actor'){
+      if(path.length===4&&(!obj(value)||Object.keys(value).some(k=>!['x','y','ap','year','restedYear'].includes(k))))fail();
+      if(path.length===5&&(!['x','y','ap','year','restedYear'].includes(last)||!Number.isInteger(value)||!number(['year','restedYear'].includes(last)?1:0,['x','y'].includes(last)?s.mapSize-1:last==='ap'?s.settings.actions:s.year)))fail();
+    }
     if(path.length===1&&group==='gold'&&!number(0,1000000000))fail();
     if(path.length===3&&group==='people'&&(['age','resentment','stress','injury'].includes(field)&&!number(0,field==='age'?10000:100)||field==='diedYear'&&(!Number.isInteger(value)||value<1||value>s.year)))fail();
     if(path.length===4&&group==='people'&&field==='attrs'&&(!['leadership','martial','stewardship','diplomacy'].includes(last)||!number(0,100)))fail();

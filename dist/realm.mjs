@@ -66,6 +66,7 @@ export function projectInfo(s,cityId,buildingId){
   if(!b)reason='Choose a known town project.';
   else if(!canPlay(s))reason='Continue or start a campaign before ordering construction.';
   else if(!c||c.owner!=='you')reason='Construction requires a town under your banner.';
+  else if(s.appointments?.items.some(a=>a.kind==='govern'&&a.cityId===cityId&&a.status!=='ended'))reason='Revise the governor’s budget and priorities; construction uses their personal actions and reserved funds.';
   else if(t.built.includes(buildingId))reason='This project is already complete.';
   else if(t.project)reason=t.project.id===buildingId?'This project is already under construction.':'Finish the current project before starting another.';
   else if(t.built.length>=2)reason='Both town project slots are occupied.';

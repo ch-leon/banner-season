@@ -28,6 +28,7 @@
     "test:defence": "node --test tests/appointments.test.mjs tests/defence-integration.test.mjs tests/knowledge.test.mjs tests/appointment-budget-regression.test.mjs tests/sender-knowledge-regression.test.mjs tests/annual-knowledge-regression.test.mjs",
     "test:browser:defence": "node tests/defence-browser.mjs",
     "test:browser:review": "node tests/review-regressions-browser.mjs",
-    "test:browser:common": "node tests/common-browser.mjs"
+    "test:browser:common": "node tests/common-browser.mjs",
+    "test:browser:governor": "node tests/governor-browser.mjs"
   }
 }

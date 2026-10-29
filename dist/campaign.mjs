@@ -1,4 +1,4 @@
-import {appointmentFor} from './appointments.mjs';
+import {appointmentFor,appointmentForPerson} from './appointments.mjs';
 import {remotePerson,locallyKnown,beginObservation,endObservation,personLocation,knowledgeView,observe} from './knowledge.mjs';
 import {recordPersonalExpedition} from './personal-goals.mjs';
 import {resolveDeath} from './family.mjs';
@@ -7,7 +7,7 @@ import {cardModifiers, recordCardEvent} from './cards.mjs';
 import {clamp, rnd, uid, note, person, ruler, living, distance, activeArmy, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
 const names = ['Toma', 'Kaede', 'Itsuki', 'Mina', 'Riku', 'Emi', 'Jun'];
-const available = (s, p) => p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled && !(p.awayUntil >= s.year) && !remotePerson(s,p.id);
+const available = (s, p) => p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled && !(p.awayUntil >= s.year) && !remotePerson(s,p.id) && !appointmentForPerson(s,p.id);
 const armyFor = (s, id) => id ? s.armies.find(a => a.id === id) : activeArmy(s);
 const nearby = (s, poi, army) => poi && army && army.hp > 0 && distance(poi, army) <= 1;
 const eventChoice = (id, label, detail) => ({id, label, detail});

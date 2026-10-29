@@ -126,3 +126,10 @@ The dispossessed claim does not automatically confer money, armies or legitimacy
 Banner Season's proposed delayed reporting and character judgement are its own
 design choices. The research does not establish that Mount & Blade implements
 the same information delays or personality system.
+
+
+Execution status (29 October 2026): common F1/F2 infrastructure merged through
+PR #3 at `c5d36a3` after independent verification and CI. Governor checkpoint 2
+is in progress; exploration/campaign responsibilities and later phases remain
+scheduled in `DYNASTY_EXECUTION_PLAN.md`. Phase checkboxes above intentionally
+remain open until their complete acceptance gates pass.

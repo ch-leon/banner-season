@@ -3,7 +3,8 @@
 Roadmap source: `DYNASTY_ROADMAP.md` at foundation commit
 `2c29f4185477711723c52e484dd627960c0db457` (29 October 2026).
 First-slice implementation branch: `codex/dynasty-defence-knowledge` (merged).
-Current checkpoint 1 branch: `codex/dynasty-common-knowledge`.
+Common infrastructure: PR #3 merged at `c5d36a37129101d4a351cf508353125170865410`.
+Current checkpoint 2 branch: `codex/dynasty-governor`.
 
 ## Delivery boundaries
 
@@ -121,15 +122,17 @@ was invoked by the application; the game remains self-contained static code.
 | F2.7 absent heir | Integration absent fatal failure, physical recall then succession, dispatched recall destination |
 | Browser/mobile interaction | `tests/defence-browser.mjs`, plus existing browser regression scripts |
 
-## Current checkpoint 1
+## Merged checkpoint 1
 
 The first slice passed independent re-review at `6123d785` and merged into main
 `c13a096` through PR #2; all four post-merge CI jobs passed (`40864626322`).
 The phase table above describes the first slice and retains its historical scope.
 Checkpoint 1 adds shared character knowledge and received political/direction
 facts, urgent directions with real fees/estimates, and lifecycle regressions.
-No new govern/explore/campaign responsibility is claimed. Independent review of
-the next exact head remains required before its merge.
+That checkpoint introduced no govern/explore/campaign responsibility. Independent
+review passed exact `f891658b4f8de2b431cccde7121eb7af1e27a6a1` (354 model,
+64 syntax, 13 browser suites / 140 journeys). PR #3 merged at `c5d36a3`;
+ready CI `40905784909` and post-merge CI `40908226366` passed all four jobs.
 
 ## Historical first-slice review gate
 
@@ -263,3 +266,28 @@ revalidate actual authority. Automatic death/succession inheritance retains its
 existing lifecycle rules. The public-action distant fixture, all three mobile menu
 rejections and successful once-only local transfers/reload must pass alongside every
 earlier finding before fresh CI and independent review can permit merge.
+
+
+## Checkpoint 2 governor contract — 29 October 2026
+
+This bounded slice extends the merged common lifecycle with `kind: govern`.
+It does not complete F1/F2: exploration and campaigning remain next, followed by
+the separately sequenced F0.9 and F3–F6 checkpoints. Human balance, physical-device,
+regency, family/playtest and calendar design gates stay open.
+
+| Requirement | Implementation / evidence |
+| --- | --- |
+| Governor purpose, priorities, budget, risk | Shared appointment and immutable directions; civilian actor; governor form and received account |
+| Physical travel, AP conservation | Personal coordinates; exact-tile installation; real terrain costs; annual AP only; removal holds position; dispatch-point recall; former-governor army recruitment retains remaining same-year AP |
+| Local judgement | Personal terrain/town/enemy/political memories; risk, trait, skill, resentment and bond affect project/defence/refuge/refusal; paired hidden-world checks |
+| Real management | Existing town projects/slots/completion; escrow and 2 personal AP; bounded annual administration; no passive new-governor windfall or created army |
+| Attack response | Existing town garrison, deterministic combat and actual casualties; legal peace checked separately from received politics; no replacement troops; lethal capture uses actual location |
+| Complete owner journey | Visible appointment, travel/installation, ruler departure, unobserved attack, autonomous response, mobile reload and dated receipt in `tests/governor-browser.mjs` |
+| Lifecycle | Existing revise/account/remove/recall dispatches; conflicts fail with conserved funds; holding governor has no town management authority; death/inheritance stop actions |
+| Knowledge and corruption | Actor-based observation/account; dated sealed reports; stale position may become unconfirmed; malformed actor reports rejected before import; old C1/C2 and all earlier regressions retained |
+| Legacy authority | Direct office/land-grant paths require local presence and cannot steal reserved towns; appointed governor cannot be recruited/reassigned/expeditioned; direct town spending cannot bypass governor AP/escrow |
+
+Model traceability is in `tests/governor-model.test.mjs` (bounded domain) and
+`tests/governor-integration.test.mjs` (engine, reports, migration and guards).
+Browser traceability and provisional numeric rules are recorded in `QA-GOVERNOR.md`.
+A candidate is not independently accepted merely because implementation tests pass.
