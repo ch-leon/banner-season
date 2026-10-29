@@ -41,7 +41,7 @@ to kill one party member; the UI shows the total probability including trap risk
 A fatal expedition loses its unbanked loot and returns its survivors. Healthy
 peaceful characters do not receive arbitrary annual early-death rolls.
 
-### F1 — Appointments and independent judgement (next)
+### F1 — Appointments and independent judgement (bounded roles merged)
 
 - [ ] F1.1 Add persistent responsibilities: govern a town, defend an area, explore, and campaign toward a settlement.
 - [ ] F1.2 Express direction as an objective, priorities, spending authority and acceptable risk. No manual tile-by-tile steering of appointed characters.
@@ -132,7 +132,10 @@ Execution status (29 October 2026): common F1/F2 infrastructure merged through
 PR #3 at `c5d36a3`; governor checkpoint 2 merged through PR #4 at `db4f12bd`,
 both after independent verification and CI. Exploration checkpoint 3a merged
 through PR #5 at `6c75ec1` after independent acceptance and post-merge CI.
-Military campaigning checkpoint 3b is implemented for review. All four bounded
-roles exist, but complete integrated F1/F2 acceptance remains pending. Illness,
-political violence and F3–F6 remain scheduled in `DYNASTY_EXECUTION_PLAN.md`. Phase checkboxes above intentionally
+Military campaigning checkpoint 3b merged through PR #6 at `b522e6f` after
+independent acceptance, fresh CI and successful post-merge CI. All four bounded
+roles and their shared infrastructure are accepted and merged. Checkpoint 4 illness
+is implemented for review; F0.9 is only partially implemented while political
+violence remains separate. F3–F6 and human/design gates remain scheduled in
+`DYNASTY_EXECUTION_PLAN.md`. Phase checkboxes above intentionally
 remain open until their complete acceptance gates pass.

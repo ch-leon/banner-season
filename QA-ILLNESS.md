@@ -1,0 +1,100 @@
+# Signalled illness checkpoint
+
+Checkpoint 4 / first half of F0.9, based on verified main
+`b522e6f8694aa5d98536ba0f0023c75acb9253da` (military PR #6).
+Illness is fictional game risk. These provisional numbers require human balance
+review; this is not a real disease or medical simulation.
+
+## Playable rules
+
+- A living loyal character with stress at least 70 at an annual transition gets an
+  **exposure warning**, before passive stress relief. There is no random onset roll
+  for healthy peaceful characters, and wounds do not silently stand in for illness.
+- Exposure has no illness fatal risk. The player has a complete year to rest or
+  arrange care. If ignored, the next transition records illness with another full
+  decision window. Its outcome is due two transitions after the warning.
+- At the due transition, ruthless illness has 20% fatal risk untreated, 5% with
+  rest, and 0% after paid care. Enemy difficulty does not change these rates.
+  Legacy survival remains nonfatal. These forecasts do not include independent
+  battle, wound, expedition or age dangers; their existing rules remain.
+- Early rest or care prevents progression and recovers at the next transition.
+  Established illness is resolved once, with the normal persisted seeded RNG;
+  successful care guarantees this episode's recovery, not immunity from other risks.
+- Court rest costs one court decision; a commander also spends 2 actual army AP.
+  Paid illness care costs 12 gold, one court decision and the same 2 army AP when
+  applicable. Upgrading rest to care pays that full additional price. Illness care
+  does not heal wounds. Existing ordinary wound/stress rest benefits remain.
+- Army rest keeps its existing 2 AP / once-per-year / friendly-town requirement.
+  Autonomous appointees use that real local rest path; governors spend their own
+  2 personal AP at an actual friendly town. Every role adapts toward care using
+  its own known friendly places. No remote court menu grants care or new actions.
+  Active appointments require removal/physical recall before personal court care.
+- A recovered character cannot begin another episode for three years. Overdue
+  episodes resuming after an excluded faction/absence are safely resolved without
+  a new uncounterable late fatal roll; normal due-year risk remains unchanged.
+
+## Persistence, knowledge and mortality
+
+Optional `person.illness` is one sealed causal snapshot:
+`{stage,onsetYear,changedYear,resolveYear,plan}`. Stages are exposed, ill, treated,
+recovered or fatal; plans are none, rest or care. No record in an old save or
+character memory means **unknown/no recorded illness**, not a live health query.
+Migration never fabricates old episodes or observes current distant health.
+
+Whole health snapshots travel through existing dated local observations and
+ordinary/paid accounts. Personal memories and repeated inheritance retain them
+by existing causal clocks. No nested future patch can splice a phase into an
+unrelated plan. The UI labels the original forecast year and received confidence;
+a stale exposure report is not a current-risk forecast. Report inspection,
+requests, save/reload and duplicate care cannot reroll a sealed outcome.
+
+The common death transaction commits fatal illness and deceased person together,
+cleans offices/commands/appointments and reserves, then immediately succeeds or
+ends the dynasty. Annual progression stops on ruler/generation change before
+income or AP refresh. A named adult must physically be available; minors,
+remote accession, regency and calendar changes remain outside this checkpoint.
+A replacement commander must also be physically present at a deceased commander's
+post; illness cannot teleport a court relative to a distant surviving army.
+
+Actual imports, ruler projections, personal memories, incomplete evidence and all
+future report values validate the health shape and dates. Malformed imports must
+preserve current progress. Full-person fatal snapshots require matching lifecycle
+fields, even when stale. Legitimate delayed or out-of-order evidence stays loadable.
+
+## Traceability and reproducible checks
+
+| Requirement | Evidence |
+| --- | --- |
+| Warning, two decision windows, forecast and real choices | `illness-model.test.mjs`, `illness-integration.test.mjs`, mobile illness browser |
+| Seeded outcome, no rerolls, plan costs and bounded cooldown | Pure matched-seed tests; integration duplicate/upgrade/AP/gold/court checks |
+| Local autonomy and no remote care | All four role integration cases; remote menu/army rejection; paired-world browser and downloaded chronicle |
+| Causal reports, ordering, personal inheritance and reload | Whole-snapshot reports, pending/arrival reload, older-after-newer account, returning-heir knowledge |
+| Death/succession and old mortality | Prepared/unprepared/minor/absent heirs; remote death and cleanup; independent wound risk, battle-death identity and legacy nonfatal checks |
+| Save safety | Actual, memory, full-person, scalar/future patch corruption; browser import atomicity and Continue/reload |
+| Bounded simulations | 12 five-year declared mechanism traces, with every annual snapshot compared against a migrated copy |
+| Visible journey | Eight desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
+
+```sh
+npm ci --ignore-scripts
+npm test
+node --test tests/illness-model.test.mjs tests/illness-integration.test.mjs
+git ls-files -z '*.mjs' | xargs -0 -n 1 node --check
+node --check dist/illness.mjs
+node --check tests/illness-model.test.mjs
+node --check tests/illness-integration.test.mjs
+node --check tests/illness-fixtures.mjs
+node --check tests/illness-browser.mjs
+git diff --check
+CHROMIUM_PATH=/usr/bin/chromium npm run test:browser:illness
+```
+
+The static server serves `dist` on 4173. All configured `test:browser` and
+`test:browser:*` scripts must run on the final runtime; Verify includes the new
+illness script, locked Playwright Chromium and all old suites. No standalone lint,
+typecheck or build script exists. Fixtures explicitly quiet NPCs, set stress or
+positions and sometimes funds to isolate rules. These are mechanism checks, not
+an earned-resource founder journey, physical-device test or human balance verdict.
+
+Independent acceptance and exact-head CI remain separate merge gates. Political
+violence is the next bounded F0.9 slice; broader family initiative and F3–F6 remain
+sequenced in the execution plan. No deployment or formal approval is included.

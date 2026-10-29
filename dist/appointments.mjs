@@ -1,3 +1,4 @@
+import {activeIllness} from './illness.mjs';
 import {distance, person, uid} from './core.mjs';
 import {captureCharacterDispatch, characterKnowledgeView, knowledgeView, issuerKnowledgeView, observeCharacterKnowledge, receiveCharacterDirection, validateCharacterDispatch, personLocation} from './knowledge.mjs';
 import {governorStep, refreshGovernorActions, clearGovernorOffice} from './governors.mjs';
@@ -430,8 +431,8 @@ export function appointmentStep(s,hooks={}) {
       else travel(a.recallTarget,'travel','Following the recall toward the ruler’s location at dispatch.');
       continue;
     }
-    if(p.injury>=2 || p.stress>=80) {
-      if(nearHome && army.ap>=2 && army.restedYear!==s.year)perform('rest','adaptation',`Serious wounds or stress (${p.injury || 0} injury, ${p.stress || 0} stress) require care.`,()=>hooks.rest?.(s,army));
+    if(activeIllness(p) || p.injury>=2 || p.stress>=80) {
+      if(nearHome && army.ap>=2 && army.restedYear!==s.year)perform('rest','adaptation',`Illness, serious wounds or stress (${p.injury || 0} injury, ${p.stress || 0} stress) require local rest.`,()=>hooks.rest?.(s,army));
       else if(!nearHome)travel(home,'retreat','Seeking a friendly town for wound care.');
       else perform('wait','inability','The commander needs care but has no further rest available this year.');
       continue;

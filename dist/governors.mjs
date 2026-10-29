@@ -1,3 +1,4 @@
+import {activeIllness, planIllnessCare} from './illness.mjs';
 import {clamp, distance, person} from './core.mjs';
 import {BUILDINGS} from './realm.mjs';
 import {characterKnowledgeView, observeCharacterKnowledge} from './knowledge.mjs';
@@ -142,13 +143,13 @@ export function governorStep(s,a,hooks,services) {
     },10);
     return perform('wait','adaptation',`Holds behind the existing garrison; no safe funded action is available. ${reason}`);
   }
-  if((p.injury||0)>0||(p.stress||0)>0) {
+  if(activeIllness(p)||(p.injury||0)>0||(p.stress||0)>0) {
     if(nearHome&&actor.ap>=2&&actor.restedYear!==s.year)return perform('rest','adaptation',`Takes personal care at a friendly town: injury ${p.injury||0}, stress ${p.stress||0}.`,()=>{
       const actual=(s.cities||[]).find(c=>c.id===nearHome.id);
       if(actual?.owner!=='you'||distance(actual,actor)>1||actor.ap<2||actor.restedYear===s.year)return false;
-      actor.ap-=2;actor.restedYear=s.year;p.injury=Math.max(0,(p.injury||0)-1);p.stress=clamp((p.stress||0)-15);return true;
+      actor.ap-=2;actor.restedYear=s.year;if(activeIllness(p))planIllnessCare(s,p,'rest');p.injury=Math.max(0,(p.injury||0)-1);p.stress=clamp((p.stress||0)-15);return true;
     });
-    if(p.injury>=2&&!nearHome)return travel(homes[0],'retreat','Seeks a personally known friendly town for serious wound care.');
+    if((activeIllness(p)||p.injury>=2)&&!nearHome)return travel(homes[0],'retreat','Seeks a personally known friendly town for serious wound care.');
   }
   if(reported?.owner!=='you') {
     if(atPost)clearGovernorOffice(s,a);
