@@ -1,4 +1,4 @@
-import {ensureAppointments, appointmentFor, appointmentForPerson, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
+import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
 export * from './appointments.mjs';
 import {syncCharacterMessages, initializeCharacterKnowledge, ensureCharacterKnowledge, startKnowledge, ensureKnowledge, validateKnowledgeState, knowledgeView, beginObservation, endObservation, observe, witnessKnowledge, deliverReports, processAccounts, directionEstimate, personLocation, locallyKnown} from './knowledge.mjs';
 export * from './knowledge.mjs';
@@ -310,7 +310,7 @@ export function setRetreat(s,armyId,threshold) {
   const a=armyById(s,armyId);if(!acting(s,a)||![0,25,40].includes(Number(threshold)))return false;a.retreatAt=Number(threshold);note(s,`The army will ${a.retreatAt?'retreat below '+a.retreatAt+' strength':'stand its ground'}.`,'army');return true;
 }
 export function specialize(s,cityId,specialty) {
-  const c=s.cities.find(c=>c.id===cityId);if(!canPlay(s)||!c||c.owner!=='you'||s.appointments?.items.some(a=>a.kind==='govern'&&a.cityId===cityId&&a.status!=='ended')||!['balanced','fortress','trade','training'].includes(specialty)||c.specialty===specialty||s.gold<25||s.court<1)return false;
+  const c=s.cities.find(c=>c.id===cityId);if(!canPlay(s)||!c||c.owner!=='you'||governorTownReserved(s,cityId)||!['balanced','fortress','trade','training'].includes(specialty)||c.specialty===specialty||s.gold<25||s.court<1)return false;
   s.gold-=25;s.court--;c.specialty=specialty;if(specialty==='fortress')c.guard=Math.max(c.guard,50);s.traditions.craft++;c.history.push(`Became a ${specialty} town in Year ${s.year}.`);note(s,`${c.name} becomes a ${specialty==='balanced'?'balanced settlement':specialty+' town'}.`,'town');return true;
 }
 export function scout(s,armyId=s.selectedArmy) {

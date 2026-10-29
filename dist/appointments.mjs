@@ -18,6 +18,7 @@ const available = p => p && p.age >= 18 && !['Deceased', 'Rebel', 'Exiled'].incl
 const command = (s, a) => (s.armies || []).find(x => x.id === a.armyId && x.leaderId === a.personId);
 export const appointmentActor = (s,a) => a?.kind==='govern' ? a.actor : a ? command(s,a) : null;
 const live = a => a.status !== 'ended';
+export const governorHasAuthority = a => a?.kind==='govern'&&['pending','active'].includes(a.status);
 const fail = () => { throw new Error('Saved appointments or directions are invalid.'); };
 const DIRECTIONS = [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => ({x,y}))).filter(p => p.x || p.y);
 
@@ -37,8 +38,8 @@ export function ensureAppointments(s, {validate = false} = {}) {
     if(a.kind==='govern') {
       const actor=a.actor;
       if(!object(actor)||Object.keys(actor).some(k=>!['x','y','ap','year','restedYear'].includes(k))||!recallTarget(actor)||!integer(actor.ap,s.settings?.actions||8)||!date(actor.year)||actor.year<a.createdYear||actor.restedYear!==undefined&&(!date(actor.restedYear)||actor.restedYear<a.createdYear||actor.restedYear>actor.year)||a.managedYear!==undefined&&(!date(a.managedYear)||a.managedYear<a.createdYear||a.managedYear>actor.year))fail();
-      if(live(a)&&(governTowns.has(a.cityId)||(s.armies||[]).some(b=>b.leaderId===a.personId)))fail();
-      if(live(a))governTowns.add(a.cityId);
+      if(live(a)&&(s.armies||[]).some(b=>b.leaderId===a.personId)||governorHasAuthority(a)&&governTowns.has(a.cityId))fail();
+      if(governorHasAuthority(a))governTowns.add(a.cityId);
     } else if(a.actor!==undefined||a.managedYear!==undefined)fail();
     if(live(a)){if(activePeople.has(a.personId))fail();activePeople.add(a.personId);}
     if (a.recallTarget != null && !recallTarget(a.recallTarget) || a.status==='recalling' && !recallTarget(a.recallTarget)) fail();
@@ -100,6 +101,8 @@ function direction(a, options) {
   return PRIORITIES.includes(d.priority) && RISKS.includes(d.risk) && money(d.budget) && d.budget >= a.spent ? d : null;
 }
 const knownTownOwner=(s,source,city)=>s.characterKnowledge?(source===s.ruler&&s.knowledge?.state?knowledgeView(s).cities:characterKnowledgeView(s,source).towns).find(c=>c.id===city.id)?.owner:city.owner;
+export const governorTownReserved=(s,cityId)=>(s.appointments?.items||[]).some(a=>governorHasAuthority(a)&&a.cityId===cityId)||Boolean(s.knowledge?.state&&knowledgeView(s).appointments?.items.some(a=>governorHasAuthority(a)&&a.cityId===cityId));
+const knownTownAuthority=(s,cityId,personId)=>s.knowledge?.state&&knowledgeView(s).appointments?.items.some(a=>governorHasAuthority(a)&&a.cityId===cityId&&a.personId!==personId);
 function queue(s,a,kind,d,deliveryInfo,reserved=0) {
   const orders=s.appointments.orders;
   if (orders.length >= MAX_ORDERS) {
@@ -140,7 +143,7 @@ export function appointGovernor(s,personId,cityId,options={}) {
   const old=s.appointments?.items?.find(a=>a.kind==='govern'&&a.personId===personId);
   const base=old||{priority:'town',risk:'balanced',budget:0,spent:0};
   const d=direction(base,{budget:old?old.budget:30,...options,cityId}),info=delivery(s,options);
-  if(!available(p)||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||(s.armies||[]).some(a=>a.leaderId===personId)||!city||!d||!info||knownTownOwner(s,info.source,city)!=='you'||city.governorId&&city.governorId!==personId||(s.appointments?.items||[]).some(a=>live(a)&&(a.personId===personId||a.kind==='govern'&&a.cityId===cityId))||old&&pendingFor(s,old.id))return false;
+  if(!available(p)||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||(s.armies||[]).some(a=>a.leaderId===personId)||!city||!d||!info||knownTownOwner(s,info.source,city)!=='you'||knownTownAuthority(s,cityId,personId)||city.governorId&&city.governorId!==personId||(s.appointments?.items||[]).some(a=>live(a)&&(a.personId===personId||governorHasAuthority(a)&&a.cityId===cityId))||old&&pendingFor(s,old.id))return false;
   // Resolve the person's actual start before inserting a target-bearing record.
   const start=personLocation(s,personId);
   if(!start||!(s.map||[]).some(t=>t.x===start.x&&t.y===start.y))return false;
@@ -161,7 +164,7 @@ export function reviseAppointment(s,id,options={}) {
   const a=s.appointments?.items?.find(a=>a.id===id),info=delivery(s,options);
   if(s.campaign?.ended || !a || !['active','holding'].includes(a.status) || pendingFor(s,id) || !info)return false;
   const d=direction(a,options),city=(s.cities||[]).find(c=>c.id===d?.cityId);
-  if(!d || !city || knownTownOwner(s,info.source,city)!=='you' || a.kind==='govern' && (city.governorId&&city.governorId!==a.personId || s.appointments.items.some(b=>b.id!==a.id&&b.kind==='govern'&&live(b)&&b.cityId===city.id)) || Object.keys(d).every(k=>d[k]===a[k]))return false;
+  if(!d || !city || knownTownOwner(s,info.source,city)!=='you' || a.kind==='govern' && (knownTownAuthority(s,city.id,a.personId) || city.governorId&&city.governorId!==a.personId || s.appointments.items.some(b=>b.id!==a.id&&governorHasAuthority(b)&&b.cityId===city.id)) || Object.keys(d).every(k=>d[k]===a[k]))return false;
   const reserved=Math.max(0,d.budget-a.budget);
   if(!Number.isFinite(s.gold) || s.gold<reserved+info.courierCost || !queue(s,a,'revise',d,info,reserved))return false;
   s.gold-=reserved+info.courierCost;
@@ -210,7 +213,7 @@ export function applyAppointmentOrder(s,order) {
   }
   if(a.kind==='govern'&&['appoint','revise'].includes(o.kind)) {
     const target=(s.cities||[]).find(c=>c.id===o.direction.cityId);
-    if(target?.governorId&&target.governorId!==a.personId||s.appointments.items.some(b=>b.id!==a.id&&b.kind==='govern'&&live(b)&&b.cityId===o.direction.cityId)) {
+    if(target?.governorId&&target.governorId!==a.personId||s.appointments.items.some(b=>b.id!==a.id&&governorHasAuthority(b)&&b.cityId===o.direction.cityId)) {
       cancelPendingAppointmentOrders(s,a.id,'Another governor or responsibility already holds the requested town');
       if(o.kind==='appoint'){a.status='ended';refund(s,a);}
       record(s,a,'order','inability','The requested town acquired another governor before delivery; the direction is cancelled without replacing them.');

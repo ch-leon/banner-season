@@ -17,7 +17,7 @@ async function advance(){await closeCampaignDialogs(page);await page.locator('#e
 async function pick(x,y){await mainMenu(page);await page.locator('#menu-settings').click();const d=page.locator('#inspect-x').locator('xpath=ancestor::details');if(!await d.evaluate(e=>e.open))await d.locator('summary').click();await page.locator('#inspect-x').fill(String(x+1));await page.locator('#inspect-y').fill(String(y+1));await page.locator('#inspect-tile').click();await idle();}
 async function bounded(){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight+1),false);}
 function fresh(){const s=E.fresh({fog:false,actions:12,seed:614923});s.enemies=[];s.gold=200;for(const t of s.map){t.terrain='plain';t.road=true;}return s;}
-async function appoint(budget=0){await openPanel(page,'household');await action('governorDialog','ren');await page.locator('#governor-town').selectOption('willow-home');await page.locator('#governor-budget').fill(String(budget));await page.locator('#governor-risk').selectOption('bold');await page.locator('#direction-urgent').check();await action('submitGovernor','ren');}
+async function appoint(budget=0,id='ren'){await openPanel(page,'household');await action('governorDialog',id);await page.locator('#governor-town').selectOption('willow-home');await page.locator('#governor-budget').fill(String(budget));await page.locator('#governor-risk').selectOption('bold');await page.locator('#direction-urgent').check();await action('submitGovernor',id);}
 async function check(name,fn){try{await fn();results.push({name,passed:true});console.log('PASS '+name);}catch(e){results.push({name,passed:false,error:e.stack});console.log('FAIL '+name+': '+e.message);await page.screenshot({path:`/tmp/banner-governor-fail-${results.length}.png`}).catch(()=>{});}await writeFile('/tmp/banner-governor-browser-results.json',JSON.stringify({results,errors},null,2));}
 let played;
 try{
@@ -37,9 +37,12 @@ try{
   await openPanel(page,'household');await action('reportsDialog');assert.match(await page.locator('#dialog-content').innerText(),/Event year 1/);await bounded();await page.screenshot({path:'/tmp/banner-governor-report-mobile.png'});
  });
  await check('budgeted construction, revision and removal use shared controls and actual ledger',async()=>{
-  await page.setViewportSize({width:1200,height:900});await install(fresh());await appoint(60);await wait();await wait();await wait();let s=await state();assert.equal(task(s).spent,30);assert.equal(s.realm.towns['willow-home'].project.id,'market');
+  await page.setViewportSize({width:1200,height:900});const setup=fresh();E.person(setup,'aki').age=18;await install(setup);await appoint(60);await wait();await wait();await wait();let s=await state();assert.equal(task(s).spent,30);assert.equal(s.realm.towns['willow-home'].project.id,'market');
   await openPanel(page,'household');await action('appointmentDialog','ren');await page.locator('#governor-priority').selectOption('people');await page.locator('#governor-budget').fill('30');await page.locator('#direction-urgent').check();await action('submitGovernor','ren');await wait();s=await state();assert.equal(task(s).budget,30);assert.equal(task(s).funds,0);assert.equal(task(s).priority,'people');
   await openPanel(page,'household');await action('appointmentDialog','ren');await action('removeDefence',task(s).id);await advance();s=await state();assert.equal(task(s).status,'holding');assert.equal(s.cities[0].governorId,null);await reload();assert.equal(task(await state()).status,'holding');
+  const event=(await state()).event;if(event){await closeCampaignDialogs(page);await page.locator('#end-year').click();await idle();await action('resolveEvent',event.choices[0].id);}
+  await openPanel(page,'realm');await action('cityDialog','willow-home');assert.equal(await page.locator('[data-action="specialize"][data-id="willow-home"][data-arg="trade"]').isEnabled(),true);await action('specialize','willow-home','trade');
+  await appoint(0,'aki');await wait();await wait();s=await state();assert.equal(s.cities[0].governorId,'aki');assert.equal(task(s).status,'holding');await reload();assert.equal((await state()).cities[0].governorId,'aki');
  });
  await check('mobile paid account and physical recall expose dates and cannot refill personal actions',async()=>{
   await page.setViewportSize({width:390,height:844});await install(fresh());await appoint(0);await wait();await wait();let s=await state(),ap=task(s).actor.ap;

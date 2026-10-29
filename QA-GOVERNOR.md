@@ -31,7 +31,10 @@ These bounded numbers are implementation assumptions for later human review:
 Traits, skills, priorities and acceptable risk shape project selection and threat
 judgement. Resentment and a poor ruler bond can cause explicit refusal of a
 dangerous bold order. Wounded, outmatched or travelling governors seek known safe
-refuge. A removed governor can flee personal danger but cannot administer, build,
+refuge. Delivered removal/recall releases town authority immediately, allowing direct town
+management or a replacement governor once that release is known to the ruler. The
+former governor remains physically absent until return. A removed governor can
+flee personal danger but cannot administer, build,
 fortify or direct a garrison. Town loss, blockade, an occupied office and unknown
 routes produce recorded inability/adaptation. Direction delivery cannot steal an
 office that changed hands in transit. Past static civil offices in old saves retain
@@ -66,7 +69,7 @@ remain in `npm test`.
 The six new browser journeys use visible controls for appointing, waiting,
 revision, requests, removal, recall, ruler movement and year transitions. Declared
 fixtures provide a quiet plain road map, 200 gold and 12 yearly AP; they establish
-an unseen raider force and run its normal NPC siege before the response. They do
+an adult Aki for the replacement-governor case, and an unseen raider force whose normal NPC siege runs before the response. They do
 not claim an organically earned campaign. The owner-visible journey verifies
 that the ruler actually departs, the siege removes real garrison, the governor
 responds while the ruler's view stays stale, pending reports survive mobile reload,

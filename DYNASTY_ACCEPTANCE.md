@@ -283,7 +283,7 @@ regency, family/playtest and calendar design gates stay open.
 | Real management | Existing town projects/slots/completion; escrow and 2 personal AP; bounded annual administration; no passive new-governor windfall or created army |
 | Attack response | Existing town garrison, deterministic combat and actual casualties; legal peace checked separately from received politics; no replacement troops; lethal capture uses actual location |
 | Complete owner journey | Visible appointment, travel/installation, ruler departure, unobserved attack, autonomous response, mobile reload and dated receipt in `tests/governor-browser.mjs` |
-| Lifecycle | Existing revise/account/remove/recall dispatches; conflicts fail with conserved funds; holding governor has no town management authority; death/inheritance stop actions |
+| Lifecycle | Existing revise/account/remove/recall dispatches; conflicts fail with conserved funds; holding governor has no town management authority or town reservation; replacement waits for received release; death/inheritance stop actions |
 | Knowledge and corruption | Actor-based observation/account; dated sealed reports; stale position may become unconfirmed; malformed actor reports rejected before import; old C1/C2 and all earlier regressions retained |
 | Legacy authority | Direct office/land-grant paths require local presence and cannot steal reserved towns; appointed governor cannot be recruited/reassigned/expeditioned; direct town spending cannot bypass governor AP/escrow |
 

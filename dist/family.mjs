@@ -172,7 +172,7 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       if (role === 'Governor') {
         if (!city || city.owner !== 'you') return deny('Choose a friendly town.');
         if(s.knowledge&&(!personLocation(s,p.id)||distance(personLocation(s,p.id),city)>1))return deny('Send a governor responsibility so the relative travels to the town.');
-        if(s.appointments?.items.some(a=>a.kind==='govern'&&a.cityId===city.id&&a.personId!==p.id&&a.status!=='ended'))return deny('This town is reserved for an appointed governor.');
+        if(s.appointments?.items.some(a=>a.kind==='govern'&&a.cityId===city.id&&a.personId!==p.id&&['pending','active'].includes(a.status)))return deny('This town is reserved for an appointed governor.');
         if (city.governorId && city.governorId !== p.id) return deny(`${city.name} already has a governor.`);
       }
       if (p.role === role && (role !== 'Governor' || occupiedOffice(s, p)?.id === cityId)) return deny(`${p.name} already holds this post.`);
@@ -388,7 +388,7 @@ function fulfilPromise(s, p) {
 function grantCity(s, p) {
   const faction = 'rebel-' + p.id;
   return (s.cities || []).find(c => c.owner === faction)
-    || ownedCities(s).find(c => (!c.governorId || c.governorId === p.id)&&!s.appointments?.items.some(a=>a.kind==='govern'&&a.cityId===c.id&&a.personId!==p.id&&a.status!=='ended'));
+    || ownedCities(s).find(c => (!c.governorId || c.governorId === p.id)&&!s.appointments?.items.some(a=>a.kind==='govern'&&a.cityId===c.id&&a.personId!==p.id&&['pending','active'].includes(a.status)));
 }
 
 function dismissRebellion(s, p, cede = false) {

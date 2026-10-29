@@ -104,3 +104,21 @@ test('death immediately ends an exhausted governor and never replenishes the dea
  assert.equal(E.resolveDeath(s,'ren','battle'),true);assert.equal(a.status,'ended');assert.equal(a.funds,0);assert.equal(a.spent,budget);assert.equal(town(s).governorId,null);E.migrate(s);
  assert.equal(E.endYear(s),true);assert.equal(a.actor.ap,0);assert.equal(a.actor.year,1);E.migrate(s);
 });
+
+test('delivered removal releases town authority while the former governor remains physically absent',()=>{
+ const s=governorFixture({budget:0});E.person(s,'aki').age=18;depart(s);const a=item(s),before={x:a.actor.x,y:a.actor.y};
+ assert.equal(E.removeDefence(s,a.id,false,{urgent:true}),true);step(s);assert.equal(a.status,'holding');assert.equal(E.remotePerson(s,'ren'),true);assert.deepEqual({x:a.actor.x,y:a.actor.y},before);
+ const beforeReplacement=copy(s);assert.equal(E.issueGovernor(s,'aki','willow-home',{budget:0,urgent:true}),false);assert.deepEqual(s,beforeReplacement);
+ assert.equal(E.specialize(s,'willow-home','trade'),false);assert.equal(E.projectInfo(s,'willow-home','market').allowed,false); // release is still unreceived
+ E.endYear(s);if(s.event)E.observe(s,()=>E.resolveEvent(s,s.event.choices[0].id),{remote:false});
+ assert.equal(E.specialize(s,'willow-home','trade'),true);
+ assert.equal(E.issueGovernor(s,'aki','willow-home',{budget:0,urgent:true}),true);step(s);
+ assert.equal(s.appointments.items.find(task=>task.personId==='aki').status,'active');assert.equal(a.status,'holding');assert.equal(E.recruitArmy(s,'ren','willow-home'),false);E.migrate(s);
+});
+
+test('delivered recall releases the town before the governor has physically returned',()=>{
+ const s=governorFixture({budget:0});depart(s);const a=item(s);
+ assert.equal(E.removeDefence(s,a.id,true,{urgent:true}),true);step(s);assert.equal(a.status,'recalling');assert.equal(E.remotePerson(s,'ren'),true);
+ assert.equal(E.buildProject(s,'willow-home','market'),false);E.endYear(s);if(s.event)E.observe(s,()=>E.resolveEvent(s,s.event.choices[0].id),{remote:false});
+ assert.equal(E.buildProject(s,'willow-home','market'),true);assert.equal(E.recruitArmy(s,'ren','willow-home'),false);E.migrate(s);
+});

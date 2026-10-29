@@ -442,7 +442,7 @@ function responsibilityDialog(personId,requestedKind='defend',selectedCity=null)
   const p=E.person(s,personId);if(!p)return;
   const data=appointmentData(),a=data.items.find(a=>a.personId===personId&&a.status!=='ended');
   const governor=(a?.kind||requestedKind)==='govern',prefix=governor?'governor':'defence',submitAction=governor?'submitGovernor':'submitDefence';
-  const army=s.armies.find(a=>a.leaderId===personId),towns=s.cities.filter(c=>c.owner==='you');
+  const army=s.armies.find(a=>a.leaderId===personId),towns=s.cities.filter(c=>c.owner==='you'&&(!governor||(!c.governorId||c.governorId===personId)&&!data.items.some(other=>other.kind==='govern'&&other.personId!==personId&&other.cityId===c.id&&['pending','active'].includes(other.status))));
   const pending=a&&data.orders.find(o=>o.appointmentId===a.id&&o.status==='pending');
   const previous=a||data.items.find(item=>item.personId===personId&&item.kind===(governor?'govern':'defend')),spent=previous?.spent||0;
   const knownState=s,estimate=E.directionEstimate(s,personId),cost=directionPrice(estimate);
@@ -740,7 +740,7 @@ function recruitDialog() {
 
 function cityDialog(id) {
   const c = s.cities.find(c => c.id === id); if (!c) return;
-  const governed=appointmentData().items.some(a=>a.kind==='govern'&&a.cityId===id&&a.status!=='ended');
+  const governed=appointmentData().items.some(a=>a.kind==='govern'&&a.cityId===id&&['pending','active'].includes(a.status));
   const benefits = { balanced: 'A flexible settlement with steady income.', fortress: 'Stronger defence for armies fighting here.', trade: 'Six extra gold each year.', training: 'Better army recovery and nearby combat training.' };
   showDialog('city', c.name, `${knowledgeMarkup('cities',c.id)}<span class="badge">${esc(titleCase(c.owner))} · ${esc(titleCase(c.specialty))}</span><p>Governor: <strong>${c.governorId ? esc(named(c.governorId)) : 'Unappointed'}</strong></p><p>${esc(benefits[c.specialty])}</p>${townProjectMarkup(c)}${c.owner === 'you' ? `<h3>Choose a specialisation</h3>${governed?'<p class="fine">Remove the governor’s responsibility before ordering a different town specialisation.</p>':''}<div class="action-grid">${Object.entries(benefits).map(([type, text]) => `<div class="action-card"><div><strong>${titleCase(type)}</strong><p>${text}</p><small>25 gold · 1 court decision</small></div>${button(c.specialty === type ? 'Current' : 'Choose', 'specialize', c.id, { arg: type, disabled: governed || busy || isEnded() || s.gold < 25 || s.court < 1 || c.specialty === type })}</div>`).join('')}</div><p class="fine">Appoint a governor from a family member’s character page.</p>` : ''}<h3>Settlement history</h3><ul>${c.history.map(h => `<li>${esc(typeof h === 'string' ? h : h.text || h.reason)}</li>`).join('') || '<li>Its next chapter has yet to be written.</li>'}</ul>${button('Show on map', 'focusCity', id)}`, 'A SETTLEMENT IN YOUR REALM', id);
 }
