@@ -144,8 +144,8 @@ Human F0.8/F4.7/F6.5 acceptance remains explicitly outstanding.
 
 ## Checkpoint 1 review contract — 29 October 2026
 
-Candidate runtime includes the causal reconstruction fix `e2f50ce`; see PR #3.
-These are the current implemented rules, including an explicit unresolved gap.
+Candidate runtime includes the causal reconstruction fix `e2f50ce` and the subsequent successor-memory transfer; see PR #3.
+These are the implemented rules submitted for independent verification.
 
 - **Creation and sources:** every existing person receives a character record.
   The ruler starts with disclosed terrain/towns and initial political facts;
@@ -179,14 +179,23 @@ These are the current implemented rules, including an explicit unresolved gap.
   Removing a responsibility leaves a holding commander; only physical recall
   restores direct controls. Normal source/recipient changes do not duplicate fees,
   spending authority or already-resolved effects.
-- **Successor knowledge — unresolved acceptance gap:** the court's received ruler
-  projection continues across succession, personal character records persist, and
-  local eyewitness refresh uses the present successor's actual position. No world
-  cache rebuild occurs. Distant personal memories are currently not promoted into
-  the new ruler's displayed projection. A complete court-plus-personal transfer,
-  with causal ordering against outstanding reports, is not claimed. The verifier
-  should treat this as an explicit gap in common knowledge acceptance and report
-  it before this checkpoint can be considered complete.
+- **Successor knowledge — court plus personal evidence:** succession settles the
+  court transaction, snapshots the physically present adult successor's existing
+  memories, and merges eligible facts by original canonical observation order.
+  Direct observations carry per-field ruler-clock anchors; receipts retain those
+  anchors. Court-derived aggregate facts retain each field's source stamp. An
+  older pending report cannot overwrite a newer memory, while a genuinely newer
+  report can update it. Legacy unanchored ties retain court data and remain
+  available as dated personal memories. Restarted clocks establish a baseline
+  above surviving anchors rather than reusing an incompatible zero clock.
+  Terrain updates merge per tile and exploration accumulates. Existing towns,
+  living known people's safe personal fields and existing enemy sightings can
+  update without reading current distant truth. Life-status changes and previously
+  unknown forces remain explicit partial contacts in the received-memory surface;
+  no AP, troop mix, death cause or replacement commander is invented to fill a
+  simulation-shaped cache. Personal and court records are combined without
+  silently erasing either account. The snapshot and ordering survive reload;
+  repeating the transfer cannot duplicate rewards, actions or effects.
 - **Urgency:** ordinary direction courier fee is zero, costs one court decision,
   and uses the disclosed local/one-year/two-year estimate. Urgent directions cost
   ten actual gold plus court and any new reserve, all atomically on successful
@@ -205,5 +214,4 @@ These are the current implemented rules, including an explicit unresolved gap.
 
 The shared lifecycle remains exercised by defence only. Govern/explore/campaign
 are later role checkpoints; no full F1/F2 completion is asserted. Independent
-review and green final-head CI remain merge conditions. The successor-memory gap
-above is substantive, not satisfied by retaining a raw save record alone.
+review and green final-head CI remain merge conditions. Successor acceptance includes visible inherited facts and partial contacts, not merely retention of raw save records.

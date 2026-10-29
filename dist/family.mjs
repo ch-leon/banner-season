@@ -1,4 +1,4 @@
-import {beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
+import {inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
 import {appointmentFor} from './appointments.mjs';
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
@@ -532,6 +532,8 @@ export function succeed(s, forced = false) {
   if (!canPlay(s) || !readyForRule(s, heir)) return false;
   const old = ruler(s);
   if (!old || old.id === heir.id) return false;
+  const successionObservation=beginObservation(s,{remote:false});
+  try{
   if (!forced && !pay(s, 'succeed')) return false;
   const stewardshipBefore = stewardshipSuccessionSnapshot(s);
   const siblings = children(s, old.id);
@@ -579,7 +581,9 @@ export function succeed(s, forced = false) {
   if (forced) mourn(s, old);
   recordStewardshipSuccession(s, stewardshipBefore);
   note(s, `${heir.name} inherits the banner. ${forced ? `${old.name} is remembered.` : `${old.name} stays as a mentor.`} Generation ${s.generation} begins.`, 'succession');
+  inheritRulerKnowledge(s,heir.id);
   return true;
+  }finally{endObservation(s,successionObservation);}
 }
 
 function mourn(s, deceased) {

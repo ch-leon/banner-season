@@ -89,3 +89,24 @@ assertion: it read an empty dialog title before `File.text()` completed. The tes
 now waits, within its existing operation timeout, for the visible rejection title
 before asserting that title and unchanged campaign/profile. Accepted or unfinished
 imports still fail; no assertion or timeout is relaxed.
+
+
+## Successor knowledge acceptance
+
+The earlier candidate's court-only projection was not accepted as a deferral.
+The successor now carries existing personal evidence into the court, ordered by
+original per-field observation clocks. Tests cover same-year older/newer reports,
+field-mixed received facts, independent terrain updates including legacy whole-map
+reports, clock restart and malformed stamps, and repeated transfer/reload.
+Only coherent known fields update the main projection. Unknown forces and
+incomplete people/life-status facts remain dated partial memories visible in
+Messages received, with no fabricated actions, troops or death/office changes.
+Known living people's safe name/age/injury/stress fields retain their source order.
+
+The new browser journey places an adult heir at a distant observation, returns
+them physically, then uses the actual succession control. A witnessed town owner
+beats the former ruler's stale account even when the actual town has changed
+again without receipt. An unknown patrol's remembered location/strength appears
+in the memory surface, with composition/actions explicitly unknown. Reload retains
+these facts. This is controlled setup for the knowledge rule, not earned-resource
+travel or human generational acceptance. A mobile screenshot checks the new surface.

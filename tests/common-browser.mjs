@@ -57,6 +57,24 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.screenshot({path:'/tmp/banner-common-urgent-mobile.png'});
  });
+ await check('returning adult successor combines court records with personal town and contact memories',async()=>{
+  await page.setViewportSize({width:1200,height:900});const s=E.fresh({fog:false});s.enemies=[];s.gold=200;
+  assert.equal(E.recruitArmy(s,'ren','willow-home'),true);E.startKnowledge(s);
+  const army=s.armies.find(a=>a.leaderId==='ren'),city=s.cities.find(c=>c.id==='cedar-keep');
+  E.observe(s,()=>{army.x=9;army.y=2;city.owner='bandits';s.enemies.push({id:'unknown-contact',name:'Remote patrol',faction:'bandits',x:9,y:2,hp:44,ap:0,troops:{spear:34,bow:33,horse:33}});E.observeCharacterKnowledge(s,'ren');},{source:'ren',location:{x:9,y:2}});
+  E.observe(s,()=>{army.x=1;army.y=8;},{source:'ren',location:{x:9,y:2}});
+  E.observe(s,()=>{city.owner='cedar';},{source:'Cedar watch',location:city});
+  E.observe(s,()=>{s.heir='ren';s.court=3;},{remote:false});
+  assert.equal(E.knowledgeView(s).cities.find(c=>c.id===city.id).owner,'cedar');
+  await install(s);await openPanel(page,'household');await action('succeed');
+  const inherited=await known();assert.equal(inherited.ruler,'ren');assert.equal(inherited.cities.find(c=>c.id===city.id).owner,'bandits');
+  await closeCampaignDialogs(page);await openPanel(page,'household');await action('reportsDialog');
+  await page.locator('#inherited-memories summary').filter({hasText:'Forces encountered'}).click();
+  assert.match(await page.locator('#dialog-content').innerText(),/Remote patrol/);
+  assert.match(await page.locator('#dialog-content').innerText(),/44/);
+  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'/tmp/banner-common-inherited-mobile.png'});
+  await reload();assert.equal((await known()).cities.find(c=>c.id===city.id).owner,'bandits');
+ });
  await check('new campaign starts received ruler knowledge before the first appointment',async()=>{
   await newCampaign(page);await action('startCampaign');const fresh=await state();
   assert.ok(fresh.knowledge?.state);assert.ok(fresh.characterKnowledge?.records?.[fresh.ruler]);

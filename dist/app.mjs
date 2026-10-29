@@ -450,9 +450,16 @@ function appointmentDialog(personId) {
   for(const id of ['defence-budget','defence-town','defence-priority','defence-risk','direction-urgent'])$(id)?.addEventListener('input',update);update();
 }
 
+function inheritedMemoriesMarkup(){
+  const m=s.knowledge?.memories;if(!m)return '';
+  const at=(group,id)=>{const o=m.observed?.[group]?.[id];return o?`Observed Year ${o.year} · ${named(o.source)}`:'Dated personal memory';};
+  const rows=(title,items,describe,group)=>items?.length?`<details class="appointment-card"><summary>${esc(title)} · ${items.length}</summary>${items.map(item=>`<p>${esc(describe(item))}<br><small>${esc(at(group,item.id||`${item.x},${item.y}`))}</small></p>`).join('')}</details>`:'';
+  return `<section id="inherited-memories"><h3>Your remembered journeys</h3><p>Personal observations carried into the court in Year ${m.year}. These are dated memories; conditions can change. Contacts can remain incomplete.</p>${rows('Towns',m.towns,c=>`${c.name||c.id} · owner ${c.owner??'unknown'} · guard ${c.guard??'unknown'}`,'towns')}${rows('People',m.people,p=>`${p.name||p.id} · remembered as ${p.role||'unknown'} · age ${p.age??'unknown'} · injury ${p.injury??'unknown'}`,'people')}${rows('Forces encountered',m.enemies,e=>`${e.name||e.id} · position ${e.x+1}, ${e.y+1} · strength ${e.hp??'unknown'} · ${e.present===false?'no longer at that position; current location unknown':'composition and remaining actions unknown'}`,'enemies')}${rows('Political accounts',m.rivals,r=>`${r.name||r.id} · truce until Year ${r.truceUntil??'unknown'} · alliance until Year ${r.allianceUntil??'unknown'}`,'politics')}${rows('Received directions',m.directions,o=>`${titleCase(o.kind)} · ${o.direction?.cityId||'no named town'} · ${o.direction?.risk||'unknown'} risk · lifetime authority ${o.direction?.budget??'unknown'} gold`,'directions')}${rows('Ground observed',m.terrain,t=>`${t.x+1}, ${t.y+1} · ${t.terrain} · ${t.road?'road':'no road recorded'}`,'terrain')}</section>`;
+}
+
 function reportsDialog() {
   const reports=E.reportsView(s);
-  showDialog('reports','Messages received',`<p>Only messages that have reached the ruler appear here. A report’s observation can predate its arrival.</p><div class="report-list">${[...reports].reverse().map(r=>`<article class="appointment-card" data-received-report="${esc(r.id)}"><strong>${esc(r.source?.name||E.person(s,r.source)?.name||r.source)}</strong><p>${esc(r.text)}</p><small>Event year ${r.eventYear} · dispatched year ${r.dispatchYear} · arrived year ${r.arrivalYear}</small></article>`).join('')||'<p class="fine">No remote reports have arrived yet.</p>'}</div>`,'THE RULER’S KNOWLEDGE');
+  showDialog('reports','Messages received',`<p>Only messages that have reached the ruler appear here. A report’s observation can predate its arrival.</p>${inheritedMemoriesMarkup()}<div class="report-list">${[...reports].reverse().map(r=>`<article class="appointment-card" data-received-report="${esc(r.id)}"><strong>${esc(r.source?.name||E.person(s,r.source)?.name||r.source)}</strong><p>${esc(r.text)}</p><small>Event year ${r.eventYear} · dispatched year ${r.dispatchYear} · arrived year ${r.arrivalYear}</small></article>`).join('')||'<p class="fine">No remote reports have arrived yet.</p>'}</div>`,'THE RULER’S KNOWLEDGE');
 }
 function successionDialog() {
   const data=E.successionView(s);
