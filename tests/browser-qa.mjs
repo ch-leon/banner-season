@@ -135,6 +135,11 @@ await test('child education and adult appointment work through character dialog'
   await clickAction('personDialog','ren');
   await page.locator('#role-choice').selectOption('Governor');
   await clickAction('roleSelected','ren');
+  assert.equal((await saved()).state.people.find(p=>p.id==='ren').role,'Child');
+  await page.locator('#governor-town').selectOption('willow-home');
+  await page.locator('#governor-budget').fill('0');
+  await clickAction('submitGovernor','ren');await closeModal();
+  await clickAction('waitSchedule');await clickAction('waitSchedule');
   assert.equal((await saved()).state.people.find(p=>p.id==='ren').role,'Governor');
   assert.equal((await saved()).state.cities.find(c=>c.owner==='you').governorId,'ren');
   await closeModal();

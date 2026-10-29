@@ -26,3 +26,6 @@ import './tests/partial-report-regression.test.mjs';
 import './tests/remote-revolt-regression.test.mjs';
 import './tests/presence-regression.test.mjs';
 import './tests/heirloom-authority-regression.test.mjs';
+
+import './tests/governor-model.test.mjs';
+import './tests/governor-integration.test.mjs';

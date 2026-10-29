@@ -1,5 +1,5 @@
 import {witnessKnowledge,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
-import {cancelPendingAppointmentOrders,appointmentFor} from './appointments.mjs';
+import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerson,appointmentFor} from './appointments.mjs';
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
 import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
@@ -162,6 +162,7 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       const role = typeof arg === 'object' ? arg?.role : arg;
       const cityId = typeof arg === 'object' ? arg?.cityId : null;
       info.label = role === 'Child' ? 'Return to court' : `Appoint ${role || 'role'}`;
+      if (appointmentForPerson(s,p.id)) return deny('Recall the appointed relative before changing their office.');
       if (!ROLES.includes(role)) return deny('Choose commander, governor, diplomat or mentor.');
       if (p.id === s.ruler) return deny('The ruler already serves as head of the household.');
       if (p.age < 18) return deny('Family members take adult roles at age 18.');
@@ -170,6 +171,8 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       const city = (s.cities || []).find(c => c.id === cityId);
       if (role === 'Governor') {
         if (!city || city.owner !== 'you') return deny('Choose a friendly town.');
+        if(s.knowledge&&(!personLocation(s,p.id)||distance(personLocation(s,p.id),city)>1))return deny('Send a governor responsibility so the relative travels to the town.');
+        if(s.appointments?.items.some(a=>a.kind==='govern'&&a.cityId===city.id&&a.personId!==p.id&&['pending','active'].includes(a.status)))return deny('This town is reserved for an appointed governor.');
         if (city.governorId && city.governorId !== p.id) return deny(`${city.name} already has a governor.`);
       }
       if (p.role === role && (role !== 'Governor' || occupiedOffice(s, p)?.id === cityId)) return deny(`${p.name} already holds this post.`);
@@ -198,6 +201,8 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       if (onExpedition(s, p.id)) return deny('The claimant must return from the expedition first.');
       if (p.role !== 'Rebel' && p.resentment < 70) return deny('Negotiation opens when a claimant gathers supporters at 70 resentment.');
       if (!['pardon', 'exile', 'grant'].includes(arg || 'pardon')) return deny('Choose reconciliation, exile or a land grant.');
+      if(arg==='grant'&&appointmentForPerson(s,p.id))return deny('Recall this appointed relative before granting an office.');
+      if(arg==='grant'&&s.knowledge&&grantCity(s,p)&&(!personLocation(s,p.id)||distance(personLocation(s,p.id),grantCity(s,p))>1))return deny('A distant land grant requires the relative to travel; use a governor responsibility.');
       if (arg === 'grant' && leading(s, p.id)) return deny('An active army commander cannot also become governor. Reconciliation can settle this claim.');
       if (arg === 'grant' && !grantCity(s, p)) return deny('An unassigned friendly or claimant-held town is needed for a land grant.');
       info.reason = arg === 'exile' ? '1 court decision. The claimant leaves permanently, strengthens Cedar, and any rebel towns are ceded.'
@@ -383,7 +388,7 @@ function fulfilPromise(s, p) {
 function grantCity(s, p) {
   const faction = 'rebel-' + p.id;
   return (s.cities || []).find(c => c.owner === faction)
-    || ownedCities(s).find(c => !c.governorId || c.governorId === p.id);
+    || ownedCities(s).find(c => (!c.governorId || c.governorId === p.id)&&!s.appointments?.items.some(a=>a.kind==='govern'&&a.cityId===c.id&&a.personId!==p.id&&['pending','active'].includes(a.status)));
 }
 
 function dismissRebellion(s, p, cede = false) {
@@ -629,6 +634,8 @@ function resolveDeathInternal(s, id, cause) {
   if (p.role === 'Rebel' && !p.exiled) dismissRebellion(s, p);
   const deathLocation=personLocation(s,id);if(deathLocation)p.deathLocation={x:deathLocation.x,y:deathLocation.y};
   p.role = 'Deceased'; p.diedYear = s.year; p.deathCause = cause;
+  const responsibility=appointmentForPerson(s,id);
+  if(responsibility?.kind==='govern')endUnavailableCommand(s,responsibility);
   if (s.event?.target === id) s.event = null;
   const description = {battle:'is killed in battle',expedition:'dies in the ruins',wounds:'dies from untreated wounds',age:`dies at age ${p.age}`}[cause];
   note(s, `${p.name} ${description}. Death is permanent.`, 'death');
@@ -652,7 +659,7 @@ function revolt(s, p) {
   if ((s.enemies || []).some(e => e.faction === faction)) return;
   const oldArmy = leading(s, p.id);
   const city = occupiedOffice(s, p);
-  const origin = oldArmy || city || ownedCities(s)[0] || {x: 0, y: 0};
+  const origin = oldArmy || personLocation(s,p.id) || city || ownedCities(s)[0] || {x: 0, y: 0};
   const candidates = (s.map || []).filter(t => !isBlocked(s, t.x, t.y)
     && !(s.armies || []).some(a => a.leaderId !== p.id && a.x === t.x && a.y === t.y)
     && !(s.enemies || []).some(e => e.x === t.x && e.y === t.y));
@@ -708,7 +715,7 @@ export function yearFamily(s) {
     }
     if (p.age >= 6 && p.age < 18 && p.age % 3 === 0) grow(p, p.education);
     if (!available(p)) continue;
-    if (p.role === 'Governor') {
+    if (p.role === 'Governor'&&!appointmentForPerson(s,p.id)) {
       const city = occupiedOffice(s, p);
       if (!city || city.owner !== 'you') {
         clearOffice(s, p.id); p.role = 'Child';
@@ -851,6 +858,8 @@ export function settlementActionInfo(s, id, kind, targetId = null) {
     const city = s.cities.find(c => c.id === targetId);
     if (p.age < 18 || leading(s, p.id)) return deny('A governorship requires an adult who does not command an army.');
     if (!city || city.owner !== 'you' || city.governorId || occupiedOffice(s, p)) return deny('Choose an unassigned friendly town and a relative without a governorship.');
+    const localOffice=familyActionInfo(s,'assignRole',id,{role:'Governor',cityId:targetId});
+    if(!localOffice.allowed)return deny(localOffice.reason);
     info.label = `Grant ${city.name}`;
   }
   if (kind === 'heirloom') {

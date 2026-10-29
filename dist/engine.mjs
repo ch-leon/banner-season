@@ -1,4 +1,4 @@
-import {ensureAppointments, appointmentFor, appointDefender, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
+import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
 export * from './appointments.mjs';
 import {syncCharacterMessages, initializeCharacterKnowledge, ensureCharacterKnowledge, startKnowledge, ensureKnowledge, validateKnowledgeState, knowledgeView, beginObservation, endObservation, observe, witnessKnowledge, deliverReports, processAccounts, directionEstimate, personLocation, locallyKnown} from './knowledge.mjs';
 export * from './knowledge.mjs';
@@ -235,11 +235,18 @@ function actInternal(s,x,y,armyId=s.selectedArmy) {
 function enemyCapture(s,e) {
   const c=atCity(s,e.x,e.y);if(!c||c.owner!=='you'||ownedAt(s,e.x,e.y))return;
   if(c.guard>0){const dealt=Math.min(c.guard,Math.max(1,20-realmTownEffects(s,c.id).defense));c.guard-=dealt;e.hp=Math.max(1,e.hp-8);if(c.guard>0){note(s,`${e.name} besieges ${c.name}; ${c.guard} garrison remains.`,'battle');return;}}
-  c.owner=e.faction;c.guard=25;if(c.governorId){const governor=person(s,c.governorId);if(governor&&governor.role==='Governor')governor.role='Child';c.governorId=null;}
-  c.history.push(`Captured by ${e.name} in Year ${s.year}.`);note(s,`${e.name} captures ${c.name}. Its governor escapes to the household.`,'capture');invalidateStewardship(s);
+  const governor=person(s,c.governorId),appointment=governor&&appointmentForPerson(s,governor.id);
+  c.owner=e.faction;c.guard=25;
+  if(governor&&appointment?.kind==='govern'&&distance(appointment.actor,c)===0){
+    if(ruthless(s))resolveDeath(s,governor.id,'battle');
+    else{governor.injury=Math.max(governor.injury,2);governor.stress=clamp(governor.stress+20);governor.role='Child';}
+  }else if(governor?.role==='Governor')governor.role='Child';
+  c.governorId=null;
+  c.history.push(`Captured by ${e.name} in Year ${s.year}.`);note(s,`${e.name} captures ${c.name}.${governor&&appointment?.kind==='govern'?(governor.role==='Deceased'?` ${governor.name} dies defending the town.`:` ${governor.name} survives wounded at the captured town.`):''}`,'capture');invalidateStewardship(s);
 }
 function enemyObservation(s,e){
-  const reporter=s.armies.find(a=>a.hp>0&&distance(a,e)<=2)||s.cities.find(c=>c.owner==='you'&&distance(c,e)<=2);
+  const governor=s.appointments?.items.find(a=>a.kind==='govern'&&a.status!=='ended'&&!['Deceased','Rebel','Exiled'].includes(person(s,a.personId)?.role)&&personLocation(s,a.personId)&&distance(personLocation(s,a.personId),e)<=2);
+  const reporter=s.armies.find(a=>a.hp>0&&distance(a,e)<=2)||(governor?{leaderId:governor.personId}:null)||s.cities.find(c=>c.owner==='you'&&distance(c,e)<=2);
   return {source:reporter?.leaderId||reporter?.name||'Unobserved rival',location:e,report:Boolean(reporter)};
 }
 export function npc(s) {
@@ -286,9 +293,9 @@ export function npc(s) {
 export function selectArmy(s,id) { if(!s.armies.some(a=>a.id===id))return false;s.selectedArmy=id;if(s.knowledge)s.knowledge.selection=id;return true; }
 export function recruitArmy(s,personId,cityId) {
   const p=person(s,personId),c=s.cities.find(c=>c.id===cityId);
-  if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||p.awayUntil>=s.year||s.expedition?.party?.includes(p.id)||!c||c.owner!=='you'||s.gold<25||s.court<1)return false;
+  if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||appointmentForPerson(s,p.id)||p.awayUntil>=s.year||s.expedition?.party?.includes(p.id)||!c||c.owner!=='you'||s.gold<25||s.court<1)return false;
   const spots=[{x:c.x,y:c.y},...NEIGHBOURS.map(d=>({x:c.x+d.x,y:c.y+d.y}))].filter(t=>safeTile(s,t));if(!spots.length)return false;
-  s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,s.settings.actions);s.armies.push(a);s.selectedArmy=a.id;reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
+  s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,Math.min(s.settings.actions,...(s.appointments?.items||[]).filter(old=>old.personId===p.id&&old.kind==='govern'&&old.actor.year===s.year).map(old=>old.actor.ap)));s.armies.push(a);s.selectedArmy=a.id;reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
 }
 export function reinforce(s,armyId=s.selectedArmy) {
   const a=armyById(s,armyId);if(!acting(s,a)||!nearHome(s,a)||a.hp>=100||a.ap<2||s.gold<15||s.expedition?.armyId===a.id)return false;
@@ -303,7 +310,7 @@ export function setRetreat(s,armyId,threshold) {
   const a=armyById(s,armyId);if(!acting(s,a)||![0,25,40].includes(Number(threshold)))return false;a.retreatAt=Number(threshold);note(s,`The army will ${a.retreatAt?'retreat below '+a.retreatAt+' strength':'stand its ground'}.`,'army');return true;
 }
 export function specialize(s,cityId,specialty) {
-  const c=s.cities.find(c=>c.id===cityId);if(!canPlay(s)||!c||c.owner!=='you'||!['balanced','fortress','trade','training'].includes(specialty)||c.specialty===specialty||s.gold<25||s.court<1)return false;
+  const c=s.cities.find(c=>c.id===cityId);if(!canPlay(s)||!c||c.owner!=='you'||governorTownReserved(s,cityId)||!['balanced','fortress','trade','training'].includes(specialty)||c.specialty===specialty||s.gold<25||s.court<1)return false;
   s.gold-=25;s.court--;c.specialty=specialty;if(specialty==='fortress')c.guard=Math.max(c.guard,50);s.traditions.craft++;c.history.push(`Became a ${specialty} town in Year ${s.year}.`);note(s,`${c.name} becomes a ${specialty==='balanced'?'balanced settlement':specialty+' town'}.`,'town');return true;
 }
 export function scout(s,armyId=s.selectedArmy) {
@@ -329,7 +336,7 @@ function endYearInternal(s) {
   if(s.event)return issue(s,'Resolve the household event before ending the year.');
   const noticeBefore=structuredClone(s),startingYear=s.year;
   const startingRuler=s.ruler,startingGeneration=s.generation;
-  for(let i=0;i<24&&(s.enemies.some(e=>e.ap>0)||s.armies.some(a=>appointmentFor(s,a.id)&&a.ap>0));i++){scheduleStep(s,{wait:false});if(s.ruler!==startingRuler||s.generation!==startingGeneration)break;}
+  for(let i=0;i<24&&(s.enemies.some(e=>e.ap>0)||s.appointments?.items.some(a=>a.status!=='ended'&&appointmentActor(s,a)?.ap>0));i++){scheduleStep(s,{wait:false});if(s.ruler!==startingRuler||s.generation!==startingGeneration)break;}
   if(s.ruler!==startingRuler||s.generation!==startingGeneration){recordNotices(s,noticeBefore);return true;}
   if(!canPlay(s)){recordNotices(s,noticeBefore);s.yearReport=s.log.filter(e=>e.year===s.year).slice(0,24).map(e=>e.text);return true;}
   s.year++;s.lastBattle=null;s.court=3;
@@ -341,6 +348,7 @@ function endYearInternal(s) {
   if(!s.campaign.ended){
     applyRealmYear(s);
     for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0)+Math.max(0,...ownedCities(s).filter(c=>distance(c,a)<=1).map(c=>realmTownEffects(s,c.id).healing))+realmYearEffects(s).healing);a.ap=s.settings.actions;reveal(s,a);endObservation(s,observation,'Annual strength and movement account.');}
+    for(const a of s.appointments?.items||[])if(a.kind==='govern'&&a.status!=='ended'){const observation=beginObservation(s,{source:a.personId,location:personLocation(s,a.personId)});refreshGovernorActions(s,a);endObservation(s,observation,'Annual personal movement and administration account.');}
     let income=0;for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const amount=Math.max(0,8+(c.specialty==='trade'?6:0)+realmYearEffects(s,c.id).income);s.gold+=amount;income+=amount;recordCardEvent(s,'income',{amount});endObservation(s,observation,`Annual account from ${c.name}.`);}
     for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const effects=realmYearEffects(s,c.id);c.guard=Math.min((c.specialty==='fortress'?60:40)+effects.guardCap,c.guard+8+effects.garrison);endObservation(s,observation,`Garrison account from ${c.name}.`);}
     for(const e of s.enemies){const observation=beginObservation(s,enemyObservation(s,e));e.ap=s.settings.actions;e.hp=Math.min(100,e.hp+(s.settings.difficulty==='hard'?10:5));endObservation(s,observation);}
@@ -416,13 +424,35 @@ export function issueDefence(s,personId,cityId,options={}){
   if(!result&&!before.knowledge)delete s.knowledge;
   return result;
 }
+export function issueGovernor(s,personId,cityId,options={}){
+  if(!canPlay(s)||s.court<1)return false;
+  const hadKnowledge=Boolean(s.knowledge);startKnowledge(s);
+  const result=observe(s,()=>{
+    const estimate=directionEstimate(s,personId,{urgent:options.urgent===true});
+    if(!appointGovernor(s,personId,cityId,{...options,...estimate,source:s.ruler}))return false;
+    s.court--;note(s,`Governor direction sent to ${person(s,personId)?.name}. Arrival Year ${estimate.arrivalYear}; ${options.budget??30} gold reserved. The governor travels personally and manages the existing town.`,'appointment');return true;
+  },{remote:false});
+  if(!result&&!hadKnowledge)delete s.knowledge;return result;
+}
 export function reviseDefence(s,id,options={}){
   const a=s.appointments?.items.find(a=>a.id===id);if(!a||s.court<1)return false;
-  return observe(s,()=>{if(!reviseAppointment(s,id,{...options,...directionEstimate(s,a.personId,{urgent:options.urgent===true}),source:s.ruler}))return false;s.court--;note(s,'Revised defence direction dispatched. The previous responsibility continues until it arrives.','appointment');return true;},{remote:false});
+  return observe(s,()=>{if(!reviseAppointment(s,id,{...options,...directionEstimate(s,a.personId,{urgent:options.urgent===true}),source:s.ruler}))return false;s.court--;note(s,'Revised responsibility dispatched. The previous responsibility continues until it arrives.','appointment');return true;},{remote:false});
 }
 export function removeDefence(s,id,recall=false,options={}){
   const a=s.appointments?.items.find(a=>a.id===id);if(!a||s.court<1)return false;
   return observe(s,()=>{if(!endAppointment(s,id,recall,{...options,...directionEstimate(s,a.personId,{urgent:options.urgent===true}),source:s.ruler}))return false;s.court--;note(s,`${recall?'Recall':'Removal'} dispatched. The banner remains independent until it physically returns to the ruler.`,'appointment');return true;},{remote:false});
+}
+function governDefend(s,a,contact){
+  const c=s.cities.find(c=>c.id===a.cityId),e=s.enemies.find(e=>e.id===contact.id),p=person(s,a.personId);
+  if(!c||c.owner!=='you'||c.governorId!==p?.id||distance(a.actor,c)!==0||!e||e.hp<=0||atPeace(s,e.faction)||distance(e,c)>1||c.guard<=0||a.actor.ap<2)return false;
+  const garrison={leaderId:p.id,x:c.x,y:c.y,hp:c.guard,troops:MIXES.balanced};
+  const hit=combatNumbers(s,garrison,e,atCity(s,e.x,e.y));
+  a.actor.ap-=2;c.guard=Math.max(0,c.guard-hit.received);e.hp=Math.max(0,e.hp-hit.dealt);
+  note(s,`${p.name} directs ${c.name}’s garrison: ${hit.dealt} hostile strength and ${hit.received} garrison lost.`,'battle');
+  if(e.hp<=0){s.enemies=s.enemies.filter(enemy=>enemy!==e);s.traditions.valor++;}
+  if(c.guard<=0&&ruthless(s))resolveDeath(s,p.id,'battle');
+  else if(c.guard<=0){p.injury=Math.max(p.injury,2);p.stress=clamp(p.stress+20);}
+  invalidateStewardship(s);return true;
 }
 function autoRun(s,fn){autonomous.add(s);try{return fn();}finally{autonomous.delete(s);}}
 /** One pulse; waiting costs ruler AP, response pulses spend only each actor's remaining AP. */
@@ -442,6 +472,7 @@ export function scheduleStep(s,{wait=true}={}){
       move:(s,a,x,y)=>autoRun(s,()=>actInternal(s,x,y,a.id)),
       battle:(s,a,e)=>autoRun(s,()=>actInternal(s,e.x,e.y,a.id)),
       rest:(s,a)=>autoRun(s,()=>restArmy(s,a.id)),
+      governDefend:(s,a,e)=>governDefend(s,a,e),
       reinforce:(s,a)=>{if(a.ap<2||a.hp>=100||!nearHome(s,a))return false;a.ap-=2;a.hp=Math.min(100,a.hp+35);return true;}
     });
     if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;

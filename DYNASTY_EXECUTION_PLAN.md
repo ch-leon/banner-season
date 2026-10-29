@@ -13,11 +13,18 @@ Main-base CI `40861075305`, readiness CI `40862866550` and post-merge CI
 `40864626322` passed all four jobs. GitHub automatically marked PR #1 merged.
 The original checkpoint/package statements above are historical evidence.
 
-Checkpoint 1 is now in progress on `codex/dynasty-common-knowledge`, based on that
-verified main. It covers common knowledge, lifecycle and messaging infrastructure;
-govern/explore/campaign remain separate later checkpoints. Push and draft PR are
-authorized; merge requires fresh CI and parent-managed independent review. No
-deployment or formal approval review is authorized.
+Checkpoint 1 common knowledge, lifecycle and messaging infrastructure merged through
+PR #3 into verified main `c5d36a37129101d4a351cf508353125170865410`.
+Independent acceptance covered exact head `f891658b4f8de2b431cccde7121eb7af1e27a6a1`:
+354 model checks, 64 syntax checks and all 13 browser suites (140 journeys).
+Main-base readiness CI `40905784909` and post-merge CI `40908226366` passed all
+four jobs. The merge tree exactly matched the independently reviewed tree.
+
+Checkpoint 2, town governance, is now in progress on `codex/dynasty-governor`
+from that main. Exploration and campaigning remain checkpoint 3. Push and draft
+PR are authorized; this checkpoint must receive fresh CI and parent-managed
+independent acceptance before merge. No deployment or formal approval review is
+authorized.
 
 ## Sequence and review gates
 
@@ -135,6 +142,6 @@ danger requirement, then reviewed with concrete playable evidence.
   Re-run impacted checks after fixes; do not apply earlier broad-suite results to
   changed runtime code. No remote CI is claimed without an actual remote run.
 
-The next runtime action is checkpoint 1 common F1/F2 infrastructure. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
+The current runtime action is checkpoint 2 town governance; checkpoint 1 common infrastructure is merged. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
 This plan keeps all later roadmap work scheduled; it does not replace execution
 or authorize crossing the explicitly pending human/design/review gates.

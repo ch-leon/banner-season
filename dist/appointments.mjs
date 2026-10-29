@@ -1,12 +1,14 @@
 import {distance, person, uid} from './core.mjs';
-import {captureCharacterDispatch, characterKnowledgeView, knowledgeView, observeCharacterKnowledge, receiveCharacterDirection, validateCharacterDispatch} from './knowledge.mjs';
+import {captureCharacterDispatch, characterKnowledgeView, knowledgeView, observeCharacterKnowledge, receiveCharacterDirection, validateCharacterDispatch, personLocation} from './knowledge.mjs';
+import {governorStep, refreshGovernorActions, clearGovernorOffice} from './governors.mjs';
+export {governorStep, refreshGovernorActions} from './governors.mjs';
 
 const PRIORITIES = ['town', 'people'];
 const RISKS = ['cautious', 'balanced', 'bold'];
 const STATUSES = ['pending', 'active', 'holding', 'recalling', 'ended'];
 const KINDS = ['appoint', 'revise', 'remove', 'recall'];
 const OUTCOMES = ['direction', 'progress', 'adaptation', 'inability', 'refusal'];
-const ACTIONS = ['order', 'travel', 'defend', 'retreat', 'reinforce', 'rest', 'wait', 'end'];
+const ACTIONS = ['order', 'travel', 'defend', 'retreat', 'reinforce', 'rest', 'wait', 'end', 'arrive', 'administer', 'build', 'fortify'];
 const MAX_ITEMS = 100, MAX_ORDERS = 100, MAX_HISTORY = 40;
 const key = p => `${p.x},${p.y}`;
 const object = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -14,7 +16,9 @@ const integer = (v, max = 10000) => Number.isInteger(v) && v >= 0 && v <= max;
 const money = v => integer(v, 1000000);
 const available = p => p && p.age >= 18 && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled;
 const command = (s, a) => (s.armies || []).find(x => x.id === a.armyId && x.leaderId === a.personId);
+export const appointmentActor = (s,a) => a?.kind==='govern' ? a.actor : a ? command(s,a) : null;
 const live = a => a.status !== 'ended';
+export const governorHasAuthority = a => a?.kind==='govern'&&['pending','active'].includes(a.status);
 const fail = () => { throw new Error('Saved appointments or directions are invalid.'); };
 const DIRECTIONS = [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => ({x,y}))).filter(p => p.x || p.y);
 
@@ -25,16 +29,23 @@ export function ensureAppointments(s, {validate = false} = {}) {
   if (!object(d) || !Array.isArray(d.items) || d.items.length > MAX_ITEMS || !Array.isArray(d.orders) || d.orders.length > MAX_ORDERS) fail();
   if (!validate) return d;
   const people = new Set((s.people || []).map(p => p.id)), cities = new Set((s.cities || []).map(c => c.id));
-  const ids = new Set(), armies = new Set(), orderIds = new Set(), pending = new Set();
+  const ids = new Set(), armies = new Set(), activePeople=new Set(), governTowns=new Set(), orderIds = new Set(), pending = new Set();
   const date = n => integer(n) && n <= s.year;
   const recallTarget = p => object(p) && integer(p.x) && integer(p.y) && (s.map||[]).some(t=>t.x===p.x && t.y===p.y);
   const coordinate = k => typeof k === 'string' && /^\d+,\d+$/.test(k) && (s.map || []).some(t => key(t) === k);
   for (const a of d.items) {
-    if (!object(a) || typeof a.id !== 'string' || !a.id || ids.has(a.id) || typeof a.armyId !== 'string' || !a.armyId || armies.has(a.armyId) || !people.has(a.personId) || !cities.has(a.cityId) || a.kind !== 'defend' || !STATUSES.includes(a.status) || !PRIORITIES.includes(a.priority) || !RISKS.includes(a.risk) || !money(a.budget) || !money(a.spent) || !money(a.funds) || a.spent + a.funds !== a.budget || !date(a.createdYear) || !date(a.updatedYear) || a.updatedYear < a.createdYear || !Array.isArray(a.known) || a.known.length > (s.map || []).length || new Set(a.known).size !== a.known.length || a.known.some(k => !coordinate(k)) || !Array.isArray(a.towns) || a.towns.length > cities.size || new Set(a.towns.map(t=>t?.id)).size !== a.towns.length || a.towns.some(t=>!object(t) || !cities.has(t.id) || !['you','neutral','bandits',...(s.rivals||[]).map(r=>r.id),...(s.people||[]).map(p=>`rebel-${p.id}`)].includes(t.owner)) || !Array.isArray(a.history) || a.history.length > MAX_HISTORY) fail();
+    if (!object(a) || typeof a.id !== 'string' || !a.id || ids.has(a.id) || (a.kind==='govern' ? a.armyId!==null : typeof a.armyId !== 'string' || !a.armyId || armies.has(a.armyId)) || !people.has(a.personId) || !cities.has(a.cityId) || !['defend','govern'].includes(a.kind) || !STATUSES.includes(a.status) || !PRIORITIES.includes(a.priority) || !RISKS.includes(a.risk) || !money(a.budget) || !money(a.spent) || !money(a.funds) || a.spent + a.funds !== a.budget || !date(a.createdYear) || !date(a.updatedYear) || a.updatedYear < a.createdYear || !Array.isArray(a.known) || a.known.length > (s.map || []).length || new Set(a.known).size !== a.known.length || a.known.some(k => !coordinate(k)) || !Array.isArray(a.towns) || a.towns.length > cities.size || new Set(a.towns.map(t=>t?.id)).size !== a.towns.length || a.towns.some(t=>!object(t) || !cities.has(t.id) || !['you','neutral','bandits',...(s.rivals||[]).map(r=>r.id),...(s.people||[]).map(p=>`rebel-${p.id}`)].includes(t.owner)) || !Array.isArray(a.history) || a.history.length > MAX_HISTORY) fail();
+    if(a.kind==='govern') {
+      const actor=a.actor;
+      if(!object(actor)||Object.keys(actor).some(k=>!['x','y','ap','year','restedYear'].includes(k))||!recallTarget(actor)||!integer(actor.ap,s.settings?.actions||8)||!date(actor.year)||actor.year<a.createdYear||actor.restedYear!==undefined&&(!date(actor.restedYear)||actor.restedYear<a.createdYear||actor.restedYear>actor.year)||a.managedYear!==undefined&&(!date(a.managedYear)||a.managedYear<a.createdYear||a.managedYear>actor.year))fail();
+      if(live(a)&&(s.armies||[]).some(b=>b.leaderId===a.personId)||governorHasAuthority(a)&&governTowns.has(a.cityId))fail();
+      if(governorHasAuthority(a))governTowns.add(a.cityId);
+    } else if(a.actor!==undefined||a.managedYear!==undefined)fail();
+    if(live(a)){if(activePeople.has(a.personId))fail();activePeople.add(a.personId);}
     if (a.recallTarget != null && !recallTarget(a.recallTarget) || a.status==='recalling' && !recallTarget(a.recallTarget)) fail();
-    if (live(a) && !['Deceased', 'Rebel', 'Exiled'].includes(person(s,a.personId)?.role) && !command(s,a)) fail();
+    if (live(a) && !['Deceased', 'Rebel', 'Exiled'].includes(person(s,a.personId)?.role) && a.kind==='defend' && !command(s,a)) fail();
     for (const h of a.history) if (!object(h) || !date(h.year) || h.year < a.createdYear || !ACTIONS.includes(h.action) || !OUTCOMES.includes(h.outcome) || typeof h.reason !== 'string' || !h.reason || h.reason.length > 1000 || typeof h.result !== 'string' || h.result.length > 1000 || !integer(h.ap, 100) || !money(h.cost)) fail();
-    ids.add(a.id); armies.add(a.armyId);
+    ids.add(a.id); if(a.kind==='defend')armies.add(a.armyId);
   }
   for (const o of d.orders) {
     const a = d.items.find(a => a.id === o?.appointmentId);
@@ -63,8 +74,12 @@ export function ensureAppointments(s, {validate = false} = {}) {
   return d;
 }
 
+export function appointmentForPerson(s,id) {
+  return s.appointments?.items?.find(a=>a.personId===id&&live(a))||null;
+}
+
 export function appointmentFor(s, armyId) {
-  return s.appointments?.items?.find(a => a.armyId === armyId && live(a)) || null;
+  return s.appointments?.items?.find(a => a.kind==='defend' && a.armyId === armyId && live(a)) || null;
 }
 const pendingFor = (s,id) => s.appointments.orders.some(o => o.appointmentId === id && o.status === 'pending');
 /** Inheritance cancels this command's couriers; it does not fabricate receipt. */
@@ -86,6 +101,8 @@ function direction(a, options) {
   return PRIORITIES.includes(d.priority) && RISKS.includes(d.risk) && money(d.budget) && d.budget >= a.spent ? d : null;
 }
 const knownTownOwner=(s,source,city)=>s.characterKnowledge?(source===s.ruler&&s.knowledge?.state?knowledgeView(s).cities:characterKnowledgeView(s,source).towns).find(c=>c.id===city.id)?.owner:city.owner;
+export const governorTownReserved=(s,cityId)=>(s.appointments?.items||[]).some(a=>governorHasAuthority(a)&&a.cityId===cityId)||Boolean(s.knowledge?.state&&knowledgeView(s).appointments?.items.some(a=>governorHasAuthority(a)&&a.cityId===cityId));
+const knownTownAuthority=(s,cityId,personId)=>s.knowledge?.state&&knowledgeView(s).appointments?.items.some(a=>governorHasAuthority(a)&&a.cityId===cityId&&a.personId!==personId);
 function queue(s,a,kind,d,deliveryInfo,reserved=0) {
   const orders=s.appointments.orders;
   if (orders.length >= MAX_ORDERS) {
@@ -104,7 +121,7 @@ export function appointDefender(s, personId, cityId, options = {}) {
   const old=s.appointments?.items?.find(a=>a.armyId===army?.id);
   const a=old || {priority:'town',risk:'balanced',budget:0,spent:0};
   const d=direction(a,{budget:old ? old.budget : 30,...options,cityId}),info=delivery(s,options);
-  if(!available(p) || personId===s.ruler || !army || army.hp<=0 || !city || !d || !info || knownTownOwner(s,info.source,city)!=='you' || old && (old.status!=='ended' || pendingFor(s,old.id)) || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))return false;
+  if(!available(p) || personId===s.ruler || (s.appointments?.items||[]).some(a=>a.personId===personId&&live(a)) || !army || army.hp<=0 || !city || !d || !info || knownTownOwner(s,info.source,city)!=='you' || old && (old.status!=='ended' || pendingFor(s,old.id)) || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))return false;
   const needed=d.budget-a.spent;
   if(!Number.isFinite(s.gold) || s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
@@ -119,11 +136,35 @@ export function appointDefender(s, personId, cityId, options = {}) {
   return true;
 }
 
+/** Governors travel as people, carrying authority rather than a newly created army. */
+export function appointGovernor(s,personId,cityId,options={}) {
+  if(s.campaign?.ended)return false;
+  const p=person(s,personId),city=(s.cities||[]).find(c=>c.id===cityId);
+  const old=s.appointments?.items?.find(a=>a.kind==='govern'&&a.personId===personId);
+  const base=old||{priority:'town',risk:'balanced',budget:0,spent:0};
+  const d=direction(base,{budget:old?old.budget:30,...options,cityId}),info=delivery(s,options);
+  if(!available(p)||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||(s.armies||[]).some(a=>a.leaderId===personId)||!city||!d||!info||knownTownOwner(s,info.source,city)!=='you'||knownTownAuthority(s,cityId,personId)||city.governorId&&city.governorId!==personId||(s.appointments?.items||[]).some(a=>live(a)&&(a.personId===personId||governorHasAuthority(a)&&a.cityId===cityId))||old&&pendingFor(s,old.id))return false;
+  // Resolve the person's actual start before inserting a target-bearing record.
+  const start=personLocation(s,personId);
+  if(!start||!(s.map||[]).some(t=>t.x===start.x&&t.y===start.y))return false;
+  const needed=d.budget-base.spent;
+  if(!Number.isFinite(s.gold)||s.gold<needed+info.courierCost)return false;
+  const domain=ensureAppointments(s);
+  if(!old&&domain.items.length>=MAX_ITEMS||domain.orders.length>=MAX_ORDERS&&!domain.orders.some(o=>o.status!=='pending'))return false;
+  const item=old||{id:uid(s,'appointment'),armyId:null,personId,kind:'govern',createdYear:s.year,history:[],actor:{x:start.x,y:start.y,ap:Number.isInteger(s.settings?.actions)&&s.settings.actions>=1&&s.settings.actions<=100?s.settings.actions:8,year:s.year}};
+  if(old){refreshGovernorActions(s,item);item.actor.x=start.x;item.actor.y=start.y;}
+  const known=s.characterKnowledge?characterKnowledgeView(s,personId):null;
+  const shared=known?known.terrain.map(key):s.settings?.fog===false?(s.map||[]).map(key):s.explored||[];
+  Object.assign(item,{...d,funds:needed,spent:base.spent,status:'pending',updatedYear:s.year,known:[...new Set(shared)],towns:(known?known.towns:(s.cities||[]).filter(c=>c.owner==='you'||shared.includes(key(c)))).map(c=>({id:c.id,owner:c.owner}))});
+  if(!old)domain.items.push(item);
+  s.gold-=needed+info.courierCost;queue(s,item,'appoint',d,info);return true;
+}
+
 export function reviseAppointment(s,id,options={}) {
   const a=s.appointments?.items?.find(a=>a.id===id),info=delivery(s,options);
   if(s.campaign?.ended || !a || !['active','holding'].includes(a.status) || pendingFor(s,id) || !info)return false;
   const d=direction(a,options),city=(s.cities||[]).find(c=>c.id===d?.cityId);
-  if(!d || !city || knownTownOwner(s,info.source,city)!=='you' || Object.keys(d).every(k=>d[k]===a[k]))return false;
+  if(!d || !city || knownTownOwner(s,info.source,city)!=='you' || a.kind==='govern' && (knownTownAuthority(s,city.id,a.personId) || city.governorId&&city.governorId!==a.personId || s.appointments.items.some(b=>b.id!==a.id&&governorHasAuthority(b)&&b.cityId===city.id)) || Object.keys(d).every(k=>d[k]===a[k]))return false;
   const reserved=Math.max(0,d.budget-a.budget);
   if(!Number.isFinite(s.gold) || s.gold<reserved+info.courierCost || !queue(s,a,'revise',d,info,reserved))return false;
   s.gold-=reserved+info.courierCost;
@@ -149,10 +190,10 @@ function refund(s,a) {
   for(const o of s.appointments.orders)if(o.appointmentId===a.id && o.status==='pending' && o.budgetAtDispatch===undefined)o.budgetAtDispatch=a.budget;
   const amount=a.funds;s.gold+=amount;a.funds=0;a.budget=a.spent;return amount;
 }
-function endUnavailableCommand(s,a) {
-  const p=person(s,a.personId),army=command(s,a);
-  if(available(p) && army?.hp>0 && p.id!==s.ruler)return false;
-  a.status='ended';const lost=a.funds;
+export function endUnavailableCommand(s,a) {
+  const p=person(s,a.personId),army=appointmentActor(s,a);
+  if(available(p) && (a.kind==='govern'?Boolean(army):army?.hp>0) && p.id!==s.ruler)return false;
+  a.status='ended';if(a.kind==='govern')clearGovernorOffice(s,a);const lost=a.funds;
   if(p?.id===s.ruler)refund(s,a);else{a.spent+=a.funds;a.funds=0;}
   record(s,a,'end','inability',!available(p)?'The commander is dead or no longer serves the household.':p.id===s.ruler?'The commander has inherited the banner.':'The appointed army no longer exists.',p?.id===s.ruler?'Unused authority returns to the ruler.':`${lost} gold of carried field funds is lost with the command.`);
   return true;
@@ -170,22 +211,33 @@ export function applyAppointmentOrder(s,order) {
     record(s,a,'order','inability','Direction arrived after the command ended; any undelivered central reserve returns to the ruler.');
     return true;
   }
+  if(a.kind==='govern'&&['appoint','revise'].includes(o.kind)) {
+    const target=(s.cities||[]).find(c=>c.id===o.direction.cityId);
+    if(target?.governorId&&target.governorId!==a.personId||s.appointments.items.some(b=>b.id!==a.id&&governorHasAuthority(b)&&b.cityId===o.direction.cityId)) {
+      cancelPendingAppointmentOrders(s,a.id,'Another governor or responsibility already holds the requested town');
+      if(o.kind==='appoint'){a.status='ended';refund(s,a);}
+      record(s,a,'order','inability','The requested town acquired another governor before delivery; the direction is cancelled without replacing them.');
+      return true;
+    }
+  }
   o.status='delivered';o.receivedYear=s.year;
   if(['appoint','revise'].includes(o.kind)) {
     // The requested lifetime ceiling cannot undo spending already incurred
     // under the previous direction. Refund only cash still held at delivery.
     const budget=Math.max(o.direction.budget,a.spent),remaining=budget-a.spent;
     s.gold+=a.funds+o.reserved-remaining;
+    if(a.kind==='govern' && (o.kind==='appoint'||a.cityId!==o.direction.cityId))clearGovernorOffice(s,a);
     Object.assign(a,o.direction,{budget,funds:remaining,status:'active'});
-  } else if(o.kind==='remove') { a.status='holding';refund(s,a); }
-  else {a.status='recalling';a.recallTarget={...o.recallTarget};}
+    if(a.kind==='govern')person(s,a.personId).role='Governor';
+  } else if(o.kind==='remove') { if(a.kind==='govern')clearGovernorOffice(s,a);a.status='holding';refund(s,a); }
+  else {if(a.kind==='govern')clearGovernorOffice(s,a);a.status='recalling';a.recallTarget={...o.recallTarget};}
   o.reserved=0;
   if(s.characterKnowledge){
     receiveCharacterDirection(s,a.personId,o);
     const known=characterKnowledgeView(s,a.personId);
     a.known=[...new Set(known.terrain.map(key))];a.towns=known.towns.map(c=>({id:c.id,owner:c.owner}));
   }
-  record(s,a,'order','direction',`${o.kind === 'appoint' ? 'Defence responsibility' : o.kind === 'revise' ? 'Revised direction' : o.kind === 'remove' ? 'Removal: hold position until recalled' : 'Recall to the ruler'} delivered from ${person(s,o.source)?.name || o.source}.`,['appoint','revise'].includes(o.kind) && a.spent>o.direction.budget?`Requested lifetime budget ${o.direction.budget}; ${a.spent} already consumed under the previous authority. No field funds remain.`:'');
+  record(s,a,'order','direction',`${o.kind === 'appoint' ? a.kind==='govern'?'Governance responsibility':'Defence responsibility' : o.kind === 'revise' ? 'Revised direction' : o.kind === 'remove' ? 'Removal: hold position until recalled' : 'Recall to the ruler'} delivered from ${person(s,o.source)?.name || o.source}.`,['appoint','revise'].includes(o.kind) && a.spent>o.direction.budget?`Requested lifetime budget ${o.direction.budget}; ${a.spent} already consumed under the previous authority. No field funds remain.`:'');
   return true;
 }
 function observe(s,a,army) {
@@ -261,9 +313,16 @@ export function appointmentStep(s,hooks={}) {
     if(!live(a))continue;
     const turn=hooks.beforeTurn?.(s,a);
     try{
-    const p=person(s,a.personId),army=command(s,a);
+    const p=person(s,a.personId),army=appointmentActor(s,a);
+    if(a.kind==='govern')refreshGovernorActions(s,a);
     if(endUnavailableCommand(s,a) || a.status==='pending')continue;
-    if(!integer(army.ap,100) || army.ap<=0 || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))continue;
+    if(!integer(army.ap,100) || army.ap<=0 || p.awayUntil>=s.year || a.kind==='govern'&&p.guestOf || s.expedition?.party?.includes(p.id))continue;
+    if(a.kind==='govern'){
+      const result=governorStep(s,a,hooks,{perform:(...args)=>act(s,a,army,hooks,...args),refund:()=>refund(s,a)});
+      if(result)actions.push(result);
+      endUnavailableCommand(s,a);
+      continue;
+    }
     observe(s,a,army);
     const known=s.characterKnowledge?characterKnowledgeView(s,a.personId):null;
     if(known){a.known=known.terrain.map(key);a.towns=known.towns.map(c=>({id:c.id,owner:c.owner}));}
