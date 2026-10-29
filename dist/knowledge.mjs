@@ -213,7 +213,7 @@ function validateCharacterFact(s,group,identity,memory,ceiling=s.year){
   }else if(group==='people'){
     if(!fields(f,['id','name','age','role','injury','stress','x','y','present'],['id','name','age','role','x','y','present'])||f.id!==identity||!person(s,identity)||!text(f.name)||!text(f.role)||!integer(f.age,0,10000)||!position()||typeof f.present!=='boolean'||f.injury!==undefined&&!integer(f.injury,0,100)||f.stress!==undefined&&(!Number.isFinite(f.stress)||f.stress<0||f.stress>100))fail();
   }else if(group==='enemies'){
-    if(!fields(f,['id','name','faction','x','y','hp','present'],['id','x','y','hp','present'])||f.id!==identity||!text(identity)||!position()||typeof f.present!=='boolean'||!Number.isFinite(f.hp)||f.hp<0||f.hp>100||f.name!==undefined&&!text(f.name)||f.faction!==undefined&&!owner(f.faction))fail();
+    if(!fields(f,['id','name','faction','x','y','hp','present'],['id','x','y','hp','present'])||f.id!==identity||!text(identity)||!position()||typeof f.present!=='boolean'||!Number.isFinite(f.hp)||f.hp<0||f.hp>100||f.name!==undefined&&!text(f.name)||f.faction!==undefined&&!text(f.faction))fail();
   }else if(group==='politics'){
     if(!fields(f,POLITICAL_FACTS,['id','name'])||f.id!==identity||!s.rivals.some(r=>r.id===identity)||!text(f.name)||f.relation!==undefined&&(!Number.isFinite(f.relation)||Math.abs(f.relation)>100))fail();
     for(const field of ['truceUntil','tradeUntil','allianceUntil'])if(f[field]!==undefined&&!integer(f[field],0,10020))fail();

@@ -74,6 +74,28 @@ test('seeing an empty last sighting removes a force without revealing where it w
   assert.deepEqual([s.characterKnowledge.records.ren.enemies.seen.facts.x,s.characterKnowledge.records.ren.enemies.seen.facts.y],[4,3]);
 });
 
+test('sightings of nonpolitical enemy factions survive reload before and after the force is defeated',()=>{
+  const s=E.fresh({fog:false});
+  s.enemies=[{id:'local-raiders',name:'Local raiders',faction:'raiders',x:2,y:8,hp:20,ap:0,troops:{spear:34,bow:33,horse:33}}];
+  K.syncCharacterMessages(s);
+  assert.equal(view(s,s.ruler).enemies.find(e=>e.id==='local-raiders').faction,'raiders');
+  const loaded=E.migrate(copy(s));assert.deepEqual(loaded.characterKnowledge,s.characterKnowledge);
+  for(const state of [s,loaded]){
+    state.enemies=[];K.syncCharacterMessages(state);
+    const memory=state.characterKnowledge.records[state.ruler].enemies['local-raiders'];
+    assert.equal(memory.facts.faction,'raiders');assert.equal(memory.facts.present,false);
+    assert.ok(!view(state,state.ruler).enemies.some(e=>e.id==='local-raiders'));
+    assert.deepEqual(E.migrate(copy(state)).characterKnowledge,state.characterKnowledge);
+  }
+  assert.deepEqual(loaded.characterKnowledge,s.characterKnowledge);
+  for(const faction of ['', 'x'.repeat(301), null, {}, 42]){
+    const bad=copy(s);bad.characterKnowledge.records[bad.ruler].enemies['local-raiders'].facts.faction=faction;
+    assert.throws(()=>E.migrate(bad));
+  }
+  const badTown=copy(s);badTown.characterKnowledge.records[badTown.ruler].towns['willow-home'].facts.owner='raiders';
+  assert.throws(()=>E.migrate(badTown),'Town ownership retains its separate registered-owner contract.');
+});
+
 test('dispatches read received ruler facts and remain immutable while actual politics changes',()=>{
   const s=fixture();E.startKnowledge(s);const first=K.captureCharacterDispatch(s,s.ruler);
   rival(s).truceUntil=9;town(s,'cedar-keep').owner='bandits';
