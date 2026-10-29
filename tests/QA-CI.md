@@ -69,6 +69,12 @@ Playwright's per-operation timeouts remain unchanged. The new review regression
 suite brings current browser coverage to 12 suites. Exact final publication/run
 results are recorded separately after execution.
 
+The first runtime-fix run at `a190f52` exposed an import-test synchronization race:
+the realm test read an empty dialog title before `await file.text()` finished.
+The test now waits for the visible rejection dialog before checking the original
+error text and unchanged campaign assertions. It does not retry or accept a
+different outcome; an accepted/unfinished import still fails the bounded wait.
+
 ## Integration boundary
 
 PR #1 remains open from `codex/ruthless-dynasty-foundation` into `main`.

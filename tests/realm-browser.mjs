@@ -113,6 +113,7 @@ await test('pre-realm v2 save migrates neutral without payouts or lost cards/his
 await test('malformed realm/story imports cannot replace the current campaign',async()=>{
   const before=await state();for(const field of ['realm','stories']){const bad={...structuredClone(before),[field]:{version:1,broken:true}};
     await page.locator('#import-file').setInputFiles({name:`bad-${field}.json`,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
+    await page.waitForFunction(()=>document.querySelector('#game-dialog').open&&document.querySelector('#dialog-title').textContent.includes('Could not import'));
     assert.match(await page.locator('#dialog-title').innerText(),/Could not import/);assert.deepEqual(await state(),before);await close();}
 });
 await test('desktop and mobile realm controls fit and remain keyboard operable',async()=>{
