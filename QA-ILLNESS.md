@@ -50,8 +50,7 @@ requests, save/reload and duplicate care cannot reroll a sealed outcome.
 
 The common death transaction commits fatal illness and deceased person together,
 cleans offices/commands/appointments and reserves, then immediately succeeds or
-ends the dynasty. Annual progression stops on ruler/generation change before
-income or AP refresh. A named adult must physically be available; minors,
+ends the dynasty. Everyone ages and receives coming-of-age changes before transition illness resolves, matching the existing 18-year succession boundary. Annual progression then stops on ruler/generation change before passive healing, income or AP refresh. A named adult must physically be available; minors,
 remote accession, regency and calendar changes remain outside this checkpoint.
 A replacement commander must also be physically present at a deceased commander's
 post; illness cannot teleport a court relative to a distant surviving army.

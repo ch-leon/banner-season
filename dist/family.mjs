@@ -729,12 +729,21 @@ export function yearFamily(s) {
   if (!canPlay(s)) return;
   const oldRulerId = s.ruler;
   const initialGeneration = s.generation;
-  // Illness warning/outcomes are observed where each person actually is, before
-  // passive healing. Resolve the ruler last and stop immediately on succession.
+  // Aging and coming-of-age happen at this transition before illness resolves,
+  // matching the existing adult succession threshold. Observe each actual place;
+  // resolve the ruler last, before passive healing, and stop on succession.
   for (const p of [...living(s)].sort((a,b)=>Number(a.id===oldRulerId)-Number(b.id===oldRulerId))) {
-    if (!activeIllness(p) && p.stress < 70) continue;
     const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});
     try {
+      normalizePerson(p);
+      p.age++;
+      if (p.age === 16) note(s, `${p.name} turns 16 and can now be named heir.`, 'family');
+      if (p.age === 18) {
+        grow(p, p.education);
+        if (!p.quirks.includes('Coming of age')) p.quirks.push('Coming of age');
+        note(s, `${p.name} comes of age. Adult appointments and marriage are now possible.`, 'family');
+      }
+      if (p.age >= 6 && p.age < 18 && p.age % 3 === 0) grow(p, p.education);
       const prior = p.illness && structuredClone(p.illness);
       const outcome = advanceIllness(s,p,{stressAtTransition:p.stress});
       if (outcome.death) {
@@ -743,7 +752,7 @@ export function yearFamily(s) {
         p.illness = prior;
         resolveDeath(s,p.id,'illness');
       }
-    } finally {endObservation(s,observation,'Dated illness warning, care or outcome.');}
+    } finally {endObservation(s,observation,'Annual age and dated illness account.');}
     if (!canPlay(s) || s.ruler!==oldRulerId || s.generation!==initialGeneration) return;
   }
   const wounds = living(s).map(p => ({id:p.id, risk:woundDeathRisk(s, p)}));
@@ -751,16 +760,8 @@ export function yearFamily(s) {
     const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});
     try{
     normalizePerson(p);
-    p.age++;
     if (p.injury > 0 && !onExpedition(s, p.id)) p.injury--;
     if (!onExpedition(s, p.id)) p.stress = clamp(p.stress - (p.role === 'Mentor' ? 8 : 3));
-    if (p.age === 16) note(s, `${p.name} turns 16 and can now be named heir.`, 'family');
-    if (p.age === 18) {
-      grow(p, p.education);
-      if (!p.quirks.includes('Coming of age')) p.quirks.push('Coming of age');
-      note(s, `${p.name} comes of age. Adult appointments and marriage are now possible.`, 'family');
-    }
-    if (p.age >= 6 && p.age < 18 && p.age % 3 === 0) grow(p, p.education);
     if (!available(p)) continue;
     if (p.role === 'Governor'&&!appointmentForPerson(s,p.id)) {
       const city = occupiedOffice(s, p);

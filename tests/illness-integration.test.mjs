@@ -132,3 +132,10 @@ test('an existing illness plan never blocks ordinary paid wound and stress recov
   assert.equal(E.familyActionInfo(s,'recover','hana','rest').allowed,true,plan);assert.equal(local(s,()=>E.recover(s,'hana','rest')),true);assert.equal(s.court,before.court-1);assert.equal(s.gold,before.gold);assert.equal(army(s,'hana').ap,0);assert.deepEqual(h(s).illness,priorHealth);assert.equal(h(s).injury,Math.max(0,h(before).injury-2));valid(s);
  }
 });
+
+
+test('illness and wound deaths use the same annual adult-heir boundary and retain coming-of-age changes',()=>{
+ for(const cause of ['illness','wounds'])for(const beforeAge of [16,17]){
+  const s=cause==='illness'?illnessFixture({stage:'ill'}):E.fresh({fog:false});s.enemies=[];resolveIllnessEvent(s);local(s,()=>{h(s,'aki').age=beforeAge;E.chooseHeir(s,'aki');if(cause==='wounds')h(s).injury=3;});const skill=h(s,'aki').attrs[h(s,'aki').education];s.rng=1;assert.equal(E.endYear(s),true);assert.equal(h(s,'aki').age,beforeAge+1,`${cause}/${beforeAge}`);assert.equal(s.campaign.ended,beforeAge<17);assert.equal(s.ruler,beforeAge===17?'aki':'hana');if(beforeAge===17){assert.ok(h(s,'aki').quirks.includes('Coming of age'));assert.ok(h(s,'aki').attrs[h(s,'aki').education]>skill);}valid(s);
+ }
+});
