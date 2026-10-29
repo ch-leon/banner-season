@@ -165,6 +165,7 @@ Recall follows the ruler's dispatched location, so send an updated recall if the
 ruler moves. Minor heirs and regency remain unchanged from the mortality foundation.
 
 Run `npm run test:defence` and `npm run test:browser:defence` for this slice.
-See `DYNASTY_ACCEPTANCE.md` for the full F0–F6 tracker, design decisions and
+See `tests/QA-DEFENCE.md` for exact-commit verification evidence and
+`DYNASTY_ACCEPTANCE.md` for the full F0–F6 tracker, design decisions and
 requirement-to-test traceability. Later roadmap phases and human balance playtests
 remain pending; this is the first F1/F2 checkpoint.
