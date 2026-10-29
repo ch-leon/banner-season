@@ -1,5 +1,5 @@
-import {beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
-import {appointmentFor} from './appointments.mjs';
+import {witnessKnowledge,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
+import {cancelPendingAppointmentOrders,appointmentFor} from './appointments.mjs';
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
 import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
@@ -532,6 +532,8 @@ export function succeed(s, forced = false) {
   if (!canPlay(s) || !readyForRule(s, heir)) return false;
   const old = ruler(s);
   if (!old || old.id === heir.id) return false;
+  const successionObservation=beginObservation(s,{remote:false});
+  try{
   if (!forced && !pay(s, 'succeed')) return false;
   const stewardshipBefore = stewardshipSuccessionSnapshot(s);
   const siblings = children(s, old.id);
@@ -552,7 +554,7 @@ export function succeed(s, forced = false) {
   const inheritedAppointment=s.appointments?.items.find(a=>a.personId===heir.id&&a.status!=='ended');
   if(inheritedAppointment){
     s.gold+=inheritedAppointment.funds;inheritedAppointment.funds=0;inheritedAppointment.budget=inheritedAppointment.spent;inheritedAppointment.status='ended';inheritedAppointment.updatedYear=s.year;
-    for(const order of s.appointments.orders)if(order.appointmentId===inheritedAppointment.id&&order.status==='pending'){s.gold+=order.reserved;order.reserved=0;order.status='delivered';order.arrivalYear=s.year;}
+    cancelPendingAppointmentOrders(s,inheritedAppointment.id,'Recipient inherited the banner');
   }
   s.heir = null;
   s.generation++;
@@ -579,7 +581,10 @@ export function succeed(s, forced = false) {
   if (forced) mourn(s, old);
   recordStewardshipSuccession(s, stewardshipBefore);
   note(s, `${heir.name} inherits the banner. ${forced ? `${old.name} is remembered.` : `${old.name} stays as a mentor.`} Generation ${s.generation} begins.`, 'succession');
+  inheritRulerKnowledge(s,heir.id);
+  witnessKnowledge(s);
   return true;
+  }finally{endObservation(s,successionObservation);}
 }
 
 function mourn(s, deceased) {
@@ -836,6 +841,7 @@ export function settlementActionInfo(s, id, kind, targetId = null) {
   if (!SETTLEMENT_KINDS.includes(kind)) return deny('Choose a title, governorship or heirloom.');
   if (!canPlay(s) || !available(r) || away(s, r) || onExpedition(s, r.id)) return deny('The ruler must be available to settle the inheritance.');
   if (!h || h.parent !== s.ruler || !available(h) || h.age < 16 || away(s, h) || onExpedition(s, h.id)) return deny('Name an available heir at home before negotiating the inheritance.');
+  if (remotePerson(s, h.id)) return deny('Recall the named heir to the ruler before negotiating the inheritance.');
   if (!available(p) || p.parent !== s.ruler || p.id === h.id || p.age < 16) return deny('Choose a passed-over child aged 16 or older.');
   if (away(s, p) || onExpedition(s, p.id)) return deny(`${p.name} must return home before negotiating.`);
   if (agreementFor(s, id)) return deny('This relative has already received a succession settlement from this ruler.');
@@ -851,7 +857,10 @@ export function settlementActionInfo(s, id, kind, targetId = null) {
     const item = s.heirlooms.find(h => h.id === targetId);
     if (!item || item.holderId !== s.ruler) return deny('Choose an heirloom currently held by the ruler.');
     info.label = `Grant ${item.name}`;
+    const transfer = familyActionInfo(s, 'transferHeirloom', item.id, id);
+    if (!transfer.allowed) return deny(transfer.reason);
   }
+  if (remotePerson(s, id)) return deny('Recall this absent relative before giving personal court instructions.');
   if (s.court < info.cost.court || s.gold < info.cost.gold) return deny(`Requires ${info.cost.court} court decision${info.cost.gold ? ` and ${info.cost.gold} gold` : ''}.`);
   return {...info, allowed: true, reason: `Grant now: resentment falls by ${info.reduction}. If the named heir inherits and the grant is retained, resentment falls by another 12 instead of a succession grievance.`};
 }
@@ -905,7 +914,12 @@ function demandActionInfo(s, p) {
   if (!c || !['petition', 'ultimatum'].includes(c.stage) || p.resentment < 70 || !available(p)) return deny('Only an active, peaceful claimant can receive a concession.');
   if (!canPlay(s) || !available(ruler(s)) || away(s, ruler(s)) || onExpedition(s, s.ruler) || away(s, p) || onExpedition(s, p.id)) return deny('The ruler and claimant must be available at home.');
   if (c.kind === 'estate') {const grant = familyActionInfo(s, 'resolveClaim', p.id, 'grant'); if (!grant.allowed) return deny(grant.reason);}
-  if (c.kind === 'heirloom' && !s.heirlooms.some(h => h.id === c.targetId && h.holderId === s.ruler)) return deny('The requested heirloom is no longer held by the ruler. Reconciliation is still available.');
+  if (c.kind === 'heirloom') {
+    if (!s.heirlooms.some(h => h.id === c.targetId && h.holderId === s.ruler)) return deny('The requested heirloom is no longer held by the ruler. Reconciliation is still available.');
+    const transfer = familyActionInfo(s, 'transferHeirloom', c.targetId, p.id);
+    if (!transfer.allowed) return deny(transfer.reason);
+  }
+  if (remotePerson(s, p.id)) return deny('Recall this absent relative before giving personal court instructions.');
   if (s.court < cost.court || s.gold < cost.gold) return deny(`Requires ${cost.court} court decision${cost.gold ? ` and ${cost.gold} gold` : ''}.`);
   return {...info, allowed: true, reason: `Resolve the petition, dismiss its supporters and lower resentment to ${c.kind === 'estate' ? 10 : 30}.`};
 }

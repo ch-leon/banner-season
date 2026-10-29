@@ -5,6 +5,20 @@ Planning record, 29 October 2026. Read with `DYNASTY_ROADMAP.md` and
 not mark work complete. Reviewed checkpoint `bb3b99f66d8b653575fb637f823330f564cc40a0`
 and its portable package remain immutable. No runtime changes accompany this plan.
 
+## Current status — 29 October 2026
+
+Checkpoint 0 passed independent re-review at `6123d78587047fe42ead1e7b076bdccac8925615`
+and merged through PR #2 into main `c13a0961a495193dd65803c4f75e57bf589a4e0f`.
+Main-base CI `40861075305`, readiness CI `40862866550` and post-merge CI
+`40864626322` passed all four jobs. GitHub automatically marked PR #1 merged.
+The original checkpoint/package statements above are historical evidence.
+
+Checkpoint 1 is now in progress on `codex/dynasty-common-knowledge`, based on that
+verified main. It covers common knowledge, lifecycle and messaging infrastructure;
+govern/explore/campaign remain separate later checkpoints. Push and draft PR are
+authorized; merge requires fresh CI and parent-managed independent review. No
+deployment or formal approval review is authorized.
+
 ## Sequence and review gates
 
 Each numbered checkpoint ends with playable UI, migration/corruption/reload tests,
@@ -75,7 +89,7 @@ These are reversible choices to document and test, not requests for approval:
 | F4.7 lifetime pacing | Build landless play using tactical actions within the annual calendar, instrument years and actions, and continue origin implementation. | Human evidence that the early rise consumes too much of a life before a calendar redesign. Calendar granularity is an explicit follow-up decision, not a speculative refactor. |
 | F6.5 earned journey | Supply playable journeys, logs and automated deterministic regression coverage. | A person actually plays the earned-resource founder-to-successor journey and records the specified measures and reasons to continue. Scripted/fixture progress cannot satisfy this gate. |
 | F6.6 Chill | Document candidate differences and preserve settings compatibility. | Ruthless-loop evaluation first, then record what Chill changes before implementation. Separate its mortality/forgiveness choices from enemy difficulty and origins. |
-| Publication | Local development, testing, commits and private review handoff continue. | Push/PR/publication remains pending with the parent; do not treat it as approval to merge or deploy. |
+| Publication | Implementation, push and draft PR are authorized. | Merge each checkpoint only after CI and independent verification pass. Deployment and formal approval submission are not authorized. |
 
 The unresolved material design choices are regency, any replacement of the
 physical-return succession policy, any evidence-led calendar change, and the
@@ -121,6 +135,6 @@ danger requirement, then reviewed with concrete playable evidence.
   Re-run impacted checks after fixes; do not apply earlier broad-suite results to
   changed runtime code. No remote CI is claimed without an actual remote run.
 
-The next runtime action is to receive and close the independent `bb3b99f` review.
+The next runtime action is checkpoint 1 common F1/F2 infrastructure. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
 This plan keeps all later roadmap work scheduled; it does not replace execution
-or authorize crossing the explicitly pending human/design/publication gates.
+or authorize crossing the explicitly pending human/design/review gates.

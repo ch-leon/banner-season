@@ -2,15 +2,15 @@
 
 Roadmap source: `DYNASTY_ROADMAP.md` at foundation commit
 `2c29f4185477711723c52e484dd627960c0db457` (29 October 2026).
-Local implementation branch: `codex/dynasty-defence-knowledge`.
+First-slice implementation branch: `codex/dynasty-defence-knowledge` (merged).
+Current checkpoint 1 branch: `codex/dynasty-common-knowledge`.
 
 ## Delivery boundaries
 
 This checkpoint implements the first F1/F2 slice: appoint an existing adult
 relative's banner to defend one town, let them act, and receive dated accounts.
 It is a checkpoint for independent review, not a claim that F1/F2 or the full
-roadmap are finished. F3–F6 remain sequenced below. Publication, remote CI, PRs,
-merge and deployment are outside the local authorization for this checkpoint.
+roadmap are finished. F3–F6 remain sequenced below. The original local authorization was later expanded to push/draft PR and merge after independent verification and CI. Deployment and formal approval submission remain outside scope.
 `DYNASTY_EXECUTION_PLAN.md` expands the remaining work into delivery checkpoints,
 technical evidence, independent verification and explicit human/design gates.
 
@@ -121,15 +121,145 @@ was invoked by the application; the game remains self-contained static code.
 | F2.7 absent heir | Integration absent fatal failure, physical recall then succession, dispatched recall destination |
 | Browser/mobile interaction | `tests/defence-browser.mjs`, plus existing browser regression scripts |
 
-## Review gate
+## Current checkpoint 1
+
+The first slice passed independent re-review at `6123d785` and merged into main
+`c13a096` through PR #2; all four post-merge CI jobs passed (`40864626322`).
+The phase table above describes the first slice and retains its historical scope.
+Checkpoint 1 adds shared character knowledge and received political/direction
+facts, urgent directions with real fees/estimates, and lifecycle regressions.
+No new govern/explore/campaign responsibility is claimed. Independent review of
+the next exact head remains required before its merge.
+
+## Historical first-slice review gate
 
 Independent review of `37437bd` reproduced four blocking interaction defects:
 in-flight budget reductions, unseen town information in paid accounts, premature
 victory from remote income, and annual unobserved-enemy reports. Corrections and
 new regressions are described in `tests/QA-REVIEW-FIXES.md`; their exact follow-up
-commit must be independently re-reviewed before this gate is accepted.
+commit `6123d785` passed independent re-review before the gate was accepted.
 
-Do not mark later phases complete from this slice. Next: parent-managed independent
-verification of the exact local checkpoint, fix findings, review the above absence
-and reporting rules, then sequence the remaining F1/F2 responsibilities and F3.
+Do not mark later phases complete from this slice. Current next step: implement and independently verify common F1/F2 infrastructure, then govern a town.
 Human F0.8/F4.7/F6.5 acceptance remains explicitly outstanding.
+
+## Checkpoint 1 review contract — 29 October 2026
+
+Candidate runtime includes the causal reconstruction fix `e2f50ce` and the subsequent successor-memory transfer; see PR #3.
+These are the implemented rules submitted for independent verification.
+
+- **Creation and sources:** every existing person receives a character record.
+  The ruler starts with disclosed terrain/towns and initial political facts;
+  other living, physically placed characters observe only radius-two physical
+  facts and hear initial politics when co-located with the ruler. Away/guest/exiled
+  people without a physical banner have no invented court location. Routine town
+  and friendly-watch reports may have named settlement/watch sources; they are not
+  synthetic people with omniscient character records. Enemy observation retains
+  the friendly-observer gate. New playable campaigns start the ruler projection
+  before their first appointment.
+- **Migration:** existing character records are validated and retained verbatim.
+  A missing extension is seeded only from persisted ruler-cache facts, explicit
+  legacy appointment-known coordinates/town owners and sender memories. The clock
+  is recovered from immutable actual/cached direction payloads. Pending facts do
+  not become received facts. An existing malformed clock fails validation. Saves
+  without a ruler projection preserve their legacy disclosed-information contract;
+  first-slice reporting still begins when such a campaign appoints its first banner.
+- **Treaties:** actual legal peace takes effect immediately in authoritative action
+  and NPC checks. An appointee chooses from received treaty facts, including known
+  expiry dates. A stale attempted attack can fail the actual legality check; receipt
+  changes informed decisions, never retroactively legalizes an attack. Annual
+  political dispatches carry the ruler's received facts, not unseen world politics.
+- **Death, office and cancellation:** sent directions keep their original named
+  source and recipient/appointment, even if the issuer dies or changes office;
+  they are not forwarded to a new commander. There is no user in-flight cancellation.
+  New revision/removal/recall waits for a prior pending direction to settle.
+  A dead/dispersed recipient loses carried field funds; unreceived extra reserves
+  still held centrally return when the late direction is processed. No late order
+  revives a command. A commander who inherits ends their autonomous appointment
+  and returns remaining field authority; undelivered increases settle separately.
+  Removing a responsibility leaves a holding commander; only physical recall
+  restores direct controls. Normal source/recipient changes do not duplicate fees,
+  spending authority or already-resolved effects.
+- **Successor knowledge — court plus personal evidence:** succession settles the
+  court transaction, snapshots the physically present adult successor's existing
+  memories, and merges eligible facts by original canonical observation order.
+  Direct observations carry per-field ruler-clock anchors; receipts retain those
+  anchors. Court-derived aggregate facts retain each field's source stamp. An
+  older pending report cannot overwrite a newer memory, while a genuinely newer
+  report can update it. Legacy unanchored ties retain court data and remain
+  available as dated personal memories. Restarted clocks establish a baseline
+  above surviving anchors rather than reusing an incompatible zero clock.
+  Terrain updates merge per tile and exploration accumulates. Existing towns,
+  living known people's safe personal fields and existing enemy sightings can
+  update without reading current distant truth. Life-status changes and previously
+  unknown forces remain explicit partial contacts in the received-memory surface;
+  no AP, troop mix, death cause or replacement commander is invented to fill a
+  simulation-shaped cache. Personal and court records are combined without
+  silently erasing either account. The snapshot and ordering survive reload;
+  repeating the transfer cannot duplicate rewards, actions or effects. A local
+  eyewitness refresh immediately confirms the returned ruler’s present position
+  and nearby conditions, without reading distant world truth.
+- **Urgency:** ordinary direction courier fee is zero, costs one court decision,
+  and uses the disclosed local/one-year/two-year estimate. Urgent directions cost
+  ten actual gold plus court and any new reserve, all atomically on successful
+  dispatch. They arrive this year at the next shared step; sending grants no AP
+  or immediate delivery. Paid accounts remain five ordinary/ten urgent gold.
+  Delivered orders record actual received year. Fees pay for a dispatch and are
+  not refunded by later death/removal; unused field authority follows its ledger.
+- **Cards:** browser collection, campaign unlocked mirror and ruler projection
+  reconcile only received evidence; known unlocks persist to both save and profile.
+  Hidden actual counters/loadouts are not copied into the projection. A sealed
+  loadout remains persisted for that ruler and is not resealed or stacked by
+  collection reconciliation. Prior ruler loadouts remain archived after succession.
+  Card browser fixtures mark their injected setup changes as witnessed; original
+  gameplay/persistence assertions remain enabled. The paired remote-achievement
+  regression verifies no unlock before receipt, then exactly-once persistence.
+
+The shared lifecycle remains exercised by defence only. Govern/explore/campaign
+are later role checkpoints; no full F1/F2 completion is asserted. Independent
+review and green final-head CI remain merge conditions. Successor acceptance includes visible inherited facts and partial contacts, not merely retention of raw save records.
+
+The independent rejection of `0a84326` added two explicit regression gates. Every
+pending report must pass semantic value validation before import can replace
+progress, and complete report delivery must retain a reloadable ruler cache.
+Court partial contacts accumulate across subsequent legitimate accessions, not
+only the first handover. Original field dates/sources and canonical ordering must
+survive conflicting successor memories, absent sightings and reload (including
+omitted optional character records). Green automation at the rejected head is
+historical evidence only; the replacement head requires independent re-review.
+
+The `9258145` re-review added remote faction transitions and out-of-order evidence
+as merge gates. Complete last-known entities must remain coherent when a distant
+commander revolts. Physical rebel commands establish location; loss of a friendly
+army never implies court presence. A received partial field update for an unknown
+entity remains dated incomplete court evidence until a complete base is received.
+It cannot fabricate mandatory fields or establish presence after confirmed deletion.
+Receipt dates and sources survive report pruning, reload and accession. Empty visible
+coordinates refute only that position; they reveal no hidden destination and do not
+invalidate a retained complete record or its appointment dependencies. Old-location
+and different-location delayed reports must respect this distinction. The exact
+portable/mobile reproductions and all earlier corruption and succession cases must
+pass on the next frozen head, followed by fresh CI and independent re-review.
+
+The `410c45a` presence regression adds a distinction between employment and travel:
+a Commander appointed at court before recruiting an army is present and remains an
+eligible adult heir. Explicit travel/foreign-court/exile, physical friendly/rebel
+commands and received evidence of a disproved banner position determine absence;
+the title alone does not. The table-driven presence matrix must verify readiness,
+reload and actual ruler-death succession for court, away, hostile, departed,
+foreign-court custody, deceased and returning cases. Actual mobile controls must
+retain prepared succession and Return to court after an unraised Commander
+appointment, and a real fatal battle must transfer to that available heir. Earlier
+remote-revolt/partial-report, malformed-import, repeated-succession and budget gates
+remain required. This correction adds no regency, captivity or calendar system.
+
+The `3d0c857` legacy-action finding adds shared manual heirloom authority as a gate:
+ordinary transfer, succession settlement and petition response must all reject a
+distant/unavailable recipient or holder before charging court, changing leadership,
+history, ownership, agreements or claimant state. Their additional context rules
+and successful local costs/effects remain intact. Equivalent ceremonial title and
+recognition concessions cannot bypass personal presence; the council's named heir
+must also be present. UI explanations use received knowledge and real actions
+revalidate actual authority. Automatic death/succession inheritance retains its
+existing lifecycle rules. The public-action distant fixture, all three mobile menu
+rejections and successful once-only local transfers/reload must pass alongside every
+earlier finding before fresh CI and independent review can permit merge.

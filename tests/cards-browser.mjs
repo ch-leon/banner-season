@@ -1,5 +1,6 @@
 import {seedRegressionPreferences,afterReload,closeCampaignDialogs,newCampaign,collection,openPanel,revealAction} from './campaign-navigation.mjs';
 import assert from 'node:assert/strict';
+import * as E from '../dist/engine.mjs';
 import {readFile, writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
@@ -21,7 +22,7 @@ async function action(name,id){let q=`[data-action="${name}"]`;if(id!==undefined
 async function close(){await closeCampaignDialogs(page)}
 async function cards(){await close();await collection(page)}
 async function engineInfo(){return page.evaluate(async k=>{const E=await import('./engine.mjs');const s=JSON.parse(localStorage.getItem(k));return {loadout:E.loadoutInfo(s),modifiers:E.cardModifiers(s),ambition:E.cardAmbitionProgress(s),catalog:E.CARD_CATALOG,limits:E.CARD_LIMITS}},GAME)}
-async function replaceCampaign(fn){const s=await state();fn(s);await page.evaluate(({k,s})=>localStorage.setItem(k,JSON.stringify(s)),{k:GAME,s});await page.reload();await afterReload(page);return s}
+async function replaceCampaign(fn){const s=await state();E.observe(s,()=>fn(s),{remote:false});E.migrate(s);await page.evaluate(({k,s})=>localStorage.setItem(k,JSON.stringify(s)),{k:GAME,s});await page.reload();await afterReload(page);return s}
 async function idle(){await page.waitForFunction(()=>!document.querySelector('#phase').textContent.includes('moving'))}
 
 await page.goto(BASE,{waitUntil:'networkidle'});await newCampaign(page);
@@ -177,6 +178,7 @@ await test('malformed card evidence import is rejected without changing campaign
   await close();const before=await state(),beforeProfile=await profile();
   const bad={...structuredClone(before),legacyProfile:structuredClone(beforeProfile)};bad.legacyProfile.discoveries[bad.legacyProfile.unlocked[0]].year=-1;
   await page.locator('#import-file').setInputFiles({name:'bad-card-evidence.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
+  await page.waitForFunction(()=>document.getElementById('dialog-title')?.textContent==='Could not import that save');
   assert.equal(await page.locator('#dialog-title').innerText(),'Could not import that save');
   assert.deepEqual(await state(),before);assert.deepEqual(await profile(),beforeProfile);await close();
 });

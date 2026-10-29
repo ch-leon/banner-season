@@ -106,7 +106,7 @@ if (s.legacyProfile) {
 }
 
 function syncCards(notify = true) {
-  const result = E.reconcileCards(E.knowledgeView(s), cardProfile);
+  const result = E.reconcileReceivedCards(s, cardProfile);
   cardProfile = result.profile;
   if (notify && result.unlocked.length) {
     const unique = new Map(unlockNotices.map(card => [card.id, card]));
@@ -275,11 +275,10 @@ function nearHome(army = currentArmy()) { return army && s.cities.some(c => c.ow
 function previewSelected() { return selectedTile && currentArmy() && !appointmentForArmy(currentArmy().id) ? E.preview(s, selectedTile.x, selectedTile.y) : null; }
 
 function render() {
-  withKnowledge(renderKnown);save();
+  syncCards();withKnowledge(renderKnown);save();
 }
 function withKnowledge(fn,...args){const actual=s;s=E.knowledgeView(actual);try{return fn(...args);}finally{s=actual;}}
 function renderKnown() {
-  syncCards();
   renderCardNotices();
   const ruler = E.ruler(s);
   const army = currentArmy();
@@ -434,10 +433,13 @@ function appointmentDialog(personId) {
   const estimate=E.directionEstimate(s,personId),cost=directionPrice(estimate);
   const knownGold=s.gold,knownCourt=s.court;
   const locked=busy||isEnded()||Boolean(pending)||!army||personId===s.ruler||Boolean(a&&!['active','holding'].includes(a.status));
-  const form=`<div class="form-grid"><label>Town to defend<select id="defence-town" ${locked?'disabled':''}>${towns.map(c=>`<option value="${esc(c.id)}" ${c.id===a?.cityId?'selected':''}>${esc(c.name)}</option>`).join('')||'<option value="">No owned town</option>'}</select></label><label>Priority<select id="defence-priority" ${locked?'disabled':''}><option value="town" ${a?.priority!=='people'?'selected':''}>Hold the town</option><option value="people" ${a?.priority==='people'?'selected':''}>Protect the people</option></select></label><label>Acceptable risk<select id="defence-risk" ${locked?'disabled':''}>${['cautious','balanced','bold'].map(r=>`<option value="${r}" ${(a?.risk||'balanced')===r?'selected':''}>${titleCase(r)}</option>`).join('')}</select></label><label>Lifetime spending authority · gold<input id="defence-budget" type="number" min="${spent}" max="300" step="1" value="${a?.budget??Math.max(30,spent)}" ${locked?'disabled':''}><small>0–300 gold total. Funds are reserved now. Spent funds cannot be withdrawn.</small></label></div><p id="defence-price" class="fine" aria-live="polite"></p>${button(a?'Send revised direction':'Appoint town defender','submitDefence',personId,{primary:true,disabled:locked||!towns.length})}`;
+  const form=`<label><input id="direction-urgent" type="checkbox" ${busy||isEnded()||Boolean(pending)?'disabled':''}> Urgent direction · 10 gold · this year, at the next shared step</label><p id="direction-arrival" class="fine" aria-live="polite"></p><div class="form-grid"><label>Town to defend<select id="defence-town" ${locked?'disabled':''}>${towns.map(c=>`<option value="${esc(c.id)}" ${c.id===a?.cityId?'selected':''}>${esc(c.name)}</option>`).join('')||'<option value="">No owned town</option>'}</select></label><label>Priority<select id="defence-priority" ${locked?'disabled':''}><option value="town" ${a?.priority!=='people'?'selected':''}>Hold the town</option><option value="people" ${a?.priority==='people'?'selected':''}>Protect the people</option></select></label><label>Acceptable risk<select id="defence-risk" ${locked?'disabled':''}>${['cautious','balanced','bold'].map(r=>`<option value="${r}" ${(a?.risk||'balanced')===r?'selected':''}>${titleCase(r)}</option>`).join('')}</select></label><label>Lifetime spending authority · gold<input id="defence-budget" type="number" min="${spent}" max="300" step="1" value="${a?.budget??Math.max(30,spent)}" ${locked?'disabled':''}><small>0–300 gold total. Funds are reserved now. Spent funds cannot be withdrawn.</small></label></div><p id="defence-price" class="fine" aria-live="polite"></p>${button(a?'Send revised direction':'Appoint town defender','submitDefence',personId,{primary:true,disabled:locked||!towns.length})}`;
   showDialog('appointment',`${p.name} · town defence`,`${knowledgeMarkup('people',personId)}${army?knowledgeMarkup('armies',army.id):''}<p>Give a purpose and limits. The commander decides how to travel, defend, recover and use reserved funds. An absent appointed heir cannot inherit: recall them before risking the ruler.</p>${a?`<p class="badge">${esc(titleCase(a.status))} · ${esc(a.priority==='people'?'Protect people':'Hold town')} · ${esc(a.risk)} risk</p>`:''}${pending?`<p class="warning">${esc(titleCase(pending.kind))} direction sent in year ${pending.dispatchYear}. Estimated arrival: year ${pending.arrivalYear}. This is a sent instruction; arrival has not yet been confirmed.</p>`:''}<p class="fine">Estimated delivery: year ${estimate.arrivalYear}. Remote directions normally take one year, or two during disruption. Same-year delivery is processed at the next scheduled step.</p>${form}${a?`<h3>Manage this responsibility</h3><p>Removal ends the task and leaves the banner holding position under its commander. Recall asks it to return to the ruler; direct army controls return only after recall is complete.</p><p class="fine">Each direction costs ${esc(costText(cost))}, plus any additional spending reserve.</p><div class="card-actions">${button('Remove responsibility','removeDefence',a.id,{disabled:locked||knownCourt<cost.court||knownGold<cost.gold||a.status==='holding'||a.status==='recalling'})}${button(a.status==='recalling'?'Send updated recall':'Recall to ruler','recallDefence',a.id,{disabled:busy||isEnded()||Boolean(pending)||knownCourt<cost.court||knownGold<cost.gold})}</div><h3>Request an account</h3><p class="fine">An ordinary request costs 5 gold and replies normally take one year remotely. Urgent delivery costs 10 gold and arrives this year through the next scheduled step. Requests do not reveal information immediately.</p><div class="card-actions">${button('Request account · 5 gold','requestAccount',a.id,{disabled:busy||isEnded()||s.gold<5})}${button('Urgent account · 10 gold','requestAccount',a.id,{arg:'urgent',disabled:busy||isEnded()||s.gold<10})}</div>`:''}${button('Read received reports','reportsDialog','',{disabled:busy})}`,'HOUSEHOLD RESPONSIBILITY',personId);
   const update=()=>{
     const field=$('defence-budget'),submit=document.querySelector('[data-action="submitDefence"]');if(!field||!submit)return;
+    const urgent=$('direction-urgent')?.checked===true,estimate=E.directionEstimate(s,personId,{urgent}),cost=directionPrice(estimate);
+    $('direction-arrival').textContent=`Estimated arrival: Year ${estimate.arrivalYear}. Messenger: ${cost.gold} gold. Sending does not advance time.`;
+    for(const action of ['removeDefence','recallDefence']){const b=document.querySelector(`[data-action="${action}"]`);if(b)b.disabled=busy||isEnded()||Boolean(pending)||knownCourt<cost.court||knownGold<cost.gold||(action==='removeDefence'&&(a?.status==='holding'||a?.status==='recalling'));}
     const budget=Number(field.value),reserve=Math.max(0,budget-(previous?.budget||0)),gold=reserve+cost.gold;
     const valid=field.value.trim()!==''&&Number.isInteger(budget)&&budget>=Math.max(0,spent)&&budget<=300;
     const changed=!a||budget!==a.budget||$('defence-town').value!==a.cityId||$('defence-priority').value!==a.priority||$('defence-risk').value!==a.risk;
@@ -445,12 +447,39 @@ function appointmentDialog(personId) {
     submit.disabled=locked||!towns.length||!valid||!changed||knownGold<gold||knownCourt<cost.court;
     submit.title=knownGold<gold?'Insufficient treasury for the reserve and messenger.':knownCourt<cost.court?'No court decision remains.':'';
   };
-  for(const id of ['defence-budget','defence-town','defence-priority','defence-risk'])$(id)?.addEventListener('input',update);update();
+  for(const id of ['defence-budget','defence-town','defence-priority','defence-risk','direction-urgent'])$(id)?.addEventListener('input',update);update();
 }
 
+function inheritedMemoriesMarkup(){
+  const m=s.knowledge?.memories;if(!m)return '';
+  const at=(group,id)=>{
+    const o=m.observed?.[group]?.[id];if(!o)return 'Dated personal memory';
+    const sources=new Map(),labels={hp:'strength',x:'east position',y:'north position',present:'presence',id:'identity'};
+    for(const [field,evidence] of Object.entries(o.fields||{})){
+      const key=`Observed Year ${evidence.year} · ${named(evidence.source)}`;
+      const fields=sources.get(key)||[];fields.push(labels[field]||titleCase(field));sources.set(key,fields);
+    }
+    return sources.size>1?[...sources].map(([source,fields])=>`${fields.join(', ')}: ${source}`).join('; '):sources.keys().next().value||`Observed Year ${o.year} · ${named(o.source)}`;
+  };
+  const rows=(title,items,describe,group)=>items?.length?`<details class="appointment-card"><summary>${esc(title)} · ${items.length}</summary>${items.map(item=>`<p>${esc(describe(item))}<br><small>${esc(at(group,item.id||`${item.x},${item.y}`))}</small></p>`).join('')}</details>`:'';
+  return `<section id="inherited-memories"><h3>Your remembered journeys</h3><p>Dated observations preserved by the court, including memories from earlier rulers. Latest accession: Year ${m.year}. Conditions can change; contacts can remain incomplete.</p>${rows('Towns',m.towns,c=>`${c.name||c.id} · owner ${c.owner??'unknown'} · guard ${c.guard??'unknown'}`,'towns')}${rows('People',m.people,p=>`${p.name||p.id} · remembered as ${p.role||'unknown'} · age ${p.age??'unknown'} · injury ${p.injury??'unknown'}`,'people')}${rows('Forces encountered',m.enemies,e=>`${e.name||e.id} · position ${e.x+1}, ${e.y+1} · strength ${e.hp??'unknown'} · ${e.present===false?'no longer at that position; current location unknown':'composition and remaining actions unknown'}`,'enemies')}${rows('Political accounts',m.rivals,r=>`${r.name||r.id} · truce until Year ${r.truceUntil??'unknown'} · alliance until Year ${r.allianceUntil??'unknown'}`,'politics')}${rows('Received directions',m.directions,o=>`${titleCase(o.kind)} · ${o.direction?.cityId||'no named town'} · ${o.direction?.risk||'unknown'} risk · lifetime authority ${o.direction?.budget??'unknown'} gold`,'directions')}${rows('Ground observed',m.terrain,t=>`${t.x+1}, ${t.y+1} · ${t.terrain} · ${t.road?'road':'no road recorded'}`,'terrain')}</section>`;
+}
+
+function incompleteAccountsMarkup(){
+  const partial=s.knowledge?.partial||[],absences=s.knowledge?.absences||[];
+  if(!partial.length&&!absences.length)return '';
+  const contacts=partial.map(contact=>{
+    const f=contact.facts,label=f.name||({enemies:'Unidentified force',armies:'Unidentified banner',people:'Person mentioned',cities:'Town mentioned'}[contact.group]);
+    const detail=['armies','enemies'].includes(contact.group)?`Strength ${f.hp??'unknown'} · position ${Number.isInteger(f.x)&&Number.isInteger(f.y)?`${f.x+1}, ${f.y+1}`:'unknown'} · composition and remaining actions unconfirmed`:'Other details remain unconfirmed';
+    const sources=[...new Set(Object.values(contact.observed).map(o=>`Observed Year ${o.year} · ${named(o.source)}${o.receivedYear?` · received Year ${o.receivedYear}`:''}`))];
+    return `<p><strong>${esc(label)}</strong><br>${esc(detail)}<br><small>${esc(sources.join('; '))}</small></p>`;
+  }).join('');
+  const empty=absences.map(a=>`<p>${a.group==='armies'?'A household banner':'A previously seen force'} was no longer at ${a.x+1}, ${a.y+1}. This observation did not establish its next location.<br><small>Observed Year ${a.year} · eyewitness</small></p>`).join('');
+  return `<section id="incomplete-accounts"><h3>Incomplete accounts</h3><p>These dated observations do not establish every detail. An empty position does not confirm a force was destroyed.</p>${contacts}${empty}</section>`;
+}
 function reportsDialog() {
   const reports=E.reportsView(s);
-  showDialog('reports','Messages received',`<p>Only messages that have reached the ruler appear here. A report’s observation can predate its arrival.</p><div class="report-list">${[...reports].reverse().map(r=>`<article class="appointment-card" data-received-report="${esc(r.id)}"><strong>${esc(r.source?.name||E.person(s,r.source)?.name||r.source)}</strong><p>${esc(r.text)}</p><small>Event year ${r.eventYear} · dispatched year ${r.dispatchYear} · arrived year ${r.arrivalYear}</small></article>`).join('')||'<p class="fine">No remote reports have arrived yet.</p>'}</div>`,'THE RULER’S KNOWLEDGE');
+  showDialog('reports','Messages received',`<p>Only messages that have reached the ruler appear here. A report’s observation can predate its arrival.</p>${inheritedMemoriesMarkup()}${incompleteAccountsMarkup()}<div class="report-list">${[...reports].reverse().map(r=>`<article class="appointment-card" data-received-report="${esc(r.id)}"><strong>${esc(r.source?.name||E.person(s,r.source)?.name||r.source)}</strong><p>${esc(r.text)}</p><small>Event year ${r.eventYear} · dispatched year ${r.dispatchYear} · arrived year ${r.arrivalYear}</small></article>`).join('')||'<p class="fine">No remote reports have arrived yet.</p>'}</div>`,'THE RULER’S KNOWLEDGE');
 }
 function successionDialog() {
   const data=E.successionView(s);
@@ -651,8 +680,22 @@ function updatePersonControls(id) {
 function treeDialog() {
   const depth = p => { let n = 0, current = p; const seen = new Set(); while (current?.parent && !seen.has(current.id) && n < 8) { seen.add(current.id); n++; current = E.person(s, current.parent); } return n; };
   const people = [...s.people].sort((a,b) => depth(a) - depth(b) || b.age - a.age);
-  const peopleOptions = s.people.filter(p => living(p) && p.role !== 'Rebel' && p.age>=16 && !p.exiled).map(p => `<option value="${esc(p.id)}">${esc(p.name)}, ${p.age}</option>`).join('');
-  showDialog('tree', 'The House of Willow', `<p>Parents, children and the objects that connect their lives.</p><div class="tree-list">${people.map(p => `<div class="tree-node" style="--depth:${depth(p)}">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>${p.age} · ${esc(p.role)}${p.parent ? ` · child of ${esc(named(p.parent))}` : ' · founder'}${p.spouse ? ` · married to ${esc(named(p.spouse))}` : ''}</small></div>${button('Inspect', 'personDialog', p.id)}</div>`).join('')}</div><h3>Family heirlooms · carried items</h3>${s.heirlooms.map(item => `<article class="town-card"><strong>${esc(item.name)}</strong><p>Carried by ${esc(named(item.holderId))} · ${esc(typeof item.bonus === 'object' ? Object.entries(item.bonus).map(([k,v]) => `${titleCase(k)} +${v}`).join(', ') : item.bonus)}</p><p class="fine">${esc(item.history.map(h => typeof h === 'string' ? h : h.text).join(' · '))}</p><div class="form-grid"><label>Pass to<select id="heirloom-${esc(item.id)}">${peopleOptions}</select></label>${button('Pass heirloom · 1 court', 'heirloomSelected', item.id, { disabled: busy || isEnded() || s.court < 1 })}</div></article>`).join('') || '<p class="fine">An expedition may uncover a keepsake worth passing on.</p>'}<h3>Memorials</h3>${s.memorials.map(m => `<p>${esc(typeof m === 'string' ? m : m.name || m.text || `In memory of ${named(m.personId)}`)}</p>`).join('') || '<p class="fine">Fallen family members can be honoured from their character page.</p>'}`, 'GENERATIONS & LEGACY');
+  const candidates = s.people.filter(p => living(p) && p.role !== 'Rebel' && p.age>=16 && !p.exiled);
+  const heirlooms = s.heirlooms.map(item => {
+    const selected = $(`heirloom-${item.id}`)?.value || candidates[0]?.id || '';
+    const info = familyInfo('transferHeirloom', item.id, selected);
+    const options = candidates.map(p => `<option value="${esc(p.id)}" ${p.id===selected?'selected':''}>${esc(p.name)}, ${p.age}</option>`).join('');
+    return `<article class="town-card"><strong>${esc(item.name)}</strong><p>Carried by ${esc(named(item.holderId))} · ${esc(typeof item.bonus === 'object' ? Object.entries(item.bonus).map(([k,v]) => `${titleCase(k)} +${v}`).join(', ') : item.bonus)}</p><p class="fine">${esc(item.history.map(h => typeof h === 'string' ? h : h.text).join(' · '))}</p><div class="form-grid"><label>Pass to<select id="heirloom-${esc(item.id)}">${options}</select></label>${button('Pass heirloom · 1 court', 'heirloomSelected', item.id, {disabled:busy||!info.allowed,reason:info.reason})}</div><p class="fine" id="heirloom-reason-${esc(item.id)}">${esc(info.reason)}</p></article>`;
+  }).join('');
+  showDialog('tree', 'The House of Willow', `<p>Parents, children and the objects that connect their lives.</p><div class="tree-list">${people.map(p => `<div class="tree-node" style="--depth:${depth(p)}">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>${p.age} · ${esc(p.role)}${p.parent ? ` · child of ${esc(named(p.parent))}` : ' · founder'}${p.spouse ? ` · married to ${esc(named(p.spouse))}` : ''}</small></div>${button('Inspect', 'personDialog', p.id)}</div>`).join('')}</div><h3>Family heirlooms · carried items</h3>${heirlooms || '<p class="fine">An expedition may uncover a keepsake worth passing on.</p>'}<h3>Memorials</h3>${s.memorials.map(m => `<p>${esc(typeof m === 'string' ? m : m.name || m.text || `In memory of ${named(m.personId)}`)}</p>`).join('') || '<p class="fine">Fallen family members can be honoured from their character page.</p>'}`, 'GENERATIONS & LEGACY');
+  for(const item of s.heirlooms){
+    const select=$(`heirloom-${item.id}`),control=select?.closest('article')?.querySelector('[data-action="heirloomSelected"]');
+    if(!select||!control)continue;
+    select.addEventListener('change',()=>{
+      const info=familyInfo('transferHeirloom',item.id,select.value);
+      control.disabled=busy||!info.allowed;control.title=info.reason;$(`heirloom-reason-${item.id}`).textContent=info.reason;
+    });
+  }
 }
 
 function armyDialog() {
@@ -832,13 +875,13 @@ async function handleAction(action, id, rawArg) {
     case 'appointmentDialog': appointmentDialog(id);return;
     case 'reportsDialog': reportsDialog();return;
     case 'submitDefence': {
-      const budget=Number($('defence-budget')?.value),cityId=$('defence-town')?.value,priority=$('defence-priority')?.value,risk=$('defence-risk')?.value;
+      const urgent=$('direction-urgent')?.checked===true,budget=Number($('defence-budget')?.value),cityId=$('defence-town')?.value,priority=$('defence-priority')?.value,risk=$('defence-risk')?.value;
       const a=appointmentForPerson(id);
       if(!Number.isInteger(budget)||budget<Math.max(0,a?.spent||0)||budget>300||!cityId||!['town','people'].includes(priority)||!['cautious','balanced','bold'].includes(risk)){feedback('Choose an owned town and a whole-gold lifetime budget from the amount already spent up to 300.');return;}
-      await mutate(()=>a?E.reviseDefence(s,a.id,{cityId,priority,risk,budget}):E.issueDefence(s,id,cityId,{priority,risk,budget}));return;
+      await mutate(()=>a?E.reviseDefence(s,a.id,{cityId,priority,risk,budget,urgent}):E.issueDefence(s,id,cityId,{priority,risk,budget,urgent}));return;
     }
-    case 'removeDefence': await mutate(()=>E.removeDefence(s,id,false));return;
-    case 'recallDefence': await mutate(()=>E.removeDefence(s,id,true));return;
+    case 'removeDefence': {const urgent=$('direction-urgent')?.checked===true;await mutate(()=>E.removeDefence(s,id,false,{urgent}));return;}
+    case 'recallDefence': {const urgent=$('direction-urgent')?.checked===true;await mutate(()=>E.removeDefence(s,id,true,{urgent}));return;}
     case 'requestAccount': if(await mutate(()=>E.requestAccount(s,id,arg==='urgent')))feedback('Account request sent. The reply will appear only after it arrives; advance the shared schedule to dispatch it.');return;
     case 'waitSchedule': await mutate(()=>E.scheduleStep(s,{wait:true}));return;
     case 'continue': if(hasCampaign()){shell.closeAll();closeDialog({restore:false});render();if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();}return;
@@ -862,7 +905,7 @@ async function handleAction(action, id, rawArg) {
     case 'openNotice': openLinkedNotice(id,false);return;
     case 'focusNotice': openLinkedNotice(id,true);return;
     case 'offerSettlement': {const info=E.settlementActionInfo(E.knowledgeView(s),id,arg?.kind,arg?.targetId||null);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.offerSettlement(s,id,arg.kind,arg.targetId||null));return;}
-    case 'answerDemand': await mutate(()=>E.answerDemand(s,id));return;
+    case 'answerDemand': {const info=E.claimantView(E.knowledgeView(s),id)?.answerInfo;if(!info?.allowed){feedback(info?.reason||'This claim cannot be answered right now.');return;}await mutate(()=>E.answerDemand(s,id));return;}
     case 'choosePersonalGoal': {const info=E.personalGoalActionInfo(E.knowledgeView(s),id,arg);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.choosePersonalGoal(s,id,arg));return;}
     case 'claimPersonalGoal': await mutate(()=>E.claimPersonalGoal(s,id));return;
     case 'cityDialog': cityDialog(id); return;
@@ -895,6 +938,7 @@ async function handleAction(action, id, rawArg) {
       if (busy) return;
       syncCards();persistProfile();
       s=E.fresh({mapSize:Number($('setup-map-size').value),scenario:$('setup-scenario').value,difficulty:$('setup-difficulty').value,ambition:$('setup-ambition').value,actions:Number($('setup-actions').value),lifespan:Number($('setup-lifespan').value),fog:$('setup-fog').checked});
+      E.startKnowledge(s);
       view?.reset();firstVisit=false; saveBlocked=false; selectedTile=null; activeTab='household'; zoom=1; lastFeedback='A new household begins. Your legacy collection is preserved.';draftRuler=null;inheritanceRuler=s.ruler;inheritancePrompt=true;unlockNotices=[];closeDialog({restore:false});render();cardsDialog();return;
     }
     case 'chooseHeir': await mutate(()=>E.chooseHeir(s,id)); return;
@@ -908,7 +952,7 @@ async function handleAction(action, id, rawArg) {
     case 'memorial': await mutate(()=>E.memorial(s,id)); return;
     case 'educationSelected': await mutate(()=>E.educate(s,id,$('education-choice').value),{learning:{kind:'learning',title:`${p?.name||'A child'} begins a new lesson`,description:'A new education will shape their coming years.'}}); return;
     case 'roleSelected': await mutate(()=>E.assignRole(s,id,$('role-choice').value,$('role-city').value||null)); return;
-    case 'heirloomSelected': await mutate(()=>E.transferHeirloom(s,id,$(`heirloom-${id}`).value)); return;
+    case 'heirloomSelected': {const recipient=$(`heirloom-${id}`).value,info=familyInfo('transferHeirloom',id,recipient);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.transferHeirloom(s,id,recipient));return;}
     case 'setTroops': await mutate(()=>E.setTroops(s,id,arg)); return;
     case 'retreatSelected': await mutate(()=>E.setRetreat(s,id,Number($('retreat-threshold').value))); return;
     case 'recruitSelected': await mutate(()=>E.recruitArmy(s,$('recruit-person').value,$('recruit-city').value),{close:true}); return;
@@ -953,7 +997,7 @@ eventDialog=((read)=>(...args)=>withKnowledge(read,...args))(eventDialog);
 yearDialog=((read)=>(...args)=>withKnowledge(read,...args))(yearDialog);
 summaryDialog=((read)=>(...args)=>withKnowledge(read,...args))(summaryDialog);
 campaignDialog=((read)=>(...args)=>withKnowledge(read,...args))(campaignDialog);
-cardsDialog=((read)=>(...args)=>withKnowledge(read,...args))(cardsDialog);
+cardsDialog=((read)=>(...args)=>{syncCards();return withKnowledge(read,...args)})(cardsDialog);
 renderCardNotices=((read)=>(...args)=>withKnowledge(read,...args))(renderCardNotices);
 $('map').addEventListener('click',event=>{
   const tile=event.target.closest('[data-x][data-y]'),army=event.target.closest('[data-army]');

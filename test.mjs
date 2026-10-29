@@ -18,3 +18,11 @@ import './tests/knowledge.test.mjs';
 import './tests/appointment-budget-regression.test.mjs';
 import './tests/sender-knowledge-regression.test.mjs';
 import './tests/annual-knowledge-regression.test.mjs';
+
+import './tests/common-character-knowledge.test.mjs';
+import './tests/common-authority.test.mjs';
+import './tests/common-infrastructure.test.mjs';
+import './tests/partial-report-regression.test.mjs';
+import './tests/remote-revolt-regression.test.mjs';
+import './tests/presence-regression.test.mjs';
+import './tests/heirloom-authority-regression.test.mjs';
