@@ -2,6 +2,8 @@ name: Verify
 
 on:
   pull_request:
+    # A base-branch edit must test the new merge result before integration.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [main]
 

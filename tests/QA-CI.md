@@ -1,7 +1,9 @@
 # Continuous verification and integration
 
-The `Verify` GitHub Actions workflow runs on pull requests (including drafts and
-stacked branches) and pushes to `main`. There are no deployment events or steps.
+The `Verify` GitHub Actions workflow runs on pull requests (including drafts,
+stacked branches and base-branch/metadata edits) and pushes to `main`. Retargeting
+a PR therefore starts a fresh run against its new merge result. There are no
+deployment events or steps.
 The token has only `contents: read`, checkout credentials are not persisted, and
 no repository secrets are required. All actions are pinned to verified commit
 SHAs. CI uses Ubuntu 24.04, Node 24.19.0, locked Playwright 1.64.1 / pngjs 7.0.0,
