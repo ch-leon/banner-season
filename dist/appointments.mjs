@@ -1,4 +1,5 @@
 import {distance, person, uid} from './core.mjs';
+import {captureCharacterDispatch, characterKnowledgeView, knowledgeView, observeCharacterKnowledge, receiveCharacterDirection, validateCharacterDispatch} from './knowledge.mjs';
 
 const PRIORITIES = ['town', 'people'];
 const RISKS = ['cautious', 'balanced', 'bold'];
@@ -39,6 +40,12 @@ export function ensureAppointments(s, {validate = false} = {}) {
     const a = d.items.find(a => a.id === o?.appointmentId);
     if (!object(o) || typeof o.id !== 'string' || !o.id || orderIds.has(o.id) || !a || !KINDS.includes(o.kind) || !['pending','delivered'].includes(o.status) || !date(o.eventYear) || !date(o.dispatchYear) || o.eventYear > o.dispatchYear || !integer(o.arrivalYear) || o.arrivalYear < o.dispatchYear || o.arrivalYear > o.dispatchYear + 2 || !people.has(o.source) || !money(o.reserved) || !object(o.direction) || !PRIORITIES.includes(o.direction.priority) || !RISKS.includes(o.direction.risk) || !money(o.direction.budget) || !cities.has(o.direction.cityId)) fail();
     if (o.kind==='recall' ? !recallTarget(o.recallTarget) : o.recallTarget !== undefined) fail();
+    if (o.urgent !== undefined && typeof o.urgent !== 'boolean' || o.courierCost !== undefined && o.courierCost !== (o.urgent ? 10 : 0) || o.urgent === true && (o.courierCost !== 10 || o.arrivalYear !== o.dispatchYear)) fail();
+    if (o.receivedYear !== undefined && (o.status !== 'delivered' || !date(o.receivedYear) || o.receivedYear < o.arrivalYear)) fail();
+    if (o.intelligence !== undefined) {
+      validateCharacterDispatch(s,o.intelligence);
+      if(o.intelligence.source !== o.source || o.intelligence.dispatchYear !== o.dispatchYear)fail();
+    }
     if (o.budgetAtDispatch !== undefined && !money(o.budgetAtDispatch)) fail();
     if (o.status === 'pending') {
       // Spending continues under the old authority in transit. A reduction can
@@ -58,13 +65,15 @@ export function appointmentFor(s, armyId) {
 }
 const pendingFor = (s,id) => s.appointments.orders.some(o => o.appointmentId === id && o.status === 'pending');
 function delivery(s, options) {
-  const arrivalYear = options.arrivalYear ?? s.year, source = options.source ?? s.ruler;
-  return integer(arrivalYear) && arrivalYear >= s.year && arrivalYear <= s.year + 2 && person(s,source) ? {arrivalYear,source} : null;
+  if(options.urgent !== undefined && typeof options.urgent !== 'boolean')return null;
+  const urgent=options.urgent===true,arrivalYear=urgent?s.year:options.arrivalYear??s.year,source=options.source??s.ruler;
+  return integer(arrivalYear) && arrivalYear >= s.year && arrivalYear <= s.year + 2 && person(s,source) ? {arrivalYear,source,urgent,courierCost:urgent?10:0} : null;
 }
 function direction(a, options) {
   const d = {priority: options.priority ?? a.priority, risk: options.risk ?? a.risk, budget: options.budget ?? a.budget, cityId: options.cityId ?? a.cityId};
   return PRIORITIES.includes(d.priority) && RISKS.includes(d.risk) && money(d.budget) && d.budget >= a.spent ? d : null;
 }
+const knownTownOwner=(s,source,city)=>s.characterKnowledge?(source===s.ruler&&s.knowledge?.state?knowledgeView(s).cities:characterKnowledgeView(s,source).towns).find(c=>c.id===city.id)?.owner:city.owner;
 function queue(s,a,kind,d,deliveryInfo,reserved=0) {
   const orders=s.appointments.orders;
   if (orders.length >= MAX_ORDERS) {
@@ -72,7 +81,7 @@ function queue(s,a,kind,d,deliveryInfo,reserved=0) {
     if(i<0)return false;
     orders.splice(i,1);
   }
-  orders.push({id:uid(s,'direction'),appointmentId:a.id,kind,status:'pending',eventYear:s.year,dispatchYear:s.year,...deliveryInfo,direction:{...d},budgetAtDispatch:a.budget,reserved,...(kind==='recall'?{recallTarget:recallDestination(s)}:{})});
+  orders.push({id:uid(s,'direction'),appointmentId:a.id,kind,status:'pending',eventYear:s.year,dispatchYear:s.year,...deliveryInfo,direction:{...d},budgetAtDispatch:a.budget,reserved,...(s.characterKnowledge?{intelligence:captureCharacterDispatch(s,deliveryInfo.source)}:{}),...(kind==='recall'?{recallTarget:recallDestination(s)}:{})});
   return true;
 }
 
@@ -83,16 +92,17 @@ export function appointDefender(s, personId, cityId, options = {}) {
   const old=s.appointments?.items?.find(a=>a.armyId===army?.id);
   const a=old || {priority:'town',risk:'balanced',budget:0,spent:0};
   const d=direction(a,{budget:old ? old.budget : 30,...options,cityId}),info=delivery(s,options);
-  if(!available(p) || personId===s.ruler || !army || army.hp<=0 || !city || city.owner!=='you' || !d || !info || old && (old.status!=='ended' || pendingFor(s,old.id)) || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))return false;
+  if(!available(p) || personId===s.ruler || !army || army.hp<=0 || !city || !d || !info || knownTownOwner(s,info.source,city)!=='you' || old && (old.status!=='ended' || pendingFor(s,old.id)) || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))return false;
   const needed=d.budget-a.spent;
-  if(!Number.isFinite(s.gold) || s.gold<needed)return false;
+  if(!Number.isFinite(s.gold) || s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
   if(!old && domain.items.length>=MAX_ITEMS || domain.orders.length>=MAX_ORDERS && !domain.orders.some(o=>o.status==='delivered'))return false;
   const item=old || {id:uid(s,'appointment'),armyId:army.id,personId,kind:'defend',createdYear:s.year,history:[]};
-  const shared=s.settings?.fog===false ? (s.map || []).map(key) : (s.explored || []);
-  Object.assign(item,{...d,funds:needed,spent:a.spent,status:'pending',updatedYear:s.year,known:[...new Set(shared)],towns:(s.cities||[]).filter(c=>c.owner==='you' || shared.includes(key(c))).map(c=>({id:c.id,owner:c.owner}))});
+  const known=s.characterKnowledge?characterKnowledgeView(s,personId):null;
+  const shared=known?known.terrain.map(key):s.settings?.fog===false ? (s.map || []).map(key) : (s.explored || []);
+  Object.assign(item,{...d,funds:needed,spent:a.spent,status:'pending',updatedYear:s.year,known:[...new Set(shared)],towns:(known?known.towns:(s.cities||[]).filter(c=>c.owner==='you' || shared.includes(key(c)))).map(c=>({id:c.id,owner:c.owner}))});
   if(!old)domain.items.push(item);
-  s.gold-=needed;
+  s.gold-=needed+info.courierCost;
   queue(s,item,'appoint',d,info);
   return true;
 }
@@ -101,10 +111,10 @@ export function reviseAppointment(s,id,options={}) {
   const a=s.appointments?.items?.find(a=>a.id===id),info=delivery(s,options);
   if(s.campaign?.ended || !a || !['active','holding'].includes(a.status) || pendingFor(s,id) || !info)return false;
   const d=direction(a,options),city=(s.cities||[]).find(c=>c.id===d?.cityId);
-  if(!d || !city || city.owner!=='you' || Object.keys(d).every(k=>d[k]===a[k]))return false;
+  if(!d || !city || knownTownOwner(s,info.source,city)!=='you' || Object.keys(d).every(k=>d[k]===a[k]))return false;
   const reserved=Math.max(0,d.budget-a.budget);
-  if(s.gold<reserved || !queue(s,a,'revise',d,info,reserved))return false;
-  s.gold-=reserved;
+  if(!Number.isFinite(s.gold) || s.gold<reserved+info.courierCost || !queue(s,a,'revise',d,info,reserved))return false;
+  s.gold-=reserved+info.courierCost;
   return true;
 }
 
@@ -113,7 +123,8 @@ function recallDestination(s) { const a=(s.armies||[]).find(a=>a.leaderId===s.ru
 export function endAppointment(s,id,recall=false,options={}) {
   const a=s.appointments?.items?.find(a=>a.id===id),info=delivery(s,options);
   if(s.campaign?.ended || !a || !['active','holding',...(recall?['recalling']:[])].includes(a.status) || pendingFor(s,id) || !info || !recall && a.status==='holding' || recall && (!recallDestination(s) || a.status==='recalling' && key(a.recallTarget)===key(recallDestination(s))))return false;
-  return queue(s,a,recall?'recall':'remove',direction(a,{}),info);
+  if(!Number.isFinite(s.gold) || s.gold<info.courierCost || !queue(s,a,recall?'recall':'remove',direction(a,{}),info))return false;
+  s.gold-=info.courierCost;return true;
 }
 function record(s,a,action,outcome,reason,result='',ap=0,cost=0) {
   const r={year:s.year,action,outcome,reason,result,ap,cost};
@@ -139,7 +150,7 @@ function endUnavailableCommand(s,a) {
 export function applyAppointmentOrder(s,order) {
   const o=s.appointments?.orders?.find(o=>o.id===order?.id),a=s.appointments?.items?.find(a=>a.id===o?.appointmentId);
   if(s.campaign?.ended || !o || !a || o.status!=='pending' || o.arrivalYear>s.year)return false;
-  o.status='delivered';
+  o.status='delivered';o.receivedYear=s.year;
   // A late courier cannot revive a dead, dispersed or inherited command. Only
   // the extra reserve still held centrally returns; lost field cash stays spent.
   if(live(a))endUnavailableCommand(s,a);
@@ -157,30 +168,36 @@ export function applyAppointmentOrder(s,order) {
   } else if(o.kind==='remove') { a.status='holding';refund(s,a); }
   else {a.status='recalling';a.recallTarget={...o.recallTarget};}
   o.reserved=0;
+  if(s.characterKnowledge){
+    receiveCharacterDirection(s,a.personId,o);
+    const known=characterKnowledgeView(s,a.personId);
+    a.known=[...new Set(known.terrain.map(key))];a.towns=known.towns.map(c=>({id:c.id,owner:c.owner}));
+  }
   record(s,a,'order','direction',`${o.kind === 'appoint' ? 'Defence responsibility' : o.kind === 'revise' ? 'Revised direction' : o.kind === 'remove' ? 'Removal: hold position until recalled' : 'Recall to the ruler'} delivered from ${person(s,o.source)?.name || o.source}.`,['appoint','revise'].includes(o.kind) && a.spent>o.direction.budget?`Requested lifetime budget ${o.direction.budget}; ${a.spent} already consumed under the previous authority. No field funds remain.`:'');
   return true;
 }
 function observe(s,a,army) {
+  if(s.characterKnowledge)observeCharacterKnowledge(s,a.personId);
   const known=new Set(a.known);
   for(const t of s.map || [])if(distance(t,army)<=2)known.add(key(t));
   a.known=[...known];
   for(const city of s.cities||[])if(distance(city,army)<=2){const old=a.towns.find(t=>t.id===city.id);if(old)old.owner=city.owner;else a.towns.push({id:city.id,owner:city.owner});}
 }
-function peaceful(s,e) { const r=(s.rivals||[]).find(r=>r.id===e.faction);return r && (r.truceUntil>=s.year || r.allied===true || r.alliance===true); }
-function passable(s,a,army,p,enemies,allowEnemy=false) {
+function peaceful(s,e,known) { const r=(known?known.rivals:s.rivals||[]).find(r=>r.id===e.faction);return r && (r.truceUntil>=s.year || r.allianceUntil>=s.year || r.allied===true || r.alliance===true); }
+function passable(s,a,army,p,enemies,known=null) {
   if(!a.known.includes(key(p)))return false;
-  const t=(s.map||[]).find(t=>key(t)===key(p));
+  const t=(known?known.terrain:s.map||[]).find(t=>key(t)===key(p));
   if(!t || ['mountain','water'].includes(t.terrain) || (s.armies||[]).some(b=>b.id!==army.id && b.hp>0 && distance(b,army)<=2 && key(b)===key(p)))return false;
   const city=(s.cities||[]).find(c=>key(c)===key(p));
   const owner=city && a.towns.find(t=>t.id===city.id)?.owner;
   if(owner && owner!=='you')return false;
-  return allowEnemy || !enemies.some(e=>key(e)===key(p));
+  return !enemies.some(e=>key(e)===key(p));
 }
-function route(s,a,army,target,enemies,hooks) {
+function route(s,a,army,target,enemies,hooks,known) {
   if(hooks.route) {
     const supplied=hooks.route(s,army,target,[...a.known]);
     const next=supplied?.[0];
-    return next && distance(army,next)===1 && passable(s,a,army,next,enemies) ? next : null;
+    return next && distance(army,next)===1 && passable(s,a,army,next,enemies,known) ? next : null;
   }
   let reached=null;
   const q=[{x:army.x,y:army.y}],prev=new Map([[key(army),null]]),byKey=new Map(q.map(p=>[key(p),p]));
@@ -188,7 +205,7 @@ function route(s,a,army,target,enemies,hooks) {
     const p=q.shift();if(distance(p,target)<=1){reached=p;break;}
     for(const d of DIRECTIONS) {
       const n={x:p.x+d.x,y:p.y+d.y},k=key(n);
-      if(prev.has(k) || !passable(s,a,army,n,enemies))continue;
+      if(prev.has(k) || !passable(s,a,army,n,enemies,known))continue;
       prev.set(k,key(p));byKey.set(k,n);q.push(n);
     }
   }
@@ -201,7 +218,7 @@ function act(s,a,army,hooks,kind,outcome,reason,callback,cost=0) {
   const before=hooks.beforeAction?.(s,a),ap=army.ap;
   const ok=callback ? callback() === true : true;
   // Failed actions and waiting still consume time; successful engine actions retain their real cost.
-  if(army.ap>=ap)army.ap=Math.max(0,ap-1);
+  army.ap=Number.isInteger(army.ap)?Math.max(0,Math.min(army.ap,ap-1)):Math.max(0,ap-1);
   if(ok && cost){a.funds-=cost;a.spent+=cost;}
   const r=record(s,a,ok?kind:'wait',ok?outcome:'inability',reason,ok ? `${kind} completed.` : 'The action could not be carried out.',Math.max(1,ap-army.ap),ok?cost:0);
   hooks.onAction?.(s,r,a,before);
@@ -234,13 +251,14 @@ export function appointmentStep(s,hooks={}) {
     try{
     const p=person(s,a.personId),army=command(s,a);
     if(endUnavailableCommand(s,a) || a.status==='pending')continue;
-    if(army.ap<=0 || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))continue;
+    if(!integer(army.ap,100) || army.ap<=0 || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))continue;
     observe(s,a,army);
+    const known=s.characterKnowledge?characterKnowledgeView(s,a.personId):null;
     const enemies=(s.enemies||[]).filter(e=>e.hp>0 && distance(e,army)<=2).sort((x,y)=>distance(x,army)-distance(y,army) || x.id.localeCompare(y.id));
-    const hostile=enemies.filter(e=>!peaceful(s,e)),threat=hostile[0],city=(s.cities||[]).find(c=>c.id===a.cityId);
+    const hostile=enemies.filter(e=>!peaceful(s,e,known)),threat=hostile[0],city=(s.cities||[]).find(c=>c.id===a.cityId);
     const home=targetHome(s,army,a),nearHome=home && distance(home,army)<=1;
     const perform=(...args)=>actions.push(act(s,a,army,hooks,...args));
-    const travel=(target,kind,reason)=>{const next=target && route(s,a,army,target,enemies,hooks);perform(kind,next?'adaptation':'inability',next?reason:'No traversable route through the commander’s known map.',next?()=>hooks.move?.(s,army,next.x,next.y):()=>false);};
+    const travel=(target,kind,reason)=>{const next=target && route(s,a,army,target,enemies,hooks,known);perform(kind,next?'adaptation':'inability',next?reason:'No traversable route through the commander’s known map.',next?()=>hooks.move?.(s,army,next.x,next.y):()=>false);};
     if(a.status==='recalling') {
       const rulerArmy=(s.armies||[]).find(b=>b.leaderId===s.ruler);
       if(rulerArmy && distance(a.recallTarget,army)<=1 && distance(rulerArmy,army)<=1){a.status='ended';refund(s,a);perform('end','progress','Reached the ruler; the recalled banner is released.');}
@@ -258,7 +276,7 @@ export function appointmentStep(s,hooks={}) {
       const judgement=riskJudgement(p,a,army,threat),bond=p.bonds?.[s.ruler]||0;
       const refusal=p.resentment>=70 && bond<0 && a.risk==='bold' && !judgement.safe;
       if(refusal || !judgement.safe || a.priority==='people' && army.hp<45) {
-        const candidates=DIRECTIONS.map(d=>({x:army.x+d.x,y:army.y+d.y})).filter(t=>passable(s,a,army,t,enemies)).sort((x,y)=>distance(y,threat)-distance(x,threat) || (home?distance(x,home)-distance(y,home):0) || key(x).localeCompare(key(y)));
+        const candidates=DIRECTIONS.map(d=>({x:army.x+d.x,y:army.y+d.y})).filter(t=>passable(s,a,army,t,enemies,known)).sort((x,y)=>distance(y,threat)-distance(x,threat) || (home?distance(x,home)-distance(y,home):0) || key(x).localeCompare(key(y)));
         const next=candidates.find(t=>distance(t,threat)>distance(army,threat));
         const reason=refusal?`Refuses a dangerous bold order: resentment ${p.resentment}, bond ${bond}, opposing strength ${threat.hp} against ${army.hp}.`:`Preserves survivors: ${p.trait || 'Thoughtful'} judgement, ${a.priority} priority, ${a.risk} risk, martial/leadership ${judgement.skill}; enemy ${threat.hp}, own strength ${army.hp}.`;
         perform(next?'retreat':'wait',refusal?'refusal':'adaptation',reason,next?()=>hooks.move?.(s,army,next.x,next.y):null);continue;
