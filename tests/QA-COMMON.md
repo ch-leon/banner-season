@@ -226,6 +226,60 @@ common browser journeys pass. All 62 modules receive syntax checking. Full brows
 coverage and CI must certify the replacement head, followed by independent review;
 no prior green run certifies this correction and no human gate is closed.
 
+## Shared manual heirloom authority, 2026-10-29
+
+Independent re-review rejected `3d0c857414c406bbf18fec0779435872bd998713` for an
+in-scope, pre-existing alternative-menu bypass: ordinary heirloom transfer rejected
+a distant recipient, but succession settlement and a peaceful petition transferred
+the same physical item and leadership bonus immediately. All prior findings passed.
+
+All three manual heirloom paths now use `familyActionInfo('transferHeirloom', …)`
+before spending or changing anything. Settlement and petition retain their additional
+context checks, local costs and benefits. No courier, remote transfer or delivery
+feature is added. The family tree updates the selected recipient's availability and
+visible reason; succession options and claimant responses use the same source guard
+and display the reason. UI reads use received knowledge; actual mutations revalidate
+real presence and authority, so a stale enabled preview cannot authorize the action.
+
+The equivalent-path audit found and closed remote ceremonial-title and recognition-
+demand concessions too. The council requires its named heir and recipient present;
+all peaceful concessions require the claimant present. Existing ordinary personal
+actions (`honor`, education, role assignment, promises, marriage, recovery, manual
+heirloom transfer, memorials and claim reconciliation) continue through `pay` and
+`familyActionInfo`. Remote heir nomination remains its explicit exception, while
+succession still requires an eligible physically returned adult. Automatic heirloom
+inheritance/recovery inside validated succession and death processing remains a
+lifecycle effect, not a manual transfer menu, and retains its established behavior.
+
+The new `heirloom-authority-regression.test.mjs` covers all three manual paths with
+public-action remote recipients, unavailable recipients/holders, exhausted court
+authority, stale previews, exact local costs/bonuses/once-only history and reload.
+Rejection compares the complete campaign before/after, including when the optional
+settlement domain was omitted. Views remain pure. The distant fixture uses the
+reviewer's public actions with no injected resources, ages or positions; peaceful
+petition fixtures declare already received schema-valid claims explicitly.
+
+```sh
+node --test tests/heirloom-authority-regression.test.mjs
+node --input-type=module <<'JS'
+import * as E from './dist/engine.mjs';
+import {remoteHeirloomFixture} from './tests/heirloom-fixtures.mjs';
+const s = remoteHeirloomFixture();
+console.log({remote:E.remotePerson(s,'ren')}); // true
+console.log(E.familyActionInfo(s,'transferHeirloom','willow-standard','ren').allowed); // false
+console.log(E.settlementActionInfo(s,'ren','heirloom','willow-standard').allowed); // false
+console.log(E.offerSettlement(s,'ren','heirloom','willow-standard')); // false
+JS
+```
+
+Two common mobile journeys check all three menus' explanations, unchanged progress
+through rejection/reload, and successful local ordinary/settlement/petition handoffs
+with exactly one court decision and one leadership/history transfer. The existing
+eight common journeys remain enabled. Integrated local gates: **354 model checks,
+zero failures/skips; ten common browser journeys passing; all 64 modules receive
+syntax checking**. Full configured browser CI and independent exact-head review
+remain merge gates. No human/design gate or later role phase is closed by this fix.
+
 ## Integration findings closed before final CI
 
 The first full browser pass exposed a real persistence defect: reconciling cards

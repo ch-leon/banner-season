@@ -680,8 +680,22 @@ function updatePersonControls(id) {
 function treeDialog() {
   const depth = p => { let n = 0, current = p; const seen = new Set(); while (current?.parent && !seen.has(current.id) && n < 8) { seen.add(current.id); n++; current = E.person(s, current.parent); } return n; };
   const people = [...s.people].sort((a,b) => depth(a) - depth(b) || b.age - a.age);
-  const peopleOptions = s.people.filter(p => living(p) && p.role !== 'Rebel' && p.age>=16 && !p.exiled).map(p => `<option value="${esc(p.id)}">${esc(p.name)}, ${p.age}</option>`).join('');
-  showDialog('tree', 'The House of Willow', `<p>Parents, children and the objects that connect their lives.</p><div class="tree-list">${people.map(p => `<div class="tree-node" style="--depth:${depth(p)}">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>${p.age} · ${esc(p.role)}${p.parent ? ` · child of ${esc(named(p.parent))}` : ' · founder'}${p.spouse ? ` · married to ${esc(named(p.spouse))}` : ''}</small></div>${button('Inspect', 'personDialog', p.id)}</div>`).join('')}</div><h3>Family heirlooms · carried items</h3>${s.heirlooms.map(item => `<article class="town-card"><strong>${esc(item.name)}</strong><p>Carried by ${esc(named(item.holderId))} · ${esc(typeof item.bonus === 'object' ? Object.entries(item.bonus).map(([k,v]) => `${titleCase(k)} +${v}`).join(', ') : item.bonus)}</p><p class="fine">${esc(item.history.map(h => typeof h === 'string' ? h : h.text).join(' · '))}</p><div class="form-grid"><label>Pass to<select id="heirloom-${esc(item.id)}">${peopleOptions}</select></label>${button('Pass heirloom · 1 court', 'heirloomSelected', item.id, { disabled: busy || isEnded() || s.court < 1 })}</div></article>`).join('') || '<p class="fine">An expedition may uncover a keepsake worth passing on.</p>'}<h3>Memorials</h3>${s.memorials.map(m => `<p>${esc(typeof m === 'string' ? m : m.name || m.text || `In memory of ${named(m.personId)}`)}</p>`).join('') || '<p class="fine">Fallen family members can be honoured from their character page.</p>'}`, 'GENERATIONS & LEGACY');
+  const candidates = s.people.filter(p => living(p) && p.role !== 'Rebel' && p.age>=16 && !p.exiled);
+  const heirlooms = s.heirlooms.map(item => {
+    const selected = $(`heirloom-${item.id}`)?.value || candidates[0]?.id || '';
+    const info = familyInfo('transferHeirloom', item.id, selected);
+    const options = candidates.map(p => `<option value="${esc(p.id)}" ${p.id===selected?'selected':''}>${esc(p.name)}, ${p.age}</option>`).join('');
+    return `<article class="town-card"><strong>${esc(item.name)}</strong><p>Carried by ${esc(named(item.holderId))} · ${esc(typeof item.bonus === 'object' ? Object.entries(item.bonus).map(([k,v]) => `${titleCase(k)} +${v}`).join(', ') : item.bonus)}</p><p class="fine">${esc(item.history.map(h => typeof h === 'string' ? h : h.text).join(' · '))}</p><div class="form-grid"><label>Pass to<select id="heirloom-${esc(item.id)}">${options}</select></label>${button('Pass heirloom · 1 court', 'heirloomSelected', item.id, {disabled:busy||!info.allowed,reason:info.reason})}</div><p class="fine" id="heirloom-reason-${esc(item.id)}">${esc(info.reason)}</p></article>`;
+  }).join('');
+  showDialog('tree', 'The House of Willow', `<p>Parents, children and the objects that connect their lives.</p><div class="tree-list">${people.map(p => `<div class="tree-node" style="--depth:${depth(p)}">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>${p.age} · ${esc(p.role)}${p.parent ? ` · child of ${esc(named(p.parent))}` : ' · founder'}${p.spouse ? ` · married to ${esc(named(p.spouse))}` : ''}</small></div>${button('Inspect', 'personDialog', p.id)}</div>`).join('')}</div><h3>Family heirlooms · carried items</h3>${heirlooms || '<p class="fine">An expedition may uncover a keepsake worth passing on.</p>'}<h3>Memorials</h3>${s.memorials.map(m => `<p>${esc(typeof m === 'string' ? m : m.name || m.text || `In memory of ${named(m.personId)}`)}</p>`).join('') || '<p class="fine">Fallen family members can be honoured from their character page.</p>'}`, 'GENERATIONS & LEGACY');
+  for(const item of s.heirlooms){
+    const select=$(`heirloom-${item.id}`),control=select?.closest('article')?.querySelector('[data-action="heirloomSelected"]');
+    if(!select||!control)continue;
+    select.addEventListener('change',()=>{
+      const info=familyInfo('transferHeirloom',item.id,select.value);
+      control.disabled=busy||!info.allowed;control.title=info.reason;$(`heirloom-reason-${item.id}`).textContent=info.reason;
+    });
+  }
 }
 
 function armyDialog() {
@@ -891,7 +905,7 @@ async function handleAction(action, id, rawArg) {
     case 'openNotice': openLinkedNotice(id,false);return;
     case 'focusNotice': openLinkedNotice(id,true);return;
     case 'offerSettlement': {const info=E.settlementActionInfo(E.knowledgeView(s),id,arg?.kind,arg?.targetId||null);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.offerSettlement(s,id,arg.kind,arg.targetId||null));return;}
-    case 'answerDemand': await mutate(()=>E.answerDemand(s,id));return;
+    case 'answerDemand': {const info=E.claimantView(E.knowledgeView(s),id)?.answerInfo;if(!info?.allowed){feedback(info?.reason||'This claim cannot be answered right now.');return;}await mutate(()=>E.answerDemand(s,id));return;}
     case 'choosePersonalGoal': {const info=E.personalGoalActionInfo(E.knowledgeView(s),id,arg);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.choosePersonalGoal(s,id,arg));return;}
     case 'claimPersonalGoal': await mutate(()=>E.claimPersonalGoal(s,id));return;
     case 'cityDialog': cityDialog(id); return;
@@ -938,7 +952,7 @@ async function handleAction(action, id, rawArg) {
     case 'memorial': await mutate(()=>E.memorial(s,id)); return;
     case 'educationSelected': await mutate(()=>E.educate(s,id,$('education-choice').value),{learning:{kind:'learning',title:`${p?.name||'A child'} begins a new lesson`,description:'A new education will shape their coming years.'}}); return;
     case 'roleSelected': await mutate(()=>E.assignRole(s,id,$('role-choice').value,$('role-city').value||null)); return;
-    case 'heirloomSelected': await mutate(()=>E.transferHeirloom(s,id,$(`heirloom-${id}`).value)); return;
+    case 'heirloomSelected': {const recipient=$(`heirloom-${id}`).value,info=familyInfo('transferHeirloom',id,recipient);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.transferHeirloom(s,id,recipient));return;}
     case 'setTroops': await mutate(()=>E.setTroops(s,id,arg)); return;
     case 'retreatSelected': await mutate(()=>E.setRetreat(s,id,Number($('retreat-threshold').value))); return;
     case 'recruitSelected': await mutate(()=>E.recruitArmy(s,$('recruit-person').value,$('recruit-city').value),{close:true}); return;

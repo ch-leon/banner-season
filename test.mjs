@@ -25,3 +25,4 @@ import './tests/common-infrastructure.test.mjs';
 import './tests/partial-report-regression.test.mjs';
 import './tests/remote-revolt-regression.test.mjs';
 import './tests/presence-regression.test.mjs';
+import './tests/heirloom-authority-regression.test.mjs';

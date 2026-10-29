@@ -3,6 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import * as E from '../dist/engine.mjs';
 import {revoltFixture} from './revolt-fixtures.mjs';
+import {courtHeirloomFixture,remoteHeirloomFixture,receivePetition} from './heirloom-fixtures.mjs';
 import {newCampaign,seedRegressionPreferences,resumeCampaign,closeCampaignDialogs,openPanel,revealAction} from './campaign-navigation.mjs';
 
 // Controlled geography, treasury and later circumstances isolate the four review
@@ -164,6 +165,40 @@ try{
   await reload();after=await state();assert.equal(after.ruler,'ren');assert.equal(after.campaign.ended,false);
   await openPanel(page,'household');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.screenshot({path:'/tmp/banner-common-court-commander-inherits-mobile.png'});
+ });
+ await check('all heirloom menus explain and block a distant recipient without changing progress on mobile',async()=>{
+  await page.setViewportSize({width:390,height:844});await install(receivePetition(remoteHeirloomFixture()));const before=await state();
+  await openPanel(page,'household');await action('treeDialog');await page.locator('#heirloom-willow-standard').selectOption('ren');
+  assert.equal(await page.locator('[data-action="heirloomSelected"][data-id="willow-standard"]').isDisabled(),true);
+  assert.match(await page.locator('#heirloom-reason-willow-standard').innerText(),/Both people must be present/);assert.deepEqual(await state(),before);
+  await page.locator('#heirloom-reason-willow-standard').scrollIntoViewIfNeeded();await page.screenshot({path:'/tmp/banner-common-remote-heirloom-transfer-mobile.png'});
+  await closeCampaignDialogs(page);await openPanel(page,'household');await action('successionDialog');
+  const row=page.locator('[data-settlement-person="ren"]'),option=row.locator('.settlement-option').filter({hasText:'The Willow Standard'});
+  assert.equal(await option.locator('[data-action="offerSettlement"]').isDisabled(),true);assert.match(await option.innerText(),/Both people must be present/);
+  assert.equal(await row.locator('[data-action="offerSettlement"]:not(:disabled)').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'/tmp/banner-common-remote-heirloom-council-mobile.png'});assert.deepEqual(await state(),before);
+  await closeCampaignDialogs(page);await openPanel(page,'household');await action('personDialog','ren');
+  assert.equal(await page.locator('[data-action="answerDemand"][data-id="ren"]').isDisabled(),true);assert.match(await page.locator('[data-claimant="ren"]').innerText(),/Both people must be present/);
+  await page.locator('[data-claimant="ren"]').scrollIntoViewIfNeeded();
+  await page.screenshot({path:'/tmp/banner-common-remote-heirloom-demand-mobile.png'});assert.deepEqual(await state(),before);
+  await reload();assert.deepEqual(await state(),before);
+ });
+ await check('ordinary, settlement and petition heirloom menus preserve local cost and bonus exactly once through reload',async()=>{
+  for(const mode of ['ordinary','settlement','petition']){
+   const s=courtHeirloomFixture();if(mode==='petition')receivePetition(s);await install(s);const before=await state();
+   await openPanel(page,'household');
+   if(mode==='ordinary'){
+    await action('treeDialog');await page.locator('#heirloom-willow-standard').selectOption('ren');
+    assert.equal(await page.locator('[data-action="heirloomSelected"][data-id="willow-standard"]').isEnabled(),true);await action('heirloomSelected','willow-standard');
+   }else if(mode==='settlement'){
+    await action('successionDialog');const grant=page.locator('[data-settlement-person="ren"] .settlement-option').filter({hasText:'The Willow Standard'}).locator('[data-action="offerSettlement"]');
+    assert.equal(await grant.isEnabled(),true);await grant.click();await idle();
+   }else{await action('personDialog','ren');assert.equal(await page.locator('[data-action="answerDemand"][data-id="ren"]').isEnabled(),true);await action('answerDemand','ren');}
+   const after=await state();assert.equal(after.heirlooms.find(h=>h.id==='willow-standard').holderId,'ren');assert.equal(after.court,before.court-1);assert.equal(after.gold,before.gold);
+   assert.equal(E.person(after,'hana').attrs.leadership,E.person(before,'hana').attrs.leadership-1);assert.equal(E.person(after,'ren').attrs.leadership,E.person(before,'ren').attrs.leadership+1);
+   assert.equal(after.heirlooms[0].history.length,before.heirlooms[0].history.length+1);await reload();assert.deepEqual((await state()).heirlooms,after.heirlooms);
+   assert.equal(E.person(await state(),'ren').attrs.leadership,E.person(after,'ren').attrs.leadership);
+  }
  });
  assert.deepEqual(errors,[]);assert.ok(results.every(r=>r.passed));
 }finally{await browser.close();}

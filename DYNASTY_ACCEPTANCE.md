@@ -251,3 +251,15 @@ retain prepared succession and Return to court after an unraised Commander
 appointment, and a real fatal battle must transfer to that available heir. Earlier
 remote-revolt/partial-report, malformed-import, repeated-succession and budget gates
 remain required. This correction adds no regency, captivity or calendar system.
+
+The `3d0c857` legacy-action finding adds shared manual heirloom authority as a gate:
+ordinary transfer, succession settlement and petition response must all reject a
+distant/unavailable recipient or holder before charging court, changing leadership,
+history, ownership, agreements or claimant state. Their additional context rules
+and successful local costs/effects remain intact. Equivalent ceremonial title and
+recognition concessions cannot bypass personal presence; the council's named heir
+must also be present. UI explanations use received knowledge and real actions
+revalidate actual authority. Automatic death/succession inheritance retains its
+existing lifecycle rules. The public-action distant fixture, all three mobile menu
+rejections and successful once-only local transfers/reload must pass alongside every
+earlier finding before fresh CI and independent review can permit merge.
