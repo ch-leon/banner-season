@@ -1,0 +1,54 @@
+# Common F1/F2 checkpoint
+
+Baseline: main `c13a0961a495193dd65803c4f75e57bf589a4e0f`, independently verified
+first slice, all four CI jobs successful in run `40864626322`.
+Branch: `codex/dynasty-common-knowledge`. This checkpoint does not implement the
+later governor, explore or campaign responsibilities. F1/F2 remain partial until
+those vertical slices and their acceptance journeys pass.
+
+## Contract and traceability
+
+- Per-character knowledge is independent of the ruler's rendered projection.
+  Observations disclose local radius-two facts. Received records have dates,
+  sources and causal sequence; migration does not observe live world state.
+  `common-character-knowledge.test.mjs` covers paired hidden worlds, causal
+  messages, corrupted records and reload.
+- Political dispatches carry the ruler's received information, never unseen
+  treaties from world truth. Local characters hear immediately; annual remote
+  dispatches take one year, two during disruption. A pending dispatch is immutable.
+  Direction couriers carry the source's known political facts at dispatch.
+- Authority is still reserved at dispatch and spent under the previously received
+  order until replacement arrives. Urgent directions cost ten real gold and arrive
+  on the next shared pulse this year. Ordinary directions retain the existing
+  zero messenger fee and one/two-year estimates. Fees are paid only if dispatch
+  succeeds and are not refunded on death or removal. Budgets retain conservation
+  through intervening spend; the four original review regressions stay enabled.
+- Actual legal/spending checks remain authoritative. A character may attempt an
+  action using stale information and learn that it cannot be completed; choosing
+  an action cannot inspect an unreceived treaty first. Physical-return succession,
+  immediate death pauses and minor ineligibility retain their existing rules.
+- `common-authority.test.mjs` covers receipt/lifecycle/urgency interleavings;
+  `common-infrastructure.test.mjs` tests engine fees, no dispatch AP, stale treasury,
+  repeat rejection, pending reload and physical recall. `common-browser.mjs` uses
+  actual urgent controls at desktop/mobile size and reloads a pending direction.
+- New playable campaigns enable the ruler projection at setup, before first play.
+  The low-level model constructor initializes character records; legacy campaigns
+  retain already disclosed information and initialize missing records conservatively.
+
+## Reproduction
+
+Node version is `.node-version`; dependencies and Chromium are lockfile-pinned.
+Run `npm ci --ignore-scripts`, `npx --no-install playwright install chromium`,
+`npm test`, `git ls-files -z '*.mjs' | xargs -0 -n 1 node --check`, and
+`git diff --check origin/main HEAD`. Serve `dist` on port 4173 with `npm run dev`.
+Run all configured `test:browser` and `test:browser:*` scripts (now thirteen),
+including `npm run test:browser:common`. CI runs every model and browser suite;
+its read-only workflow uploads logs/screenshots for fourteen days.
+
+## Gates
+
+Implementation/model/browser/CI results are pending until recorded against the
+exact checkpoint head. No test result from the baseline certifies this new code.
+The parent-managed independent session must pass the exact new head before merge.
+Human balance and physical-device testing are not replaced by browser emulation.
+F0.8/F0.10, F4.7 and F6.5/F6.6 remain human/design gates in the execution plan.

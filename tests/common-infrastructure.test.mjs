@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../dist/engine.mjs';
+function fixture(){const s=E.fresh({fog:false,seed:614923});s.enemies=[];s.gold=500;assert.equal(E.recruitArmy(s,'ren','willow-home'),true);return s;}
+test('urgent dispatch reserves actual money once without granting actions',()=>{
+ const s=fixture(),before=s.armies.map(a=>a.ap),gold=s.gold;
+ assert.equal(E.issueDefence(s,'ren','willow-home',{budget:30,urgent:true}),true);
+ assert.equal(s.gold,gold-40);assert.deepEqual(s.armies.map(a=>a.ap),before);
+ const o=s.appointments.orders[0];assert.equal(o.arrivalYear,s.year);assert.equal(o.status,'pending');assert.equal(o.courierCost,10);
+ assert.equal(E.issueDefence(s,'ren','willow-home',{budget:30,urgent:true}),false);assert.equal(s.gold,gold-40);
+ const loaded=E.migrate(structuredClone(s));assert.equal(loaded.appointments.orders[0].status,'pending');
+ E.scheduleStep(loaded);assert.equal(loaded.appointments.orders[0].status,'delivered');
+ assert.ok(loaded.armies.find(a=>a.leaderId==='ren').ap<before[1]);
+});
+test('urgent direction estimate is disclosed without disclosing actual remote conditions',()=>{
+ const s=fixture();E.startKnowledge(s);const a=s.armies.find(a=>a.leaderId==='ren');
+ const baseline=E.directionEstimate(s,'ren',{urgent:true});
+ E.observe(s,()=>{a.x=9;a.y=1;E.person(s,'ren').injury=3;},{source:'ren',location:{x:9,y:1}});
+ assert.deepEqual(E.directionEstimate(s,'ren',{urgent:true}),baseline);assert.equal(baseline.cost,10);assert.equal(baseline.arrivalYear,s.year);
+});
+test('insufficient actual cash cannot send urgent direction even with stale rich accounts',()=>{
+ const s=fixture();E.startKnowledge(s);s.gold=9;const court=s.court;
+ assert.equal(E.issueDefence(s,'ren','willow-home',{budget:0,urgent:true}),false);
+ assert.equal(s.gold,9);assert.equal(s.court,court);assert.equal(s.appointments.items.length,0);
+});
+test('urgent removal and recall charge once and preserve physical return',()=>{
+ const s=fixture();assert.equal(E.issueDefence(s,'ren','willow-home',{budget:0}),true);E.scheduleStep(s);s.court=3;
+ const a=s.appointments.items[0],army=s.armies.find(x=>x.leaderId==='ren');army.x=7;army.y=7;army.ap=8;
+ const gold=s.gold;assert.equal(E.removeDefence(s,a.id,true,{urgent:true}),true);assert.equal(s.gold,gold-10);
+ assert.equal(a.status,'active');E.scheduleStep(s);assert.equal(a.status,'recalling');assert.ok(E.appointmentFor(s,army.id));
+ const after=s.gold;assert.equal(E.removeDefence(s,a.id,true,{urgent:true}),false);assert.equal(s.gold,after);
+ const loaded=E.migrate(structuredClone(s));assert.equal(loaded.appointments.items[0].status,'recalling');
+});

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+import * as E from '../dist/engine.mjs';
+import {newCampaign,seedRegressionPreferences,resumeCampaign,closeCampaignDialogs,openPanel,revealAction} from './campaign-navigation.mjs';
+
+// Controlled geography, treasury and later circumstances isolate the four review
+// failures. Direction, paid request, Wait, year advance and download use real UI.
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),headless:true,args:['--no-sandbox']});
+const context=await browser.newContext({viewport:{width:1200,height:900},reducedMotion:'reduce'});
+await seedRegressionPreferences(context);
+const page=await context.newPage(),results=[],errors=[];
+page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+const state=()=>page.evaluate(()=>window.__bannerCampaign.getState());
+const known=()=>page.evaluate(()=>window.__bannerCampaign.getKnowledge());
+const idle=()=>page.waitForFunction(()=>window.__bannerCampaign&&!window.__bannerCampaign.getDiagnostics().busy&&!window.__bannerCampaign.getDiagnostics().view.loading);
+const banner=s=>s.armies.find(a=>a.leaderId==='ren');
+async function install(s){await page.evaluate(s=>localStorage.setItem('banner-season-dynasties-v2',JSON.stringify(s)),s);await page.reload();await resumeCampaign(page);await idle();}
+async function action(name,id,arg){
+  const selector=`[data-action="${name}"]${id?`[data-id="${id}"]`:''}${arg?`[data-arg="${arg}"]`:''}`;
+  await revealAction(page,name,selector);let target=page.locator(selector).filter({visible:true});
+  for(const dialog of ['#game-dialog','#management-dialog','#main-menu']){const local=page.locator(`${dialog}[open] ${selector}`).filter({visible:true});if(await local.count()){target=local;break;}}
+  await target.first().click();await idle();
+}
+async function advance(){await closeCampaignDialogs(page);await page.locator('#end-year').click();await idle();}
+async function reload(){await page.reload();await resumeCampaign(page);await idle();}
+async function check(name,fn){
+  try{await fn();results.push({name,passed:true});console.log('PASS '+name);}
+  catch(e){results.push({name,passed:false,error:e.stack});console.log('FAIL '+name+': '+e.message);await page.screenshot({path:`/tmp/banner-common-fail-${results.length}.png`}).catch(()=>{});}
+  await writeFile('/tmp/banner-common-browser-results.json',JSON.stringify({results,errors},null,2));
+}
+function defence({budget=30,target='mossfield',remote=false}={}){
+  const s=E.fresh({fog:false,seed:614923});s.enemies=[];s.gold=500;
+  for(const t of s.map){t.terrain='plain';t.road=true;}
+  const city=s.cities.find(c=>c.id===target);city.owner='you';
+  assert.equal(E.recruitArmy(s,'ren','willow-home'),true);banner(s).hp=100;s.selectedArmy='willow';
+  if(remote){banner(s).x=city.x;banner(s).y=city.y;}
+  assert.equal(E.issueDefence(s,'ren',target,{budget}),true);
+  return s;
+}
+try{
+ await page.goto(process.env.BANNER_QA_URL||'http://127.0.0.1:4173');await idle();
+ await check('urgent direction shows cost, dispatches without actions and survives mobile reload',async()=>{
+  const s=E.fresh({fog:false});s.enemies=[];s.gold=200;
+  assert.equal(E.recruitArmy(s,'ren','willow-home'),true);
+  await install(s);await openPanel(page,'household');await action('appointmentDialog','ren');
+  await page.locator('#direction-urgent').check();
+  assert.match(await page.locator('#direction-arrival').innerText(),/Messenger: 10 gold/);
+  const before=await state();await action('submitDefence','ren');let after=await state();
+  assert.equal(after.gold,before.gold-40);assert.deepEqual(after.armies.map(a=>a.ap),before.armies.map(a=>a.ap));
+  assert.equal(after.appointments.orders[0].status,'pending');
+  await page.setViewportSize({width:390,height:844});await reload();
+  after=await state();assert.equal(after.appointments.orders[0].status,'pending');
+  await closeCampaignDialogs(page);await action('waitSchedule');after=await state();
+  assert.equal(after.appointments.orders[0].status,'delivered');
+  await openPanel(page,'household');await action('appointmentDialog','ren');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.screenshot({path:'/tmp/banner-common-urgent-mobile.png'});
+ });
+ await check('new campaign starts received ruler knowledge before the first appointment',async()=>{
+  await newCampaign(page);await action('startCampaign');const fresh=await state();
+  assert.ok(fresh.knowledge?.state);assert.ok(fresh.characterKnowledge?.records?.[fresh.ruler]);
+  assert.equal(fresh.appointments.items.length,0);await reload();
+  assert.ok((await state()).knowledge?.state);
+ });
+ assert.deepEqual(errors,[]);assert.ok(results.every(r=>r.passed));
+}finally{await browser.close();}

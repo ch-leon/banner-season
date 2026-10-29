@@ -434,10 +434,13 @@ function appointmentDialog(personId) {
   const estimate=E.directionEstimate(s,personId),cost=directionPrice(estimate);
   const knownGold=s.gold,knownCourt=s.court;
   const locked=busy||isEnded()||Boolean(pending)||!army||personId===s.ruler||Boolean(a&&!['active','holding'].includes(a.status));
-  const form=`<div class="form-grid"><label>Town to defend<select id="defence-town" ${locked?'disabled':''}>${towns.map(c=>`<option value="${esc(c.id)}" ${c.id===a?.cityId?'selected':''}>${esc(c.name)}</option>`).join('')||'<option value="">No owned town</option>'}</select></label><label>Priority<select id="defence-priority" ${locked?'disabled':''}><option value="town" ${a?.priority!=='people'?'selected':''}>Hold the town</option><option value="people" ${a?.priority==='people'?'selected':''}>Protect the people</option></select></label><label>Acceptable risk<select id="defence-risk" ${locked?'disabled':''}>${['cautious','balanced','bold'].map(r=>`<option value="${r}" ${(a?.risk||'balanced')===r?'selected':''}>${titleCase(r)}</option>`).join('')}</select></label><label>Lifetime spending authority · gold<input id="defence-budget" type="number" min="${spent}" max="300" step="1" value="${a?.budget??Math.max(30,spent)}" ${locked?'disabled':''}><small>0–300 gold total. Funds are reserved now. Spent funds cannot be withdrawn.</small></label></div><p id="defence-price" class="fine" aria-live="polite"></p>${button(a?'Send revised direction':'Appoint town defender','submitDefence',personId,{primary:true,disabled:locked||!towns.length})}`;
+  const form=`<label><input id="direction-urgent" type="checkbox" ${busy||isEnded()||Boolean(pending)?'disabled':''}> Urgent direction · 10 gold · this year, at the next shared step</label><p id="direction-arrival" class="fine" aria-live="polite"></p><div class="form-grid"><label>Town to defend<select id="defence-town" ${locked?'disabled':''}>${towns.map(c=>`<option value="${esc(c.id)}" ${c.id===a?.cityId?'selected':''}>${esc(c.name)}</option>`).join('')||'<option value="">No owned town</option>'}</select></label><label>Priority<select id="defence-priority" ${locked?'disabled':''}><option value="town" ${a?.priority!=='people'?'selected':''}>Hold the town</option><option value="people" ${a?.priority==='people'?'selected':''}>Protect the people</option></select></label><label>Acceptable risk<select id="defence-risk" ${locked?'disabled':''}>${['cautious','balanced','bold'].map(r=>`<option value="${r}" ${(a?.risk||'balanced')===r?'selected':''}>${titleCase(r)}</option>`).join('')}</select></label><label>Lifetime spending authority · gold<input id="defence-budget" type="number" min="${spent}" max="300" step="1" value="${a?.budget??Math.max(30,spent)}" ${locked?'disabled':''}><small>0–300 gold total. Funds are reserved now. Spent funds cannot be withdrawn.</small></label></div><p id="defence-price" class="fine" aria-live="polite"></p>${button(a?'Send revised direction':'Appoint town defender','submitDefence',personId,{primary:true,disabled:locked||!towns.length})}`;
   showDialog('appointment',`${p.name} · town defence`,`${knowledgeMarkup('people',personId)}${army?knowledgeMarkup('armies',army.id):''}<p>Give a purpose and limits. The commander decides how to travel, defend, recover and use reserved funds. An absent appointed heir cannot inherit: recall them before risking the ruler.</p>${a?`<p class="badge">${esc(titleCase(a.status))} · ${esc(a.priority==='people'?'Protect people':'Hold town')} · ${esc(a.risk)} risk</p>`:''}${pending?`<p class="warning">${esc(titleCase(pending.kind))} direction sent in year ${pending.dispatchYear}. Estimated arrival: year ${pending.arrivalYear}. This is a sent instruction; arrival has not yet been confirmed.</p>`:''}<p class="fine">Estimated delivery: year ${estimate.arrivalYear}. Remote directions normally take one year, or two during disruption. Same-year delivery is processed at the next scheduled step.</p>${form}${a?`<h3>Manage this responsibility</h3><p>Removal ends the task and leaves the banner holding position under its commander. Recall asks it to return to the ruler; direct army controls return only after recall is complete.</p><p class="fine">Each direction costs ${esc(costText(cost))}, plus any additional spending reserve.</p><div class="card-actions">${button('Remove responsibility','removeDefence',a.id,{disabled:locked||knownCourt<cost.court||knownGold<cost.gold||a.status==='holding'||a.status==='recalling'})}${button(a.status==='recalling'?'Send updated recall':'Recall to ruler','recallDefence',a.id,{disabled:busy||isEnded()||Boolean(pending)||knownCourt<cost.court||knownGold<cost.gold})}</div><h3>Request an account</h3><p class="fine">An ordinary request costs 5 gold and replies normally take one year remotely. Urgent delivery costs 10 gold and arrives this year through the next scheduled step. Requests do not reveal information immediately.</p><div class="card-actions">${button('Request account · 5 gold','requestAccount',a.id,{disabled:busy||isEnded()||s.gold<5})}${button('Urgent account · 10 gold','requestAccount',a.id,{arg:'urgent',disabled:busy||isEnded()||s.gold<10})}</div>`:''}${button('Read received reports','reportsDialog','',{disabled:busy})}`,'HOUSEHOLD RESPONSIBILITY',personId);
   const update=()=>{
     const field=$('defence-budget'),submit=document.querySelector('[data-action="submitDefence"]');if(!field||!submit)return;
+    const urgent=$('direction-urgent')?.checked===true,estimate=E.directionEstimate(s,personId,{urgent}),cost=directionPrice(estimate);
+    $('direction-arrival').textContent=`Estimated arrival: Year ${estimate.arrivalYear}. Messenger: ${cost.gold} gold. Sending does not advance time.`;
+    for(const action of ['removeDefence','recallDefence']){const b=document.querySelector(`[data-action="${action}"]`);if(b)b.disabled=busy||isEnded()||Boolean(pending)||knownCourt<cost.court||knownGold<cost.gold||(action==='removeDefence'&&(a?.status==='holding'||a?.status==='recalling'));}
     const budget=Number(field.value),reserve=Math.max(0,budget-(previous?.budget||0)),gold=reserve+cost.gold;
     const valid=field.value.trim()!==''&&Number.isInteger(budget)&&budget>=Math.max(0,spent)&&budget<=300;
     const changed=!a||budget!==a.budget||$('defence-town').value!==a.cityId||$('defence-priority').value!==a.priority||$('defence-risk').value!==a.risk;
@@ -445,7 +448,7 @@ function appointmentDialog(personId) {
     submit.disabled=locked||!towns.length||!valid||!changed||knownGold<gold||knownCourt<cost.court;
     submit.title=knownGold<gold?'Insufficient treasury for the reserve and messenger.':knownCourt<cost.court?'No court decision remains.':'';
   };
-  for(const id of ['defence-budget','defence-town','defence-priority','defence-risk'])$(id)?.addEventListener('input',update);update();
+  for(const id of ['defence-budget','defence-town','defence-priority','defence-risk','direction-urgent'])$(id)?.addEventListener('input',update);update();
 }
 
 function reportsDialog() {
@@ -832,13 +835,13 @@ async function handleAction(action, id, rawArg) {
     case 'appointmentDialog': appointmentDialog(id);return;
     case 'reportsDialog': reportsDialog();return;
     case 'submitDefence': {
-      const budget=Number($('defence-budget')?.value),cityId=$('defence-town')?.value,priority=$('defence-priority')?.value,risk=$('defence-risk')?.value;
+      const urgent=$('direction-urgent')?.checked===true,budget=Number($('defence-budget')?.value),cityId=$('defence-town')?.value,priority=$('defence-priority')?.value,risk=$('defence-risk')?.value;
       const a=appointmentForPerson(id);
       if(!Number.isInteger(budget)||budget<Math.max(0,a?.spent||0)||budget>300||!cityId||!['town','people'].includes(priority)||!['cautious','balanced','bold'].includes(risk)){feedback('Choose an owned town and a whole-gold lifetime budget from the amount already spent up to 300.');return;}
-      await mutate(()=>a?E.reviseDefence(s,a.id,{cityId,priority,risk,budget}):E.issueDefence(s,id,cityId,{priority,risk,budget}));return;
+      await mutate(()=>a?E.reviseDefence(s,a.id,{cityId,priority,risk,budget,urgent}):E.issueDefence(s,id,cityId,{priority,risk,budget,urgent}));return;
     }
-    case 'removeDefence': await mutate(()=>E.removeDefence(s,id,false));return;
-    case 'recallDefence': await mutate(()=>E.removeDefence(s,id,true));return;
+    case 'removeDefence': {const urgent=$('direction-urgent')?.checked===true;await mutate(()=>E.removeDefence(s,id,false,{urgent}));return;}
+    case 'recallDefence': {const urgent=$('direction-urgent')?.checked===true;await mutate(()=>E.removeDefence(s,id,true,{urgent}));return;}
     case 'requestAccount': if(await mutate(()=>E.requestAccount(s,id,arg==='urgent')))feedback('Account request sent. The reply will appear only after it arrives; advance the shared schedule to dispatch it.');return;
     case 'waitSchedule': await mutate(()=>E.scheduleStep(s,{wait:true}));return;
     case 'continue': if(hasCampaign()){shell.closeAll();closeDialog({restore:false});render();if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();}return;
@@ -895,6 +898,7 @@ async function handleAction(action, id, rawArg) {
       if (busy) return;
       syncCards();persistProfile();
       s=E.fresh({mapSize:Number($('setup-map-size').value),scenario:$('setup-scenario').value,difficulty:$('setup-difficulty').value,ambition:$('setup-ambition').value,actions:Number($('setup-actions').value),lifespan:Number($('setup-lifespan').value),fog:$('setup-fog').checked});
+      E.startKnowledge(s);
       view?.reset();firstVisit=false; saveBlocked=false; selectedTile=null; activeTab='household'; zoom=1; lastFeedback='A new household begins. Your legacy collection is preserved.';draftRuler=null;inheritanceRuler=s.ruler;inheritancePrompt=true;unlockNotices=[];closeDialog({restore:false});render();cardsDialog();return;
     }
     case 'chooseHeir': await mutate(()=>E.chooseHeir(s,id)); return;

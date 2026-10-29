@@ -75,7 +75,15 @@ The test now waits for the visible rejection dialog before checking the original
 error text and unchanged campaign assertions. It does not retry or accept a
 different outcome; an accepted/unfinished import still fails the bounded wait.
 
-## Integration boundary
+## Current integration status — 29 October 2026
+
+PR #2 passed independent review and fresh main-base CI, then merged at `c13a096`.
+Post-merge run `40864626322` passed all four jobs. GitHub automatically marked
+PR #1 merged. Checkpoint 1 now targets main on a new branch and includes the
+thirteenth browser suite, common infrastructure. Every new head requires fresh
+CI and separate independent verification before merge.
+
+## Historical proposed integration boundary
 
 PR #1 remains open from `codex/ruthless-dynasty-foundation` into `main`.
 PR #2 currently targets that foundation and contains both malformed-import fixes.

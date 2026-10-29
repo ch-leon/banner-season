@@ -2,15 +2,15 @@
 
 Roadmap source: `DYNASTY_ROADMAP.md` at foundation commit
 `2c29f4185477711723c52e484dd627960c0db457` (29 October 2026).
-Local implementation branch: `codex/dynasty-defence-knowledge`.
+First-slice implementation branch: `codex/dynasty-defence-knowledge` (merged).
+Current checkpoint 1 branch: `codex/dynasty-common-knowledge`.
 
 ## Delivery boundaries
 
 This checkpoint implements the first F1/F2 slice: appoint an existing adult
 relative's banner to defend one town, let them act, and receive dated accounts.
 It is a checkpoint for independent review, not a claim that F1/F2 or the full
-roadmap are finished. F3–F6 remain sequenced below. Publication, remote CI, PRs,
-merge and deployment are outside the local authorization for this checkpoint.
+roadmap are finished. F3–F6 remain sequenced below. The original local authorization was later expanded to push/draft PR and merge after independent verification and CI. Deployment and formal approval submission remain outside scope.
 `DYNASTY_EXECUTION_PLAN.md` expands the remaining work into delivery checkpoints,
 technical evidence, independent verification and explicit human/design gates.
 
@@ -121,15 +121,23 @@ was invoked by the application; the game remains self-contained static code.
 | F2.7 absent heir | Integration absent fatal failure, physical recall then succession, dispatched recall destination |
 | Browser/mobile interaction | `tests/defence-browser.mjs`, plus existing browser regression scripts |
 
-## Review gate
+## Current checkpoint 1
+
+The first slice passed independent re-review at `6123d785` and merged into main
+`c13a096` through PR #2; all four post-merge CI jobs passed (`40864626322`).
+The phase table above describes the first slice and retains its historical scope.
+Checkpoint 1 adds shared character knowledge and received political/direction
+facts, urgent directions with real fees/estimates, and lifecycle regressions.
+No new govern/explore/campaign responsibility is claimed. Independent review of
+the next exact head remains required before its merge.
+
+## Historical first-slice review gate
 
 Independent review of `37437bd` reproduced four blocking interaction defects:
 in-flight budget reductions, unseen town information in paid accounts, premature
 victory from remote income, and annual unobserved-enemy reports. Corrections and
 new regressions are described in `tests/QA-REVIEW-FIXES.md`; their exact follow-up
-commit must be independently re-reviewed before this gate is accepted.
+commit `6123d785` passed independent re-review before the gate was accepted.
 
-Do not mark later phases complete from this slice. Next: parent-managed independent
-verification of the exact local checkpoint, fix findings, review the above absence
-and reporting rules, then sequence the remaining F1/F2 responsibilities and F3.
+Do not mark later phases complete from this slice. Current next step: implement and independently verify common F1/F2 infrastructure, then govern a town.
 Human F0.8/F4.7/F6.5 acceptance remains explicitly outstanding.
