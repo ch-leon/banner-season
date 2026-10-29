@@ -38,7 +38,7 @@ export function ensureAppointments(s, {validate = false} = {}) {
   }
   for (const o of d.orders) {
     const a = d.items.find(a => a.id === o?.appointmentId);
-    if (!object(o) || typeof o.id !== 'string' || !o.id || orderIds.has(o.id) || !a || !KINDS.includes(o.kind) || !['pending','delivered'].includes(o.status) || !date(o.eventYear) || !date(o.dispatchYear) || o.eventYear > o.dispatchYear || !integer(o.arrivalYear) || o.arrivalYear < o.dispatchYear || o.arrivalYear > o.dispatchYear + 2 || !people.has(o.source) || !money(o.reserved) || !object(o.direction) || !PRIORITIES.includes(o.direction.priority) || !RISKS.includes(o.direction.risk) || !money(o.direction.budget) || !cities.has(o.direction.cityId)) fail();
+    if (!object(o) || typeof o.id !== 'string' || !o.id || orderIds.has(o.id) || !a || !KINDS.includes(o.kind) || !['pending','delivered','cancelled'].includes(o.status) || !date(o.eventYear) || !date(o.dispatchYear) || o.eventYear > o.dispatchYear || !integer(o.arrivalYear) || o.arrivalYear < o.dispatchYear || o.arrivalYear > o.dispatchYear + 2 || !people.has(o.source) || !money(o.reserved) || !object(o.direction) || !PRIORITIES.includes(o.direction.priority) || !RISKS.includes(o.direction.risk) || !money(o.direction.budget) || !cities.has(o.direction.cityId)) fail();
     if (o.kind==='recall' ? !recallTarget(o.recallTarget) : o.recallTarget !== undefined) fail();
     if (o.urgent !== undefined && typeof o.urgent !== 'boolean' || o.courierCost !== undefined && o.courierCost !== (o.urgent ? 10 : 0) || o.urgent === true && (o.courierCost !== 10 || o.arrivalYear !== o.dispatchYear)) fail();
     if (o.receivedYear !== undefined && (o.status !== 'delivered' || !date(o.receivedYear) || o.receivedYear < o.arrivalYear)) fail();
@@ -53,7 +53,10 @@ export function ensureAppointments(s, {validate = false} = {}) {
       const authority = o.budgetAtDispatch ?? a.budget;
       if (pending.has(a.id) || (live(a) ? authority !== a.budget : authority < a.budget) || o.reserved !== (['appoint','revise'].includes(o.kind) ? Math.max(0, o.direction.budget - authority) : 0)) fail();
       pending.add(a.id);
+    } else if(o.status==='cancelled') {
+      if(o.reserved!==0 || !date(o.cancelledYear) || o.cancelledYear<o.dispatchYear || typeof o.cancelReason!=='string' || !o.cancelReason.trim() || o.cancelReason.length>1000)fail();
     } else if (o.arrivalYear > s.year || o.reserved !== 0) fail();
+    if(o.status!=='cancelled' && (o.cancelledYear!==undefined || o.cancelReason!==undefined))fail();
     orderIds.add(o.id);
   }
   for (const a of d.items) if (a.status === 'pending' && !d.orders.some(o => o.appointmentId === a.id && o.kind === 'appoint' && o.status === 'pending')) fail();
@@ -64,6 +67,15 @@ export function appointmentFor(s, armyId) {
   return s.appointments?.items?.find(a => a.armyId === armyId && live(a)) || null;
 }
 const pendingFor = (s,id) => s.appointments.orders.some(o => o.appointmentId === id && o.status === 'pending');
+/** Inheritance cancels this command's couriers; it does not fabricate receipt. */
+export function cancelPendingAppointmentOrders(s,id,reason='Recipient inherited the banner') {
+  const cancelReason=typeof reason==='string'&&reason.trim()?reason.slice(0,1000):'Recipient inherited the banner';
+  let refunded=0;
+  for(const o of s.appointments?.orders||[])if(o.appointmentId===id && o.status==='pending') {
+    refunded+=o.reserved;o.reserved=0;o.status='cancelled';o.cancelledYear=s.year;o.cancelReason=cancelReason;
+  }
+  s.gold+=refunded;return refunded;
+}
 function delivery(s, options) {
   if(options.urgent !== undefined && typeof options.urgent !== 'boolean')return null;
   const urgent=options.urgent===true,arrivalYear=urgent?s.year:options.arrivalYear??s.year,source=options.source??s.ruler;
@@ -77,7 +89,7 @@ const knownTownOwner=(s,source,city)=>s.characterKnowledge?(source===s.ruler&&s.
 function queue(s,a,kind,d,deliveryInfo,reserved=0) {
   const orders=s.appointments.orders;
   if (orders.length >= MAX_ORDERS) {
-    const i=orders.findIndex(o => o.status === 'delivered');
+    const i=orders.findIndex(o => o.status !== 'pending');
     if(i<0)return false;
     orders.splice(i,1);
   }
@@ -96,7 +108,7 @@ export function appointDefender(s, personId, cityId, options = {}) {
   const needed=d.budget-a.spent;
   if(!Number.isFinite(s.gold) || s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
-  if(!old && domain.items.length>=MAX_ITEMS || domain.orders.length>=MAX_ORDERS && !domain.orders.some(o=>o.status==='delivered'))return false;
+  if(!old && domain.items.length>=MAX_ITEMS || domain.orders.length>=MAX_ORDERS && !domain.orders.some(o=>o.status!=='pending'))return false;
   const item=old || {id:uid(s,'appointment'),armyId:army.id,personId,kind:'defend',createdYear:s.year,history:[]};
   const known=s.characterKnowledge?characterKnowledgeView(s,personId):null;
   const shared=known?known.terrain.map(key):s.settings?.fog===false ? (s.map || []).map(key) : (s.explored || []);

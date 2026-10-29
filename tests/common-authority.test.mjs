@@ -198,3 +198,58 @@ test('corrupt courier/receipt/dispatch records reject without repairing old or n
   for(const order of legacy.appointments.orders){delete order.urgent;delete order.courierCost;delete order.receivedYear;}
   assert.doesNotThrow(()=>A.ensureAppointments(legacy,{validate:true}));
 });
+
+for(const urgent of [false,true])test(`inheriting the command truthfully cancels its ${urgent?'urgent':'ordinary'} increase without refunding courier fees`,()=>{
+  const s=E.fresh({fog:false,seed:614923});s.enemies=[];s.gold=500;
+  assert.equal(E.recruitArmy(s,'ren','willow-home'),true);
+  s.armies.find(a=>a.leaderId==='ren').hp=100;
+  assert.equal(E.issueDefence(s,'ren','willow-home',{budget:30}),true);
+  assert.equal(E.scheduleStep(s),true);
+  E.observe(s,()=>{
+    assert.equal(A.reviseAppointment(s,item(s).id,{budget:60,arrivalYear:3,urgent}),true);
+    s.heir='ren';s.court=3;
+  },{remote:false});
+  const order=pending(s),original=clone(order),before=s.gold;
+  assert.equal(E.succeed(s),true);
+  assert.equal(item(s).status,'ended');assert.equal(s.gold,before+60);
+  assert.equal(s.gold,475-(urgent?10:0),'The real courier fee remains consumed.');
+  assert.equal(order.status,'cancelled');assert.equal(order.reserved,0);
+  assert.equal(order.cancelledYear,s.year);assert.match(order.cancelReason,/inherited/);
+  assert.equal(order.receivedYear,undefined);
+  for(const field of ['source','eventYear','dispatchYear','arrivalYear','intelligence','direction','urgent','courierCost'])assert.deepEqual(order[field],original[field]);
+  if(!urgent)assert.ok(order.arrivalYear>s.year,'Cancellation preserves a still-future estimate.');
+  assert.ok(!K.characterKnowledgeView(s,'ren').directions.some(d=>d.id===order.id));
+  let loaded=E.migrate(clone(s));const after=clone(loaded);
+  assert.equal(A.cancelPendingAppointmentOrders(loaded,item(loaded).id),0);
+  assert.equal(A.applyAppointmentOrder(loaded,order),false);assert.deepEqual(loaded,after);
+  loaded=E.migrate(clone(loaded));assert.equal(loaded.appointments.orders.at(-1).status,'cancelled');
+  for(const change of [o=>o.reserved=1,o=>o.cancelledYear=0,o=>o.cancelledYear=s.year+1,o=>o.cancelReason='',o=>o.cancelReason='x'.repeat(1001),o=>o.receivedYear=s.year]){
+    const bad=clone(s);change(bad.appointments.orders.at(-1));const input=clone(bad);
+    assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,input);
+  }
+});
+
+test('an issuer death does not cancel or forward another living recipient’s pending direction',()=>{
+  const s=fixture();assert.equal(A.reviseAppointment(s,item(s).id,{budget:60,arrivalYear:3}),true);
+  const order=pending(s),original=clone(order),gold=s.gold;
+  s.people[0].role='Deceased';s.people.push({id:'heir',name:'Heir',age:30,role:'Ruler'});
+  s.armies[0].leaderId='heir';s.ruler='heir';
+  assert.equal(A.cancelPendingAppointmentOrders(s,'unrelated-inherited-command'),0);
+  A.appointmentStep(s,hooks);assert.deepEqual(order,original);assert.equal(s.gold,gold);
+  assert.equal(order.source,'ruler');assert.equal(order.status,'pending');
+  s.year=3;assert.equal(A.applyAppointmentOrder(s,order),true);
+  assert.equal(order.source,'ruler');assert.equal(order.status,'delivered');
+  assert.equal(order.receivedYear,3);assert.equal(item(s).budget,60);assert.equal(s.gold,gold);
+  validate(s);
+});
+
+test('cancelled receipts can be pruned from the bounded order ledger',()=>{
+  const s=fixture(),delivered=s.appointments.orders[0];
+  s.appointments.orders=Array.from({length:100},(_,n)=>{
+    const order={...clone(delivered),id:`cancelled-${n}`,status:'cancelled',reserved:0,cancelledYear:1,cancelReason:'Recipient inherited the banner'};
+    delete order.receivedYear;return order;
+  });
+  validate(s);assert.equal(A.reviseAppointment(s,item(s).id,{risk:'bold'}),true);
+  assert.equal(s.appointments.orders.length,100);assert.equal(s.appointments.orders[0].id,'cancelled-1');
+  validate(s);
+});
