@@ -1,7 +1,7 @@
 import {withExplorationTurn} from './exploration-authority.mjs';
-import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, appointExplorer, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
+import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, appointExplorer, appointCampaign, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
 export * from './appointments.mjs';
-import {syncCharacterMessages, initializeCharacterKnowledge, ensureCharacterKnowledge, startKnowledge, ensureKnowledge, validateKnowledgeState, knowledgeView, beginObservation, endObservation, observe, witnessKnowledge, deliverReports, processAccounts, directionEstimate, personLocation, locallyKnown, observeExplorationEvidence, recordObservationEvidence} from './knowledge.mjs';
+import {syncCharacterMessages, initializeCharacterKnowledge, ensureCharacterKnowledge, startKnowledge, ensureKnowledge, validateKnowledgeState, knowledgeView, beginObservation, endObservation, observe, witnessKnowledge, deliverReports, processAccounts, directionEstimate, personLocation, locallyKnown, characterKnowledgeView, observeExplorationEvidence, recordObservationEvidence} from './knowledge.mjs';
 export * from './knowledge.mjs';
 const autonomous = new WeakSet();
 import {
@@ -55,7 +55,7 @@ function reveal(s,a,radius=2) {
 function known(s,x,y) { return !s.settings.fog || autonomous.has(s) || (s.knowledge?.state?.explored||s.explored).includes(`${x},${y}`); }
 function atPeace(s,faction) {
   const rival = s.rivals.find(r => r.id === faction);
-  return Boolean(rival && (rival.truceUntil >= s.year || rival.allied === true || rival.alliance === true));
+  return Boolean(rival && (rival.truceUntil >= s.year || rival.allianceUntil >= s.year || rival.allied === true || rival.alliance === true));
 }
 function issue(s,text) { s.last = text; return false; }
 function baseArmy(id, leaderId, x, y, hp=100, actions=8) {
@@ -206,7 +206,8 @@ function registerBattle(s,a,d,n,name,city=null,enemyAttacking=false) {
   if(a.hp<=a.retreatAt&&n.received)retreat(s,a);
 }
 function retreat(s,a) {
-  const home=ownedCities(s).sort((c,d)=>distance(c,a)-distance(d,a))[0];
+  const homes=appointmentFor(s,a.id)&&s.characterKnowledge?characterKnowledgeView(s,a.leaderId).towns.filter(c=>c.owner==='you'):ownedCities(s);
+  const home=homes.sort((c,d)=>distance(c,a)-distance(d,a))[0];
   const candidates=NEIGHBOURS.map(d=>({x:a.x+d.x,y:a.y+d.y})).filter(p=>safeTile(s,p,a.id));
   candidates.sort((p,q)=>(home?distance(p,home)-distance(q,home):0));
   if(a.hp<=0){a.ap=0;note(s,`${person(s,a.leaderId)?.name||'The commander'} is wounded; the army must regroup next year.`,'injury');return;}
@@ -398,6 +399,7 @@ function migrateState(old,knowledgeProjection) {
     for(const p of s.pois)if(typeof p.id!=='string'||!positions.has(key(p)))throw new Error('Saved location data is invalid.');
     for(const e of s.log)if(typeof e.text!=='string'||!Number.isFinite(e.year))throw new Error('Saved chronicle data is invalid.');
     for(const r of s.rivals)if(typeof r.id!=='string'||typeof r.name!=='string'||!r.ruler||!r.heir||typeof r.ruler.name!=='string'||!Number.isFinite(r.ruler.age)||!Number.isFinite(r.heir.age)||!Number.isFinite(r.relation)||!Number.isFinite(r.truceUntil))throw new Error('Saved rival dynasty is invalid.');
+    for(const r of s.rivals)if(r.allianceUntil!==undefined&&(!Number.isInteger(r.allianceUntil)||r.allianceUntil<0||r.allianceUntil>10020)||['allied','alliance'].some(field=>r[field]!==undefined&&typeof r[field]!=='boolean'))throw new Error('Saved alliance record is invalid.');
     for(const q of s.quests)if(typeof q.id!=='string'||typeof q.title!=='string'||!Number.isFinite(q.reward))throw new Error('Saved quest is invalid.');
     for(const item of s.heirlooms)if(typeof item.id!=='string'||typeof item.name!=='string'||!Array.isArray(item.history)||!Number.isFinite(item.bonus))throw new Error('Saved heirloom is invalid.');
     if(s.event&&(!Array.isArray(s.event.choices)||s.event.choices.some(c=>typeof c.id!=='string'||typeof c.label!=='string'||typeof c.detail!=='string')||typeof s.event.id!=='string'||typeof s.event.title!=='string'))throw new Error('Saved event is invalid.');
@@ -440,6 +442,17 @@ export function issueGovernor(s,personId,cityId,options={}){
     const estimate=directionEstimate(s,personId,{urgent:options.urgent===true});
     if(!appointGovernor(s,personId,cityId,{...options,...estimate,source:s.ruler}))return false;
     s.court--;note(s,`Governor direction sent to ${person(s,personId)?.name}. Arrival Year ${estimate.arrivalYear}; ${options.budget??30} gold reserved. The governor travels personally and manages the existing town.`,'appointment');return true;
+  },{remote:false});
+  if(!result&&!hadKnowledge)delete s.knowledge;return result;
+}
+export function issueCampaign(s,personId,cityId,options={}){
+  if(!canPlay(s)||s.court<1)return false;
+  const hadKnowledge=Boolean(s.knowledge);startKnowledge(s);
+  const result=observe(s,()=>{
+    const estimate=directionEstimate(s,personId,{urgent:options.urgent===true});
+    if(!appointCampaign(s,personId,cityId,{...options,...estimate,source:s.ruler}))return false;
+    const command=appointmentForPerson(s,personId);
+    s.court--;note(s,`Campaign direction sent to ${person(s,personId)?.name}: the named settlement is the sole military objective. Arrival Year ${estimate.arrivalYear}; lifetime authority ${command.budget} gold, ${command.funds} newly reserved, ${estimate.cost} courier gold. Outcome and costs reach the ruler by dated account.`,'appointment');return true;
   },{remote:false});
   if(!result&&!hadKnowledge)delete s.knowledge;return result;
 }
@@ -505,12 +518,25 @@ export function scheduleStep(s,{wait=true}={}){
       beforeTurn:(s,a)=>beginObservation(s,{source:a.personId,location:personLocation(s,a.personId)}),
       afterTurn:(s,a,t)=>endObservation(s,t,`${person(s,a.personId)?.name}: ${a.history.at(-1)?.reason||'Holds the post.'} ${a.history.at(-1)?.result||''}`),
       move:(s,a,x,y)=>{
-        if(appointmentFor(s,a.id)?.kind==='explore'&&(enemyAt(s,x,y)||atCity(s,x,y)&&atCity(s,x,y).owner!=='you'))return false;
-        return autoRun(s,()=>actInternal(s,x,y,a.id));
+        const role=appointmentFor(s,a.id)?.kind;
+        if(['explore','campaign'].includes(role)&&(enemyAt(s,x,y)||atCity(s,x,y)&&atCity(s,x,y).owner!=='you'))return false;
+        const ok=autoRun(s,()=>actInternal(s,x,y,a.id));
+        if(ok&&role==='campaign'&&person(s,a.leaderId)?.role!=='Deceased')withExplorationTurn(s,()=>sealExploration(s,appointmentFor(s,a.id)));
+        return ok;
       },
       battle:(s,a,e)=>{
-        if(appointmentFor(s,a.id)?.kind==='explore'&&atCity(s,e.x,e.y)&&atCity(s,e.x,e.y).owner!=='you')return false;
-        return autoRun(s,()=>actInternal(s,e.x,e.y,a.id));
+        const role=appointmentFor(s,a.id)?.kind;
+        if(['explore','campaign'].includes(role)&&atCity(s,e.x,e.y)&&atCity(s,e.x,e.y).owner!=='you')return false;
+        const ok=autoRun(s,()=>actInternal(s,e.x,e.y,a.id));
+        if(ok&&role==='campaign'&&person(s,a.leaderId)?.role!=='Deceased')withExplorationTurn(s,()=>sealExploration(s,appointmentFor(s,a.id)));
+        return ok;
+      },
+      attackTown:(s,army,knownCity)=>{
+        const a=appointmentFor(s,army.id),city=s.cities.find(c=>c.id===knownCity?.id);
+        if(a?.kind!=='campaign'||a.status!=='active'||city?.id!==a.cityId||['you','neutral'].includes(city?.owner)||atPeace(s,city?.owner)||army.ap<2)return false;
+        const ok=autoRun(s,()=>actInternal(s,city.x,city.y,army.id));
+        if(ok&&person(s,a.personId)?.role!=='Deceased')withExplorationTurn(s,()=>sealExploration(s,a));
+        return ok;
       },
       survey:(s,a)=>surveyExploration(s,a),
       discover:(s,a,poi)=>withExplorationTurn(s,()=>{if(!visitExplorationLandmark(s,a,poi.id))return false;sealExploration(s,a,poi.type==='watchtower'?poi:null,poi.type==='watchtower'?4:2);return true;}),

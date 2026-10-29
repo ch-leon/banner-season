@@ -30,6 +30,7 @@
     "test:browser:review": "node tests/review-regressions-browser.mjs",
     "test:browser:common": "node tests/common-browser.mjs",
     "test:browser:governor": "node tests/governor-browser.mjs",
-    "test:browser:exploration": "node tests/exploration-browser.mjs"
+    "test:browser:exploration": "node tests/exploration-browser.mjs",
+    "test:browser:campaigners": "node tests/campaigners-browser.mjs"
   }
 }

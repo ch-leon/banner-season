@@ -5,7 +5,8 @@ Roadmap source: `DYNASTY_ROADMAP.md` at foundation commit
 First-slice implementation branch: `codex/dynasty-defence-knowledge` (merged).
 Common infrastructure: PR #3 merged at `c5d36a37129101d4a351cf508353125170865410`.
 Governor: PR #4 merged at `db4f12bd47933ec1255d3cf8e7447eb31ba2dac8`.
-Current checkpoint 3a branch: `codex/dynasty-exploration`.
+Exploration: PR #5 merged at `6c75ec1580930333b0e1f1a91faa9c5328c1dc12`.
+Current checkpoint 3b branch: `codex/dynasty-campaign`.
 
 ## Delivery boundaries
 
@@ -331,3 +332,49 @@ explanations, and a safe return path for older one-context overlaps. Multiple
 actual expeditions cannot share an army, person or ruin on import; stale causal
 projections remain distinct from actual resource ownership. Four engine regressions
 and two mobile journeys cover these conditions alongside every earlier finding.
+
+
+## Checkpoint 3b military campaigning contract — 29 October 2026
+
+Exploration is independently accepted and merged through PR #5 at `6c75ec1`.
+This candidate completes the set of bounded responsibility types for integrated
+F1/F2 review; it does not claim that review, human balance, F0.9 or F3–F6 complete.
+Minor/regency, physical-return succession and calendar policies remain unchanged.
+
+| Requirement | Implementation / evidence |
+| --- | --- |
+| Explicit military mandate | Existing adult relative's army; named settlement in `cityId`; advance/preserve priority, risk and lifetime authority; no incidental neutral conquest or next-target selection |
+| Local judgement | Persisted actor terrain/towns/enemies/politics and intrinsic own army/character condition; risk/skills/traits/bond/resentment produce concrete reasons; unknown equipment is not read for estimates |
+| Real actions and resources | Existing movement/combat/retreat/care; 5 reserved gold and 2 AP per target assault, 15 gold/2 AP reinforcement, 2 AP local self-defence; bounded shared pulses and no AP reset |
+| Treaty authority | Received politics guide choices; actual treaty law independently rejects prohibited combat; a blocked prepaid attempt refunds its supplies and consumes bounded time without disclosing an unreceived treaty |
+| Complete owner journey | Actual mobile assignment, departure, unseen action, pending-save reload, dated receipt and physical recall in `tests/campaigners-browser.mjs` |
+| Shared lifecycle | Revised target/risk/priority/budget uses immutable directions; same secured objective remains revisable; removal holds physically; recall follows dispatched coordinates; no manual map/army/expedition/role bypass |
+| Exclusive resource ownership | Entire army reservation in both appointment/household-expedition directions; older one-context overlaps pause until return; dual actual contexts rejected atomically; stale causal projections remain distinct |
+| Mortality and succession | Supplies precharged before potentially fatal combat, lost purse and closure once, pending central reserve refunded once, immediate adult succession or defeat halts schedule; no absent-heir teleport |
+| Causal reporting | Observation snapshots, original dates, source-known paid accounts and terrain; target capture, treasury and victory remain unreceived until evidence; malformed future values rejected even when suppressed |
+| Cross-role and generational compatibility | Old campaign/defence/exploration direction histories and spent authority survive role changes and reload; previous repeated-succession/partial-contact/corruption/presence/menu findings remain covered |
+| Issuer knowledge | Pure `issuerKnowledgeView` merges the ruler's personal evidence with already-received court records by causal clocks, leaving saves unchanged; shared UI/eligibility uses that same view |
+
+The established creation-time court baseline includes settlement records while
+terrain can remain unexplored. It is persisted evidence, not permission to rebuild
+from current distant ownership. All later changes require observation or receipt.
+A proposed new fog filter was reverted because it discarded valid prior court
+facts and broke two existing causal-order regressions; those assertions remain.
+
+Traceability: `tests/campaigners-model.test.mjs` covers the bounded domain;
+`tests/campaigners-integration.test.mjs` covers actual combat, accounts, imports,
+late budgets, death/succession, faction transitions, role cycling and 400 validated
+snapshots across 20 seeded four-year traces. `tests/campaigners-browser.mjs` covers
+nine visible journeys. See `QA-CAMPAIGNERS.md` for provisional mechanics, commands,
+fixture disclosures and final checkpoint evidence. Independent acceptance remains
+a separate gate from implementation tests and CI.
+
+
+Implementation inspection superseded campaign candidate `a1b1224`: an active
+`allianceUntil` without a matching truce was valid on reload but missing from the
+actual peace gate. The replacement must honour all four existing pact forms
+(`truceUntil`, `allianceUntil`, `allied`, `alliance`) before character receipt,
+refund a failed prepaid assault, preserve unknown politics, and reject malformed
+expiry/boolean imports and future report values atomically. Model parameter cases
+and the actual mobile wait/reload journey cover this gate. No independent verdict
+is claimed for either candidate by the implementation session.
