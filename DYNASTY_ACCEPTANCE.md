@@ -321,3 +321,13 @@ authority, mortality and 20 seeded four-year traces (400 validated snapshots).
 paired received views and downloaded chronicle. `QA-EXPLORATION.md` records numeric
 assumptions, commands and test limits. Implementation tests do not establish
 independent acceptance, physical-device compatibility or human balance.
+
+
+The first exploration review established a supporting-army ownership conflict at
+`dc367b4`; no independent acceptance verdict was issued. The replacement gate
+requires atomic refusal of explorer/defender dispatch while that army supports a
+household expedition, refusal in the reverse manual direction, actual mobile
+explanations, and a safe return path for older one-context overlaps. Multiple
+actual expeditions cannot share an army, person or ruin on import; stale causal
+projections remain distinct from actual resource ownership. Four engine regressions
+and two mobile journeys cover these conditions alongside every earlier finding.

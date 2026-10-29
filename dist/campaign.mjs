@@ -66,6 +66,7 @@ export function campaignActionInfo(s, action, target) {
   }
   const a=armyFor(s,typeof target==='object'?target?.armyId:null);
   if(a&&appointmentFor(s,a.id)&&['visit','expedition'].includes(action))return actionResult(false,'Recall this appointed banner before giving direct exploration orders.','','Independent command');
+  if(a&&s.expedition?.armyId===a.id&&['visit','expedition'].includes(action))return actionResult(false,'Return this army’s household expedition before starting another exploration action.','','Expedition in progress');
   const poi=s.pois.find(p=>p.id===(typeof target==='string'?target:target?.poiId));
   if(action==='visit')return actionResult(poi&&!poi.done&&poi.type!=='ruin'&&nearby(s,poi,a)&&a.ap>=2,!poi?'Choose a landmark.':poi.done?'This landmark is already visited.':!nearby(s,poi,a)?'Move an army beside this landmark.':'Requires 2 action points.','2 action points','Visit landmark');
   if(action==='expedition') {
@@ -77,6 +78,7 @@ export function campaignActionInfo(s, action, target) {
   }
   if(action==='push') {
     const ex=s.expedition;const a=ex&&armyFor(s,ex.armyId);
+    if(a&&appointmentFor(s,a.id))return actionResult(false,'Return this household expedition before its appointed army resumes independent command.','','Shared army authority');
     return {...actionResult(ex&&a&&a.hp>0&&a.ap>=1&&ex.depth<4,ex?.depth>=4?'You have reached the final chamber. Return with your finds.':!a?.hp?'The army has retreated. Return from the expedition.':'Requires 1 action point.','1 action point','Explore deeper'),...expeditionForecast(s)};
   }
   if(action==='return')return actionResult(s.expedition,'No expedition underway.','Free','Return safely');
@@ -180,19 +182,19 @@ function explorationActor(s,item){
 }
 export function visitExplorationLandmark(s,item,poiId){
   const a=explorationActor(s,item),poi=s.pois.find(p=>p.id===poiId);
-  if(!a||item.status!=='active'||item.funds<5||a.ap<2||!poi||poi.done||poi.type==='ruin'||!nearby(s,poi,a))return false;
+  if(!a||s.expedition?.armyId===a.id||item.status!=='active'||item.funds<5||a.ap<2||!poi||poi.done||poi.type==='ruin'||!nearby(s,poi,a))return false;
   return applyLandmarkVisit(s,poi,a);
 }
 export function enterExplorationRuin(s,item,poiId){
   const a=explorationActor(s,item),p=person(s,item.personId),poi=s.pois.find(p=>p.id===poiId);
   const occupied=s.expedition?.poiId===poiId||s.appointments.items.some(other=>other!==item&&other.expedition?.poiId===poiId);
-  if(!a||item.status!=='active'||item.expedition||item.funds<5||a.ap<2||!p||p.injury>0||p.stress>=90||poi?.type!=='ruin'||poi.done||!nearby(s,poi,a)||occupied)return false;
+  if(!a||s.expedition?.armyId===a.id||item.status!=='active'||item.expedition||item.funds<5||a.ap<2||!p||p.injury>0||p.stress>=90||poi?.type!=='ruin'||poi.done||!nearby(s,poi,a)||occupied)return false;
   a.ap-=2;item.expedition={poiId,armyId:a.id,party:[p.id],depth:0,loot:0,risk:10,findings:[]};
   note(s,`${p.name} enters ${poi.name} under the exploration direction. Trap and wound risks follow the same rules as a household expedition.`,'expedition');return true;
 }
 export function explorationRuinChoice(s,item,choice){
   const a=explorationActor(s,item),ex=item.expedition;
-  if(!a||!ex||!['push','return'].includes(choice)||a.ap<1||choice==='push'&&(item.status!=='active'||item.expeditionReturn||ex.depth>=4))return false;
+  if(!a||s.expedition?.armyId===a.id||!ex||!['push','return'].includes(choice)||a.ap<1||choice==='push'&&(item.status!=='active'||item.expeditionReturn||ex.depth>=4))return false;
   const finish=()=>{item.expedition=null;delete item.expeditionReturn;};
   return resolveExpedition(s,choice,ex,finish,item.personId);
 }

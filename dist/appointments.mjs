@@ -133,7 +133,7 @@ export function appointDefender(s, personId, cityId, options = {}) {
   const old=s.appointments?.items?.find(a=>a.armyId===army?.id);
   const a=old?{...old,kind:'defend',priority:old.kind==='defend'?old.priority:'town'}:{kind:'defend',priority:'town',risk:'balanced',budget:0,spent:0};
   const d=direction(a,{budget:old ? old.budget : 30,...options,cityId}),info=delivery(s,options);
-  if(!available(p) || personId===s.ruler || (s.appointments?.items||[]).some(a=>a.personId===personId&&live(a)) || !army || army.hp<=0 || !city || !d || !info || knownTownOwner(s,info.source,city)!=='you' || old && (old.status!=='ended' || pendingFor(s,old.id)) || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))return false;
+  if(!available(p) || personId===s.ruler || (s.appointments?.items||[]).some(a=>a.personId===personId&&live(a)) || !army || army.hp<=0 || s.expedition?.armyId===army.id || !city || !d || !info || knownTownOwner(s,info.source,city)!=='you' || old && (old.status!=='ended' || pendingFor(s,old.id)) || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))return false;
   const needed=d.budget-a.spent;
   if(!Number.isFinite(s.gold) || s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
@@ -156,7 +156,7 @@ export function appointExplorer(s,personId,cityId,options={}) {
   const old=s.appointments?.items?.find(a=>a.armyId===army?.id);
   const base=old?{...old,kind:'explore',priority:old.kind==='explore'?old.priority:'survey'}:{kind:'explore',priority:'survey',risk:'balanced',budget:0,spent:0};
   const d=direction(base,{budget:old?old.budget:30,...options,cityId}),info=delivery(s,options);
-  if(!available(p)||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||!army||army.hp<=0||!city||!d||!validExplorationObjective(s,d.objective)||!info||knownTownOwner(s,info.source,city)!=='you'||(s.appointments?.items||[]).some(a=>a.personId===personId&&live(a))||old&&(old.status!=='ended'||pendingFor(s,old.id)))return false;
+  if(!available(p)||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||!army||army.hp<=0||s.expedition?.armyId===army.id||!city||!d||!validExplorationObjective(s,d.objective)||!info||knownTownOwner(s,info.source,city)!=='you'||(s.appointments?.items||[]).some(a=>a.personId===personId&&live(a))||old&&(old.status!=='ended'||pendingFor(s,old.id)))return false;
   const needed=d.budget-base.spent;
   if(!Number.isFinite(s.gold)||s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
@@ -355,7 +355,7 @@ export function appointmentStep(s,hooks={}) {
     const p=person(s,a.personId),army=appointmentActor(s,a);
     if(a.kind==='govern')refreshGovernorActions(s,a);
     if(endUnavailableCommand(s,a) || a.status==='pending')continue;
-    if(!integer(army.ap,100) || army.ap<=0 || p.awayUntil>=s.year || a.kind==='govern'&&p.guestOf || s.expedition?.party?.includes(p.id))continue;
+    if(!integer(army.ap,100) || army.ap<=0 || p.awayUntil>=s.year || a.kind==='govern'&&p.guestOf || s.expedition?.party?.includes(p.id) || a.kind!=='govern'&&s.expedition?.armyId===army.id)continue;
     if(a.kind==='govern'){
       const result=governorStep(s,a,hooks,{perform:(...args)=>act(s,a,army,hooks,...args),refund:()=>refund(s,a)});
       if(result)actions.push(result);

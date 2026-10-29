@@ -90,12 +90,42 @@ known spending, but preserves the original authority clock so a legitimate delay
 grant is not suppressed. This creates no actual cash or treasury refund. Removal
 pairs imply their same-event spending instead of inventing remaining money.
 
+## Shared expedition authority correction
+
+The first candidate `dc367b4514afdb5817b9b36972f21927d38bfcd3` passed its configured
+CI (`40938400867`), but independent investigation established that a household
+expedition could use a relative's army while the commander, outside the party,
+was assigned exploration. A manual push could then spend the appointed army's AP.
+The review stopped without a final acceptance verdict; its complete visible
+sequence was unconfirmed. Implementation-side model and actual mobile controls
+subsequently confirmed the conflict and the corrected behavior.
+
+Both explorer and defender dispatch now reserve the entire supporting army:
+a household expedition must return before it can receive either responsibility.
+The reverse manual expedition path rejects appointed armies. Landmark visits
+cannot borrow an army already supporting the household expedition. Both forms
+explain the restriction, and rejected dispatch is atomic (court, gold, AP,
+orders, knowledge and RNG remain unchanged).
+
+For compatibility, an old save with one household expedition plus an appointment
+can continue: autonomous actions and manual pushes using that army pause until
+its household expedition returns through the existing free return action. No AP,
+loot, authority or money is silently reconstructed. Two actual expedition contexts
+sharing an army, party member or ruin are rejected atomically. Causal cached reports
+can temporarily describe overlapping old contexts; projection validation preserves
+that dated incomplete evidence rather than enforcing simultaneous world ownership
+on the ruler's last-known state. All other shape/value validation remains active.
+
+This correction requires a new exact-head CI run and independent acceptance; the
+first candidate's green CI does not establish acceptance of this replacement.
+
 ## Reproducible verification
 
 ```sh
 npm ci --ignore-scripts
 npm test
 node --test tests/exploration-model.test.mjs tests/exploration-integration.test.mjs
+node --test --test-name-pattern='supporting army|reverse manual|legacy overlapping|dual actual' tests/exploration-integration.test.mjs
 git ls-files -z '*.mjs' | xargs -0 -n 1 node --check
 git diff --check db4f12bd47933ec1255d3cf8e7447eb31ba2dac8 HEAD
 npm run dev
@@ -111,19 +141,19 @@ It uses the locked Node/Playwright versions and retains logs/screenshots as arti
 There are no configured standalone lint, typecheck or build scripts for this static
 ES-module app; those are not claimed as passing checks.
 
-Local implementation evidence before freeze: **438 model checks passed**. This
-includes 25 exploration decision tests, 23 engine/integration tests, and 400
+Local implementation evidence before freeze: **442 model checks passed**. This
+includes 25 exploration decision tests, 27 engine/integration tests, and 400
 validated save snapshots across 20 seeded four-year traces. The prior 390 checks
-remain enabled. All 15 browser suites passed (154 journeys: core 44, world 47,
-dynasty 63). Desktop and mobile-emulation screenshots were inspected. All 74
+remain enabled. All 15 browser suites passed (156 journeys: core 44, world 47,
+dynasty 65). Desktop and mobile-emulation screenshots were inspected. All 74
 ES modules passed `node --check`; changed-line whitespace passed. Remote CI and
 independent acceptance are recorded separately with the frozen handoff.
 
-Eight exploration browser journeys cover actual form validation/costs, mobile
+Ten exploration browser journeys cover actual form validation/costs, mobile
 unseen discovery/reload/dated receipt/physical recall, legacy menu rejection,
 objective revision, independent ruin/account/removal state, atomic bad imports,
-paired household/realm/chronicle output, and inherited landmarks across a second
-succession. Screenshots are inspected at desktop and mobile emulation; physical
+paired household/realm/chronicle output, inherited landmarks across a second succession, and shared supporting-army
+reservation/recovery across the household and autonomous expedition paths. Screenshots are inspected at desktop and mobile emulation; physical
 hardware and human balance/playtesting remain unperformed gates.
 
 Fixtures explicitly quiet enemies and simplify terrain, resources, AP and landmark

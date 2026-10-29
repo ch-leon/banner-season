@@ -177,3 +177,50 @@ const receivedPlace=s=>E.knowledgeView(s).pois.find(p=>p.id==='frontier-place');
  }
  assert.equal(snapshots,400);
  });
+
+ test('a household expedition reserves its supporting army even when its commander is outside the party',()=>{
+ for(const kind of ['explore','defend']){
+  const s=explorationFixture({issue:false,placeType:'ruin',objective:{x:1,y:8,radius:2}}),army=explorerArmy(s);
+  assert.equal(E.observe(s,()=>E.startExpedition(s,'frontier-place',['hana'],army.id),{remote:false}),true);
+  assert.deepEqual(s.expedition.party,['hana']);const before=clone(s);
+  const issue=kind==='explore'?()=>E.issueExploration(s,'ren','willow-home',{objective:{x:1,y:8,radius:2},priority:'discoveries',budget:60,urgent:true}):()=>E.issueDefence(s,'ren','willow-home',{budget:60,urgent:true});
+  assert.equal(issue(),false);assert.deepEqual(s,before,'failed dispatch must preserve treasury, court, AP, messages and context');
+  assert.equal(E.appointExplorer(s,'ren','willow-home',{objective:{x:1,y:8,radius:2},budget:60}),false);assert.equal(E.appointDefender(s,'ren','willow-home',{budget:60}),false);assert.deepEqual(s,before);
+  assert.equal(E.observe(s,()=>E.expeditionChoice(s,'return'),{remote:false}),true);assert.equal(issue(),true);E.migrate(s);
+ }
+ });
+
+ test('appointed armies reject the reverse manual expedition path and visits cannot borrow an occupied army',()=>{
+ for(const kind of ['explore','defend']){
+  const s=explorationFixture({issue:false,placeType:'ruin',objective:{x:1,y:8,radius:2}}),army=explorerArmy(s);
+  const ok=kind==='explore'?E.issueExploration(s,'ren','willow-home',{objective:{x:1,y:8,radius:2},budget:60,urgent:true}):E.issueDefence(s,'ren','willow-home',{budget:60,urgent:true});assert.equal(ok,true);
+  const before=clone(s);assert.equal(E.campaignActionInfo(s,'expedition',{armyId:army.id,poiId:'frontier-place',partyIds:['hana']}).allowed,false);assert.equal(E.startExpedition(s,'frontier-place',['hana'],army.id),false);assert.deepEqual(s,before);
+ }
+ const s=explorationFixture({issue:false,placeType:'ruin',objective:{x:1,y:8,radius:2}}),army=explorerArmy(s);s.pois.push({id:'near-shrine',name:'Nearby shrine',type:'shrine',x:2,y:8,done:false});
+ assert.equal(E.observe(s,()=>E.startExpedition(s,'frontier-place',['hana'],army.id),{remote:false}),true);const before=clone(s);assert.equal(E.campaignActionInfo(s,'visit',{armyId:army.id,poiId:'near-shrine'}).allowed,false);assert.equal(E.visit(s,'near-shrine',army.id),false);assert.deepEqual(s,before);
+ });
+
+ test('legacy overlapping army authority is loadable but pauses both AP owners until the household expedition returns',()=>{
+ for(const kind of ['explore','defend']){
+  let s=explorationFixture({issue:false,placeType:'ruin',objective:{x:1,y:8,radius:2}}),army=explorerArmy(s);
+  assert.equal(E.observe(s,()=>E.startExpedition(s,'frontier-place',['hana'],army.id),{remote:false}),true);
+  const ex=clone(s.expedition);s.expedition=null;
+  assert.equal(kind==='explore'?E.issueExploration(s,'ren','willow-home',{objective:{x:1,y:8,radius:2},priority:'discoveries',budget:60,urgent:true}):E.issueDefence(s,'ren','willow-home',{budget:60,urgent:true}),true);
+  E.observe(s,()=>{s.expedition=clone(ex);},{remote:false});s=E.migrate(s);const before=clone(s),ap=explorerArmy(s).ap;
+  assert.equal(E.campaignActionInfo(s,'push').allowed,false);assert.match(E.campaignActionInfo(s,'push').reason,/Return this household expedition/);assert.equal(E.expeditionChoice(s,'push'),false);assert.deepEqual(s,before);
+  pulse(s);assert.equal(explorerArmy(s).ap,ap);assert.equal(s.appointments.items[0].expedition??null,null);s=E.migrate(s);
+  assert.equal(E.observe(s,()=>E.expeditionChoice(s,'return'),{remote:false}),true);pulse(s);assert.ok(explorerArmy(s).ap<ap);E.migrate(s);
+ }
+ });
+
+ test('save validation rejects dual actual expedition ownership atomically while preserving stale causal context evidence',()=>{
+ const s=explorationFixture({priority:'discoveries',placeType:'ruin',away:true});until(s,x=>Boolean(explorer(x).expedition));
+ for(const duplicate of ['army','ruin','party']){
+  const bad=clone(s),ex=explorer(bad).expedition;
+  bad.pois.push({id:'another-ruin',name:'Another ruin',type:'ruin',x:1,y:9,done:false});
+  bad.expedition={poiId:duplicate==='army'?'another-ruin':ex.poiId,armyId:duplicate==='army'?ex.armyId:'willow',party:[duplicate==='party'?'ren':'hana'],depth:0,loot:0,risk:10,findings:[]};if(duplicate==='party')bad.expedition.poiId='another-ruin';const before=clone(bad);
+  assert.throws(()=>E.migrate(bad),/Saved expeditions share/);assert.deepEqual(bad,before);
+ }
+ const known=clone(s);known.knowledge.state.expedition={poiId:'frontier-place',armyId:explorerArmy(known).id,party:['hana'],depth:0,loot:0,risk:10,findings:[]};
+ assert.doesNotThrow(()=>E.migrate(known),'incomplete causal projections are not simultaneous actual resource ownership');
+ });
