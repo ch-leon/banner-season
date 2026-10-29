@@ -239,3 +239,15 @@ invalidate a retained complete record or its appointment dependencies. Old-locat
 and different-location delayed reports must respect this distinction. The exact
 portable/mobile reproductions and all earlier corruption and succession cases must
 pass on the next frozen head, followed by fresh CI and independent re-review.
+
+The `410c45a` presence regression adds a distinction between employment and travel:
+a Commander appointed at court before recruiting an army is present and remains an
+eligible adult heir. Explicit travel/foreign-court/exile, physical friendly/rebel
+commands and received evidence of a disproved banner position determine absence;
+the title alone does not. The table-driven presence matrix must verify readiness,
+reload and actual ruler-death succession for court, away, hostile, departed,
+foreign-court custody, deceased and returning cases. Actual mobile controls must
+retain prepared succession and Return to court after an unraised Commander
+appointment, and a real fatal battle must transfer to that available heir. Earlier
+remote-revolt/partial-report, malformed-import, repeated-succession and budget gates
+remain required. This correction adds no regency, captivity or calendar system.

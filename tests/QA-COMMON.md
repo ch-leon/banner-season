@@ -111,8 +111,9 @@ The bounded correction distinguishes three things:
 
 1. The actual world remains authoritative for physical actions and spending.
 2. `knowledge.state` retains complete, dated last-known entities. A rebel's actual
-   physical command determines their location; an absent/exiled person or commander
-   without a located banner has no invented court position. Locally observed changes
+   physical command determines their location; explicit travel/exile and a refuted
+   known banner position cannot invent court presence. A Commander appointment
+   before army recruitment does not itself establish absence. Locally observed changes
    of identity remove incompatible received commands/offices as a coherent bundle,
    without copying distant replacement commanders or town ownership.
 3. Received field updates for an entirely unknown entity remain optional bounded
@@ -168,6 +169,62 @@ six common browser journeys passing**. All thirteen browser suites and syntax
 checks run again for the replacement candidate. Exact-head CI and independent
 re-review remain mandatory before merge; no human balance/device/generational gate
 is claimed complete.
+
+## Court Commander presence correction, 2026-10-29
+
+Independent re-review rejected `410c45a8264369c473aec48238dda12be6f70f5f`:
+its unconditional Commander-without-army guard treated an ordinary employment
+appointment as departure. Naming Ren heir and assigning Commander at court, before
+army recruitment, blocked succession and Return to court; normal ruler death then
+ended the dynasty incorrectly. The prior revolt/partial-report corrections passed.
+
+Presence now follows physical assignments, travel and faction evidence, not the
+Commander title. An unraised Commander remains at court. A physically located
+friendly or rebel command still determines location; explicit away/foreign-court/
+exile and death records retain their rules. In the received view only, a hidden
+known banner derives an unlocated-person marker from the retained complete record
+and its coordinate-specific absence. That transient marker prevents the old
+position from being replaced by invented court presence. It is rebuilt solely from
+persisted received evidence, does not read distant world truth and is not stored
+as a new world/save domain. A physically returned banner takes precedence.
+
+`presence-regression.test.mjs` is a table-driven matrix for a court Commander before
+recruitment, a banner at court, a banner away, a rebel banner away, explicit departure,
+foreign-court custody/ward absence (the existing `guestOf`/`awayUntil` representation),
+exile, death, a returning heir still travelling and an heir physically returned.
+Every row checks location/readiness, reload and the actual `resolveDeath` succession
+path. Separate cases verify Return to court and the derived projection marker.
+No new captivity system, travel calendar, minors or regency rule is introduced.
+
+Two common browser journeys use actual mobile controls: name Ren heir, appoint
+Commander without recruiting, check prepared succession, reload and return to court;
+then repeat the appointment in a declared lethal-battle fixture and confirm that
+the real attack kills Hana and transfers to Ren, including after reload. The earlier
+remote revolt, incomplete account, corruption and repeated-succession journeys stay
+enabled. Screenshot evidence is uploaded by the existing dynasty CI artifact.
+
+Portable reproduction:
+
+```sh
+node --test tests/presence-regression.test.mjs
+node --input-type=module <<'JS'
+import * as E from './dist/engine.mjs';
+const s = E.fresh({fog:false, seed:614923});
+E.startKnowledge(s);
+E.observe(s, () => E.chooseHeir(s, 'ren'), {remote:false});
+E.observe(s, () => E.assignRole(s, 'ren', 'Commander'), {remote:false});
+console.log({ready:E.successionReadiness(s).ready}); // true
+const loaded = E.migrate(s);
+E.resolveDeath(loaded, 'hana', 'battle');
+console.log({ruler:loaded.ruler, ended:loaded.campaign.ended}); // ren, false
+console.log({returnToCourt:E.assignRole(s, 'ren', 'Child')}); // true
+JS
+```
+
+The integrated local model gate is **338 checks, zero failures/skips**; all eight
+common browser journeys pass. All 62 modules receive syntax checking. Full browser
+coverage and CI must certify the replacement head, followed by independent review;
+no prior green run certifies this correction and no human gate is closed.
 
 ## Integration findings closed before final CI
 

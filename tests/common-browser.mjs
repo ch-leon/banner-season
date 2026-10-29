@@ -136,5 +136,34 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.screenshot({path:'/tmp/banner-common-partial-force-mobile.png'});
  });
+ await check('appointing a court Commander keeps succession and Return to court available on mobile after reload',async()=>{
+  await page.setViewportSize({width:390,height:844});const s=E.fresh({fog:false,seed:614923});s.enemies=[];E.startKnowledge(s);await install(s);
+  await openPanel(page,'household');await action('personDialog','ren');await action('chooseHeir','ren');
+  await page.locator('#role-choice').selectOption('Commander');await action('roleSelected','ren');
+  assert.equal(E.person(await state(),'ren').role,'Commander');assert.ok(!(await state()).armies.some(a=>a.leaderId==='ren'));
+  await closeCampaignDialogs(page);await openPanel(page,'household');assert.match(await page.locator('#succession-readiness').innerText(),/Succession prepared/);
+  await reload();await openPanel(page,'household');assert.match(await page.locator('#succession-readiness').innerText(),/Succession prepared/);
+  assert.equal(await page.locator('[data-action="succeed"]').filter({visible:true}).isEnabled(),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.screenshot({path:'/tmp/banner-common-court-commander-mobile.png'});
+  await action('personDialog','ren');await page.locator('#role-choice').selectOption('Child');
+  assert.equal(await page.locator('[data-action="roleSelected"][data-id="ren"]').isEnabled(),true);
+  await action('roleSelected','ren');assert.equal(E.person(await state(),'ren').role,'Child');
+  await reload();assert.equal(E.person(await state(),'ren').role,'Child');assert.equal(E.successionReadiness(await state()).ready,true);
+ });
+ await check('a court Commander without an army inherits through an actual fatal battle and reload',async()=>{
+  const s=E.fresh({fog:false,seed:614923});Object.assign(s.armies[0],{x:2,y:8,hp:1,retreatAt:0});
+  for(const tile of s.map)if((tile.x===2||tile.x===3)&&tile.y===8)tile.terrain='plain';
+  s.enemies=[{id:'fatal-raiders',faction:'bandits',name:'Fatal raiders',x:3,y:8,hp:100,ap:8,troops:{spear:34,bow:33,horse:33},veteran:0}];E.startKnowledge(s);await install(s);
+  await openPanel(page,'household');await action('personDialog','ren');await action('chooseHeir','ren');
+  await page.locator('#role-choice').selectOption('Commander');await action('roleSelected','ren');
+  assert.equal(E.person(await state(),'ren').role,'Commander');assert.ok(!(await state()).armies.some(a=>a.leaderId==='ren'));
+  await closeCampaignDialogs(page);await page.locator('#map [data-x="3"][data-y="8"]').first().press('Enter');
+  assert.match(await page.locator('#route-info').innerText(),/death risk.*100%/i);await page.locator('#confirm-route').click();await idle();
+  let after=await state();assert.equal(after.ruler,'ren');assert.equal(after.campaign.ended,false);assert.equal(E.person(after,'hana').deathCause,'battle');
+  await reload();after=await state();assert.equal(after.ruler,'ren');assert.equal(after.campaign.ended,false);
+  await openPanel(page,'household');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.screenshot({path:'/tmp/banner-common-court-commander-inherits-mobile.png'});
+ });
  assert.deepEqual(errors,[]);assert.ok(results.every(r=>r.passed));
 }finally{await browser.close();}

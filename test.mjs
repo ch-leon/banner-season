@@ -24,3 +24,4 @@ import './tests/common-authority.test.mjs';
 import './tests/common-infrastructure.test.mjs';
 import './tests/partial-report-regression.test.mjs';
 import './tests/remote-revolt-regression.test.mjs';
+import './tests/presence-regression.test.mjs';

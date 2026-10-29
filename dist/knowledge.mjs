@@ -363,7 +363,10 @@ export function personLocation(s,id){
   // court. A rebel's banner supplies physical evidence; exile/absence without a
   // surviving located command supplies no current location.
   if(p.exiled||p.awayUntil>=s.year||p.guestOf||['Rebel','Exiled'].includes(p.role))return null;
-  if(p.role==='Commander')return null;
+  // A role appointment does not move a court member. Only the received view
+  // needs this extra guard when a previously located banner left visible ground;
+  // the actual world above already resolves its physical command directly.
+  if(!s.knowledge?.state&&s.knowledge?.unlocatedPeople?.includes(id))return null;
   const office=s.cities.find(c=>c.governorId===id);if(office)return office;
   const assignment=s.appointments?.items.find(a=>a.personId===id&&a.status!=='ended');
   if(assignment)return s.cities.find(c=>c.id===assignment.cityId);
@@ -389,9 +392,10 @@ export function knowledgeView(s){
   // A visible empty place disproves that position, not the entity's existence.
   // Keep the complete dated base in court records for later causal updates.
   for(const group of ['armies','enemies'])out[group]=out[group].filter(unit=>!s.knowledge.absences?.some(a=>a.group===group&&a.id===unit.id&&a.x===unit.x&&a.y===unit.y&&a.seq>=Math.max(coveringSequence(s.knowledge,[group,unit.id,'x']),coveringSequence(s.knowledge,[group,unit.id,'y']))));
+  const unlocatedPeople=[...new Set(['armies','enemies'].flatMap(group=>Object.values(s.knowledge.state[group]).filter(unit=>!out[group].some(visible=>visible.id===unit.id)).map(unit=>unit.leaderId)).filter(id=>typeof id==='string'))];
   // Calendar, sent directions and selected UI context are the ruler's own information.
   out.year=s.year;out.court=s.court;out.selectedArmy=s.knowledge.selection??s.selectedArmy;if(!out.armies.some(a=>a.id===out.selectedArmy))out.selectedArmy=out.armies.find(a=>a.leaderId===out.ruler)?.id||null;out.rng=s.rng;out.nextId=s.nextId;
-  out.knowledge={version:1,observed:clone(s.knowledge.observed),reports:reportsView(s),...(s.knowledge.fragments?.length?{partial:partialView(s.knowledge)}:{}),...(s.knowledge.absences?.length?{absences:clone(s.knowledge.absences)}:{}),...(s.knowledge.memories?{memories:memoriesView(s.knowledge.memories)}:{})};
+  out.knowledge={version:1,observed:clone(s.knowledge.observed),reports:reportsView(s),...(unlocatedPeople.length?{unlocatedPeople}:{}),...(s.knowledge.fragments?.length?{partial:partialView(s.knowledge)}:{}),...(s.knowledge.absences?.length?{absences:clone(s.knowledge.absences)}:{}),...(s.knowledge.memories?{memories:memoriesView(s.knowledge.memories)}:{})};
   // Notices are generated exclusively from this projection, never from world truth.
   out.notices=clone(s.notices||[]);out.lastBattle=null;out.lastNpc=[];
   return out;
