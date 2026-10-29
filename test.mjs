@@ -32,3 +32,6 @@ import './tests/governor-integration.test.mjs';
 
 import './tests/exploration-model.test.mjs';
 import './tests/exploration-integration.test.mjs';
+
+import './tests/campaigners-model.test.mjs';
+import './tests/campaigners-integration.test.mjs';

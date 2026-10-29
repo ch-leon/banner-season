@@ -650,7 +650,7 @@ function resolveDeathInternal(s, id, cause) {
     return true;
   }
   mourn(s, p); removeDeadCommand(s, p);
-  if(responsibility?.kind==='explore')endUnavailableCommand(s,responsibility);
+  if(['explore','campaign'].includes(responsibility?.kind))endUnavailableCommand(s,responsibility);
   for (const item of s.heirlooms || []) if (item.holderId === id) moveHeirloom(s, item, ruler(s), `in memory of ${p.name}`);
   if (s.heir === id) { s.heir = null; note(s, 'Your designated successor has died. Name another before risking the ruler.', 'warning'); }
   return true;

@@ -27,12 +27,22 @@ checks, all 14 browser suites (146 journeys), and 400 validated snapshots across
 20 seeded four-year traces. Readiness CI `40924480316` and post-merge CI
 `40925958257` passed all four jobs. Main's tree matched the reviewed tree.
 
-Checkpoint 3a, autonomous exploration, is implemented for review on
-`codex/dynasty-exploration` from that main. See `QA-EXPLORATION.md` for the bounded
-mechanics, exact acceptance coverage and remaining gates. Campaigning is the
-separate next increment, checkpoint 3b. Push and draft PR are authorized; this
-checkpoint requires fresh CI and parent-managed independent acceptance before
-merge. No deployment or formal approval review is authorized.
+Checkpoint 3a, autonomous exploration, merged through PR #5 into verified main
+`6c75ec1580930333b0e1f1a91faa9c5328c1dc12`. Independent acceptance covered exact
+head `379c36fe7e5ebe014bc6af0ab0bf49ba862de1a1`: 442 model checks, 74 syntax
+checks, all 15 browser suites (156 journeys), and 60 seeded runs with 704 validated
+snapshots. Readiness CI `40949258698` and post-merge CI `40951042188` passed all
+four jobs. The merge preserved the exact independently reviewed tree and branch.
+
+Checkpoint 3b, autonomous military campaigning, is implemented for review on
+`codex/dynasty-campaign` from that main. See `QA-CAMPAIGNERS.md` for mechanics,
+provisional numbers, acceptance coverage and remaining gates. All four bounded
+responsibility types are now implemented; final integrated F1/F2 acceptance is
+still required before claiming those phases complete. F0.9 illness is the next
+scheduled slice, followed by political violence and F3–F6. Push and draft PR are
+authorized; this candidate requires fresh CI and parent-managed independent
+acceptance before merge. No deployment, formal approval or settings changes are
+authorized.
 
 ## Sequence and review gates
 
@@ -150,6 +160,6 @@ danger requirement, then reviewed with concrete playable evidence.
   Re-run impacted checks after fixes; do not apply earlier broad-suite results to
   changed runtime code. No remote CI is claimed without an actual remote run.
 
-The current runtime action is checkpoint 3a exploration; common infrastructure and town governance are merged. Campaigning follows independent acceptance of exploration. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
+The current runtime action is checkpoint 3b military campaigning; common infrastructure, governance and exploration are merged. The next technical slice after integrated F1/F2 acceptance is F0.9 illness. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
 This plan keeps all later roadmap work scheduled; it does not replace execution
 or authorize crossing the explicitly pending human/design/review gates.
