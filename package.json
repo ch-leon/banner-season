@@ -18,6 +18,8 @@
     "test:rollout": "node tests/succession.test.mjs && node tests/personal-goals.test.mjs && node tests/stewardship.test.mjs && node tests/notices.test.mjs",
     "test:browser:rollout": "node tests/rollout-browser.mjs",
     "test:browser:movement": "node tests/movement-browser.mjs",
-    "test:browser:milestones": "node tests/milestones-browser.mjs"
+    "test:browser:milestones": "node tests/milestones-browser.mjs",
+    "test:mortality": "node tests/mortality.test.mjs",
+    "test:browser:mortality": "node tests/mortality-browser.mjs"
   }
 }

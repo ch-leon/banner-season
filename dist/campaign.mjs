@@ -1,4 +1,6 @@
 import {recordPersonalExpedition} from './personal-goals.mjs';
+import {resolveDeath} from './family.mjs';
+import {expeditionDeathRisk} from './mortality.mjs';
 import {cardModifiers, recordCardEvent} from './cards.mjs';
 import {clamp, rnd, uid, note, person, ruler, living, distance, activeArmy, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
@@ -70,7 +72,7 @@ export function campaignActionInfo(s, action, target) {
   }
   if(action==='push') {
     const ex=s.expedition;const a=ex&&armyFor(s,ex.armyId);
-    return actionResult(ex&&a&&a.hp>0&&a.ap>=1&&ex.depth<4,ex?.depth>=4?'You have reached the final chamber. Return with your finds.':!a?.hp?'The army has retreated. Return from the expedition.':'Requires 1 action point.','1 action point','Explore deeper');
+    return {...actionResult(ex&&a&&a.hp>0&&a.ap>=1&&ex.depth<4,ex?.depth>=4?'You have reached the final chamber. Return with your finds.':!a?.hp?'The army has retreated. Return from the expedition.':'Requires 1 action point.','1 action point','Explore deeper'),...expeditionForecast(s)};
   }
   if(action==='return')return actionResult(s.expedition,'No expedition underway.','Free','Return safely');
   return actionResult(false,'Unknown action.','','Unavailable');
@@ -115,6 +117,15 @@ export function startExpedition(s,poiId,partyIds,armyId=s.selectedArmy) {
   return true;
 }
 
+export function expeditionForecast(s) {
+  const ex=s.expedition;
+  if(!ex)return {danger:0,deathRisk:0};
+  const prowess=ex.party.reduce((n,id)=>n+(person(s,id)?.attrs.martial||0),0);
+  const alliance=s.rivals.some(r=>r.allianceUntil>=s.year)?8:0;
+  const danger=clamp(10+(ex.depth+1)*16-prowess-alliance-cardModifiers(s).expeditionRisk,5,80);
+  return {danger,deathRisk:expeditionDeathRisk(s,ex.depth+1,danger)};
+}
+
 export function expeditionChoice(s,choice='push') {
   const info=campaignActionInfo(s,choice,null);if(!info.allowed)return false;
   const ex=s.expedition,party=ex.party.map(id=>person(s,id)).filter(p=>p&&p.role!=='Deceased');
@@ -132,14 +143,13 @@ export function expeditionChoice(s,choice='push') {
     s.expedition=null;return true;
   }
   a.ap--;ex.depth++;
-  const alliance=s.rivals.some(r=>r.allianceUntil>=s.year)?8:0;
-  const prowess=party.reduce((n,p)=>n+p.attrs.martial,0);
-  const risk=clamp(10+ex.depth*16-prowess-alliance-cardModifiers(s).expeditionRisk,5,80);ex.risk=risk;
+  const risk=expeditionForecast({...s,expedition:{...ex,depth:ex.depth-1}}).danger;ex.risk=risk;
   const danger=rnd(s)*100<risk;
   const treasure=12+ex.depth*8+Math.floor(rnd(s)*9);ex.loot+=treasure;
   for(const p of party)p.stress=clamp(p.stress+8+ex.depth*2);
   if(danger&&party.length){
     const p=party[Math.floor(rnd(s)*party.length)];p.injury=Math.max(p.injury,2);p.stress=clamp(p.stress+12);
+    if(expeditionDeathRisk(s,ex.depth,risk)>0&&rnd(s)<.25){resolveDeath(s,p.id,'expedition');return true;}
     if(!p.quirks.includes('Wary'))p.quirks.push('Wary');
     ex.findings.push(`${p.name} was injured in chamber ${ex.depth}.`);
     note(s,`A trap in chamber ${ex.depth} injures ${p.name}. The party still recovers ${treasure} gold. Return now or risk another chamber.`, 'expedition');
@@ -297,7 +307,7 @@ export function yearCampaign(s) {
 }
 
 export function continueCampaign(s) {
-  if(!s.campaign.won||!s.campaign.ended)return false;
+  if(!s.campaign.won||!s.campaign.ended||s.campaign.defeated||ruler(s)?.role==='Deceased')return false;
   s.campaign.ended=false;s.campaign.continued=true;note(s,'The ambition is fulfilled, but the family’s story continues.','milestone');return true;
 }
 

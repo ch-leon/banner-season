@@ -1,4 +1,5 @@
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
+import {woundDeathRisk, ruthless} from './mortality.mjs';
 import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
 import {
   clamp, rnd, uid, note, person, ruler, living, ownedCities,
@@ -20,7 +21,7 @@ const COSTS = {
 };
 
 function available(p) {
-  return !!p && p.role !== 'Deceased' && p.role !== 'Rebel' && !p.exiled;
+  return !!p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled;
 }
 function away(s, p) { return (p?.awayUntil || 0) >= s.year; }
 function leading(s, id) { return (s.armies || []).find(a => a.leaderId === id); }
@@ -48,7 +49,17 @@ function clearOffice(s, id) {
   for (const city of s.cities || []) if (city.governorId === id) city.governorId = null;
 }
 function readyForRule(s, p) {
-  return available(p) && p.age >= 18 && !away(s, p) && !onExpedition(s, p.id);
+  return available(p) && p.id !== s.ruler && p.age >= 18 && !away(s, p) && !onExpedition(s, p.id)
+    && !(ruthless(s) && Object.hasOwn(s.legacy?.loadouts || {}, p.id));
+}
+
+export function successionReadiness(s) {
+  const heir = person(s, s.heir), ready = readyForRule(s, heir);
+  const reason = !heir ? 'No successor is named.' : !available(heir) ? `${heir.name} cannot inherit.`
+    : heir.age < 18 ? `${heir.name} cannot inherit until age 18.` : away(s, heir) ? `${heir.name} is away and cannot inherit yet.`
+    : onExpedition(s, heir.id) ? `${heir.name} must return from the expedition to inherit.`
+    : !ready ? `${heir.name} cannot inherit.` : `${heir.name} can carry the banner if the ruler dies.`;
+  return {heirId: heir?.id || null, ready, reason, woundRisk: woundDeathRisk(s, ruler(s))};
 }
 
 export function children(s, parentId = s.ruler) {
@@ -106,10 +117,13 @@ export function familyActionInfo(s, action, id = null, arg = null) {
   switch (action) {
     case 'chooseHeir':
       info.label = 'Name heir';
-      if (p.parent !== s.ruler) return deny('Choose one of the current ruler’s children.');
+      if (ruthless(s)) {
+        if (p.id === s.ruler || Object.hasOwn(s.legacy?.loadouts || {}, p.id)) return deny('A current or former ruler cannot be named successor.');
+        if (p.parent !== s.ruler && p.age < 18) return deny('Other household members must be adults to be named successor.');
+      } else if (p.parent !== s.ruler) return deny('Choose one of the current ruler’s children.');
       if (p.age < 16) return deny('A child can be designated heir at age 16.');
       if (s.heir === id) return deny(`${p.name} is already the designated heir.`);
-      info.reason = '1 court decision. Passed-over siblings gain resentment.';
+      info.reason = '1 court decision. Inheritance requires age 18 and availability. Passed-over siblings gain resentment.';
       break;
     case 'honor':
       info.label = 'Recognise at court';
@@ -583,6 +597,35 @@ function removeDeadCommand(s, deceased) {
   }
 }
 
+/** One death path for combat, expeditions, wounds and old age. No fallback heir. */
+export function resolveDeath(s, id, cause) {
+  const p = person(s, id);
+  if (!canPlay(s) || !p || p.role === 'Deceased' || !['battle', 'expedition', 'wounds', 'age'].includes(cause)) return false;
+  // A fatal expedition ends immediately; survivors return without its unbanked loot.
+  if (s.expedition && (s.expedition.party?.includes(id) || s.expedition.armyId === leading(s, id)?.id)) {
+    s.expedition = null;
+    note(s, 'The expedition is abandoned. Its unbanked treasure is lost.', 'expedition');
+  }
+  if (p.role === 'Rebel' && !p.exiled) dismissRebellion(s, p);
+  p.role = 'Deceased'; p.diedYear = s.year; p.deathCause = cause;
+  if (s.event?.target === id) s.event = null;
+  const description = {battle:'is killed in battle',expedition:'dies in the ruins',wounds:'dies from untreated wounds',age:`dies at age ${p.age}`}[cause];
+  note(s, `${p.name} ${description}. Death is permanent.`, 'death');
+  if (id === s.ruler) {
+    if (succeed(s, true)) return true;
+    mourn(s, p); removeDeadCommand(s, p);
+    s.campaign.ended = true; s.campaign.defeated = true;
+    s.event = null;
+    s.campaign.reason = `${p.name} died without an available adult designated successor. The dynasty ends.`;
+    note(s, s.campaign.reason, 'ending');
+    return true;
+  }
+  mourn(s, p); removeDeadCommand(s, p);
+  for (const item of s.heirlooms || []) if (item.holderId === id) moveHeirloom(s, item, ruler(s), `in memory of ${p.name}`);
+  if (s.heir === id) { s.heir = null; note(s, 'Your designated successor has died. Name another before risking the ruler.', 'warning'); }
+  return true;
+}
+
 function revolt(s, p) {
   const faction = 'rebel-' + p.id;
   if ((s.enemies || []).some(e => e.faction === faction)) return;
@@ -628,6 +671,7 @@ function fulfilledAmbition(p) {
 export function yearFamily(s) {
   if (!canPlay(s)) return;
   const oldRulerId = s.ruler;
+  const wounds = living(s).map(p => ({id:p.id, risk:woundDeathRisk(s, p)}));
   for (const p of living(s)) {
     normalizePerson(p);
     p.age++;
@@ -712,27 +756,21 @@ export function yearFamily(s) {
   const lifespan = clamp(s.settings?.lifespan || 72, 50, 100);
   const r = ruler(s);
   if (r.age >= lifespan) {
-    if (!succeed(s, true)) {
-      r.role = 'Deceased'; r.diedYear = s.year;
-      mourn(s, r);
-      removeDeadCommand(s, r);
-      s.campaign.ended = true;
-      s.campaign.reason = `${r.name} died without an available adult designated heir. The household’s rule ends.`;
-      note(s, s.campaign.reason, 'ending');
-      return;
-    }
+    resolveDeath(s, r.id, 'age');
+    if (!canPlay(s)) return;
   } else if (r.age >= lifespan - 7 && (r.age === lifespan - 7 || !readyForRule(s, person(s, s.heir)))) {
     note(s, `${r.name} is ${r.age}. Prepare an adult heir before age ${lifespan}, or pass on the banner while they can still mentor.`, 'warning');
   }
   for (const p of living(s)) {
     if (p.id === s.ruler || p.id === oldRulerId || p.age < lifespan + 4) continue;
-    if (p.role === 'Rebel' && !p.exiled) dismissRebellion(s, p);
-    p.role = 'Deceased'; p.diedYear = s.year;
-    mourn(s, p);
-    removeDeadCommand(s, p);
-    for (const item of s.heirlooms || []) if (item.holderId === p.id) moveHeirloom(s, item, ruler(s), `in memory of ${p.name}`);
-    if (s.heir === p.id) s.heir = null;
-    note(s, `${p.name} dies at ${p.age}. Their deeds remain in the family’s history.`, 'family');
+    resolveDeath(s, p.id, 'age');
+  }
+  // Use wounds present at the transition, before passive annual healing.
+  // Resolve other relatives first so an heir dying this year cannot inherit later.
+  wounds.sort((a,b) => Number(a.id === oldRulerId) - Number(b.id === oldRulerId));
+  for (const wound of wounds) {
+    if (wound.risk && person(s, wound.id)?.role !== 'Deceased' && rnd(s) * 100 < wound.risk) resolveDeath(s, wound.id, 'wounds');
+    if (!canPlay(s)) return;
   }
 }
 

@@ -2,7 +2,9 @@ import {
   clamp, rnd, uid, note, person, ruler, living, distance, activeArmy,
   atCity, tile, isBlocked, ownedCities, canPlay, normalizePerson
 } from './core.mjs';
-import { initFamily, yearFamily, ensureSuccession } from './family.mjs';
+import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family.mjs';
+import {battleDeathRisk, ruthless} from './mortality.mjs';
+export * from './mortality.mjs';
 import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship } from './campaign.mjs';
 import {ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
 import {ensureRealm, applyRealmYear, realmTownEffects, realmYearEffects} from './realm.mjs';
@@ -31,7 +33,7 @@ const MIXES = {
 };
 const key = p => `${p.x},${p.y}`;
 const armyById = (s, id = s.selectedArmy) => s.armies.find(a => a.id === id);
-const settingsDefaults = {scenario:'valley', difficulty:'standard', ambition:'legacy', actions:8, lifespan:72, fog:true,mapSize:SIZE};
+const settingsDefaults = {scenario:'valley', difficulty:'standard', ambition:'legacy', actions:8, lifespan:72, fog:true,mapSize:SIZE,mortality:'ruthless'};
 const enemyAt = (s,x,y) => s.enemies.find(e => e.hp > 0 && e.x === x && e.y === y);
 const ownedAt = (s,x,y,except) => s.armies.find(a => a.id !== except && a.hp > 0 && a.x === x && a.y === y);
 const nearHome = (s,a) => ownedCities(s).find(c => distance(c,a) <= 1);
@@ -81,6 +83,7 @@ function generateMap(s) {
 
 export function fresh(options={}) {
   const settings={...settingsDefaults,...options};
+  if(!['ruthless','legacy'].includes(settings.mortality))settings.mortality='ruthless';
   if(!['valley','highlands','crossroads'].includes(settings.scenario))settings.scenario='valley';
   if(!['gentle','standard','hard'].includes(settings.difficulty))settings.difficulty='standard';
   if(!['legacy','unify','prosper','stewardship'].includes(settings.ambition))settings.ambition='legacy';
@@ -109,6 +112,7 @@ export function fresh(options={}) {
   if(!s.settings.fog)s.explored=s.map.map(key);else reveal(s,s.armies[0],3);
   for(const c of ownedCities(s))reveal(s,c,2);
   note(s,'Hana raises the Willow banner. Explore the valley, prepare an heir, and build a realm that outlives its ruler.','milestone');
+  if(ruthless(s))note(s,'Ruthless mortality: defeat kills commanders; critical battle wounds can kill. Name an available adult successor before risking the ruler.','warning');
   return s;
 }
 
@@ -174,17 +178,23 @@ export function preview(s,x,y,armyId=s.selectedArmy) {
   const a=armyById(s,armyId);if(!acting(s,a)||s.expedition?.armyId===a.id)return null;
   const path=pathTo(s,x,y,armyId);if(!path.length)return null;
   const target=hostileTarget(s,x,y),cost=path.reduce((n,p)=>n+p.cost,0);
-  if(target){if(target.peace)return null;const defender=target.enemy||{x,y,hp:target.city.guard,troops:MIXES.balanced};const n=combatNumbers(s,a,defender,target.city||atCity(s,x,y));return {kind:'attack',cost,title:`Attack ${target.enemy?.name||target.city.name}`,detail:`Deal ${n.dealt}; lose ${n.received} strength. ${terrain(s,x,y)==='forest'?'Forest protects the defender. ':''}${target.city?.specialty==='fortress'?'Fortified walls reduce damage. ':''}${n.dealt>=defender.hp?'This attack defeats the defenders.':'Defenders survive; another attack may be needed.'}`, ...n,path};}
+  if(target){if(target.peace)return null;const defender=target.enemy||{x,y,hp:target.city.guard,troops:MIXES.balanced};const n=combatNumbers(s,a,defender,target.city||atCity(s,x,y));const deathRisk=battleDeathRisk(s,a,n.received);return {kind:'attack',cost,title:`Attack ${target.enemy?.name||target.city.name}`,detail:`Deal ${n.dealt}; lose ${n.received} strength. ${terrain(s,x,y)==='forest'?'Forest protects the defender. ':''}${target.city?.specialty==='fortress'?'Fortified walls reduce damage. ':''}${n.dealt>=defender.hp?'This attack defeats the defenders.':'Defenders survive; another attack may be needed.'}${ruthless(s)?` Commander death risk in this exchange: ${deathRisk}%. Rivals may attack afterward.`:''}`,deathRisk,...n,path};}
   const poi=s.pois.find(p=>p.x===x&&p.y===y&&!p.done);
   return {kind:poi?'visit':'move',cost,title:poi?`Travel to ${poi.name}`:`Travel ${path.length} tile${path.length===1?'':'s'}`,detail:`${cost} action point${cost===1?'':'s'}. Rivals respond after each step.${poi?' Inspect the location once nearby.':''}`,path};
 }
 
 function registerBattle(s,a,d,n,name,city=null,enemyAttacking=false) {
+  const deathRisk=battleDeathRisk(s,a,n.received);
   a.hp=Math.max(0,a.hp-n.received);d.hp=Math.max(0,d.hp-n.dealt);
   const hero=person(s,a.leaderId);if(hero){hero.stress=clamp(hero.stress+(n.received?8:3));if(a.hp<=25&&n.received)hero.injury=Math.max(hero.injury||0,2);}
   s.lastBattle={x:d.x,y:d.y,attacker:enemyAttacking?name:hero?.name||'Willow army',defender:enemyAttacking?hero?.name||'Willow army':name,dealt:n.dealt,received:n.received,outcome:d.hp<=0?'victory':a.hp<=0?'defeat':'clash'};
   note(s,`${hero?.name||'Your army'} clashes with ${name}: deals ${n.dealt}, loses ${n.received} strength.${d.hp<=0?' The opposing banner falls.':''}`,'battle');
   if(d.hp<=0){recordCardEvent(s,'veteran');a.veteran=(a.veteran||0)+1;s.traditions.valor++;if(hero){hero.deeds??=[];hero.deeds.push(`Defeated ${name} in Year ${s.year}`);if(a.veteran===3&&!hero.quirks.includes('Battle-tested'))hero.quirks.push('Battle-tested');}}
+  if(hero&&deathRisk&&(deathRisk===100||rnd(s)*100<deathRisk)){
+    resolveDeath(s,hero.id,'battle');
+    return;
+  }
+  if(hero&&ruthless(s)&&hero.injury>=2&&n.received)note(s,`${hero.name} has serious wounds. Rest or seek care before the next year to reduce the risk of death.`, 'warning');
   if(a.hp<=a.retreatAt&&n.received)retreat(s,a);
 }
 function retreat(s,a) {
@@ -206,6 +216,7 @@ export function act(s,x,y,armyId=s.selectedArmy) {
   const a=armyById(s,armyId),target=hostileTarget(s,x,y);a.ap-=actionCost(s,x,y,armyId);
   if(target){const d=target.enemy||{x,y,hp:target.city.guard,troops:{...MIXES.balanced}};const n=combatNumbers(s,a,d,target.city||atCity(s,x,y));registerBattle(s,a,d,n,target.enemy?.name||`${target.city.name} defenders`,target.city);
     if(target.city)target.city.guard=d.hp;
+    if(!canPlay(s)||person(s,a.leaderId)?.role==='Deceased')return true;
     if(d.hp<=0){s.enemies=s.enemies.filter(e=>e.hp>0);if(a.hp>0){const city=atCity(s,x,y);if(target.city||!city||city.owner==='you'||city.guard<=0){a.x=x;a.y=y;if(city&&city.owner!=='you')capture(s,a,city);}else note(s,`The field army is defeated. ${city.name} still has a garrison; attack again to capture it.`,'battle');}}
   }else{a.x=x;a.y=y;s.lastBattle=null;note(s,`${person(s,a.leaderId)?.name||'Your army'} travels through ${tile(s,x,y).road?'the road':terrain(s,x,y)}.`,'travel');}
   reveal(s,a);return true;
@@ -221,6 +232,7 @@ export function npc(s) {
   if(!canPlay(s))return [];
   const actions=[];
   for(const e of [...s.enemies]){
+    if(!canPlay(s))break;
     if(e.hp<=0||e.ap<=0)continue;
     if(atPeace(s,e.faction)){e.ap=0;continue;}
     const adjacent=s.armies.filter(a=>a.hp>0&&distance(a,e)===1).sort((a,b)=>a.hp-b.hp)[0];
@@ -296,6 +308,7 @@ export function endYear(s) {
   if(s.event)return issue(s,'Resolve the household event before ending the year.');
   const noticeBefore=structuredClone(s),startingYear=s.year;
   for(let i=0;i<24&&s.enemies.some(e=>e.ap>0);i++)npc(s);
+  if(!canPlay(s)){recordNotices(s,noticeBefore);s.yearReport=s.log.filter(e=>e.year===s.year).slice(0,24).map(e=>e.text);return true;}
   s.year++;s.lastBattle=null;s.court=3;
   yearFamily(s);
   // A lost or retired commander must never strand an army behind an invalid leader.
@@ -307,7 +320,7 @@ export function endYear(s) {
     const income=ownedCities(s).reduce((n,c)=>n+Math.max(0,8+(c.specialty==='trade'?6:0)+realmYearEffects(s,c.id).income),0);s.gold+=income;recordCardEvent(s,'income',{amount:income});
     for(const c of ownedCities(s)){const effects=realmYearEffects(s,c.id);c.guard=Math.min((c.specialty==='fortress'?60:40)+effects.guardCap,c.guard+8+effects.garrison);}
     for(const e of s.enemies){e.ap=s.settings.actions;e.hp=Math.min(100,e.hp+(s.settings.difficulty==='hard'?10:5));}
-    if(!s.armies.some(a=>a.hp>0)&&!ownedCities(s).length){s.campaign.ended=true;s.campaign.reason='Your armies are scattered and no friendly town remains. The realm has fallen.';note(s,s.campaign.reason,'ending');}
+    if(!s.armies.some(a=>a.hp>0)&&!ownedCities(s).length){s.campaign.ended=true;s.campaign.defeated=true;s.campaign.reason='Your armies are scattered and no friendly town remains. The realm has fallen.';note(s,s.campaign.reason,'ending');}
     else if(!s.armies.length&&ownedCities(s).length&&ruler(s)?.role!=='Deceased'){const home=ownedCities(s)[0],a=baseArmy(uid(s,'army'),s.ruler,home.x,home.y,50,s.settings.actions);s.armies.push(a);s.selectedArmy=a.id;}
     if(!s.campaign.ended){applyCardYear(s);yearCampaign(s);if(!s.campaign.ended)yearStories(s);}
     if(!s.campaign.ended)note(s,`Year ${s.year} begins. Everyone ages one year; armies refresh. Town income: ${income} gold.`,'year');
@@ -329,12 +342,19 @@ export function migrate(old) {
     for(const k of ['valor','care','craft'])if(!Number.isFinite(s.traditions[k])||s.traditions[k]<0)throw new Error('Saved traditions are invalid.');
     for(const k of ['won','ended','continued'])if(typeof s.campaign[k]!=='boolean')throw new Error('Saved campaign outcome is invalid.');
     if(!['valley','highlands','crossroads'].includes(s.settings.scenario)||!['gentle','standard','hard'].includes(s.settings.difficulty)||!['legacy','unify','prosper','stewardship'].includes(s.settings.ambition))throw new Error('Saved campaign settings are invalid.');
+    if(s.settings.mortality!==undefined&&!['ruthless','legacy'].includes(s.settings.mortality))throw new Error('Saved mortality rules are invalid.');
+    if(s.campaign.defeated!==undefined&&typeof s.campaign.defeated!=='boolean')throw new Error('Saved mortality outcome is invalid.');
     if(s.settings.mapSize!==undefined&&s.settings.mapSize!==s.mapSize)throw new Error('Saved map size settings are inconsistent.');
-    s.settings={...settingsDefaults,...s.settings,mapSize:s.mapSize};s.settings.actions=Math.round(clamp(Number(s.settings.actions)||8,4,12));s.settings.lifespan=Math.round(clamp(Number(s.settings.lifespan)||72,60,90));
+    s.settings={...settingsDefaults,...s.settings,mortality:s.settings.mortality??'legacy',mapSize:s.mapSize};s.settings.actions=Math.round(clamp(Number(s.settings.actions)||8,4,12));s.settings.lifespan=Math.round(clamp(Number(s.settings.lifespan)||72,60,90));
     const positions=new Set();for(const t of s.map){if(!Number.isInteger(t.x)||!Number.isInteger(t.y)||t.x<0||t.x>=s.mapSize||t.y<0||t.y>=s.mapSize||positions.has(key(t))||!['plain','forest','mountain','water'].includes(t.terrain))throw new Error('Saved map tiles are invalid.');positions.add(key(t));t.road=Boolean(t.road);}
     if(s.explored.some(k=>!positions.has(k)))throw new Error('Saved exploration data is invalid.');
     const peopleIds=new Set();for(const p of s.people){if(typeof p.id!=='string'||peopleIds.has(p.id)||typeof p.name!=='string'||!Number.isFinite(p.age)||p.age<0||p.age>10000||!p.attrs)throw new Error('Saved character data is invalid.');peopleIds.add(p.id);for(const name of ['leadership','martial','stewardship','diplomacy'])if(!Number.isFinite(p.attrs[name])||p.attrs[name]<0||p.attrs[name]>100)throw new Error('Saved character attributes are invalid.');normalizePerson(p);for(const field of ['resentment','stress','injury'])if(!Number.isFinite(p[field])||p[field]<0||p[field]>100)throw new Error('Saved character condition is invalid.');}
     if(s.heir&&!peopleIds.has(s.heir))throw new Error('Saved heir is missing.');
+    for(const p of s.people){
+      if(p.deathCause!==undefined&&(!['battle','expedition','wounds','age'].includes(p.deathCause)||p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death record is invalid.');
+    }
+    if(s.campaign.defeated&&!s.campaign.ended)throw new Error('Saved defeat outcome is invalid.');
+    if(s.people.find(p=>p.id===s.ruler)?.role==='Deceased'){if(!s.campaign.ended)throw new Error('Saved campaign has no living ruler.');s.campaign.defeated=true;}
     const ids=new Set();for(const a of [...s.armies,...s.enemies]){if(typeof a.id!=='string'||ids.has(a.id)||!Number.isInteger(a.x)||!Number.isInteger(a.y)||a.x<0||a.x>=s.mapSize||a.y<0||a.y>=s.mapSize||!Number.isFinite(a.hp)||!Number.isFinite(a.ap))throw new Error('Saved army data is invalid.');ids.add(a.id);a.hp=clamp(a.hp);a.ap=clamp(a.ap,0,s.settings.actions);a.troops??={...MIXES.balanced};for(const t of ['spear','bow','horse'])if(!Number.isFinite(a.troops[t])||a.troops[t]<0)throw new Error('Saved army composition is invalid.');}
     for(const a of s.armies)if(!peopleIds.has(a.leaderId))throw new Error('Saved army commander is missing.');
     for(const c of s.cities)if(typeof c.id!=='string'||!positions.has(key(c))||typeof c.name!=='string'||!Number.isFinite(c.guard)||!Array.isArray(c.history)||c.governorId&&!peopleIds.has(c.governorId))throw new Error('Saved settlement data is invalid.');
@@ -349,7 +369,7 @@ export function migrate(old) {
     return s;
   }
   if(old.version!==1||!Array.isArray(old.people)||!old.army)throw new Error('Unsupported save version.');
-  const s=fresh({fog:false});s.year=Math.max(1,Number(old.year)||1);s.generation=Math.max(1,Number(old.generation)||1);s.gold=Math.max(0,Number(old.gold)||0);s.ruler=old.ruler||'hana';s.heir=old.heir||null;s.lastBirth=Number(old.lastBirth)||-4;s.nextId=Math.max(10,Number(old.nextId)||10);
+  const s=fresh({fog:false,mortality:'legacy'});s.year=Math.max(1,Number(old.year)||1);s.generation=Math.max(1,Number(old.generation)||1);s.gold=Math.max(0,Number(old.gold)||0);s.ruler=old.ruler||'hana';s.heir=old.heir||null;s.lastBirth=Number(old.lastBirth)||-4;s.nextId=Math.max(10,Number(old.nextId)||10);
   s.people=old.people.map(p=>{const q={...p,attrs:{leadership:p.skill||3,martial:p.skill||3,stewardship:3,diplomacy:3},spouse:null,stress:0,injury:0,quirks:[],deeds:[],bonds:{},grievances:[],education:'leadership',ambition:p.trait==='Ambitious'?'Rule a town':'Serve the realm',promise:null};normalizePerson(q);return q;});
   if(!s.people.some(p=>p.id===s.ruler))throw new Error('The legacy save has no ruler.');
   s.armies[0].leaderId=s.ruler;s.armies[0].hp=clamp(Number(old.army.hp)||50);s.armies[0].ap=clamp(Number(old.army.ap)||0,0,s.settings.actions);

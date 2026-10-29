@@ -5,6 +5,9 @@ import {resumeCampaign,closeCampaignDialogs,mainMenu,newCampaign,openPanel,revea
 const BASE=process.env.BANNER_QA_URL||'http://127.0.0.1:4173',GAME='banner-season-dynasties-v2';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'}),page=await context.newPage();page.setDefaultTimeout(15000);
+// Mechanics journeys do not wait for optional milestone presentations. Those
+// scenes have their own real-action suite in milestones-browser.mjs.
+await context.addInitScript(()=>{if(!localStorage.getItem('banner-season-ui-v1'))localStorage.setItem('banner-season-ui-v1',JSON.stringify({renderer:'3d',moments:'off',reducedMotion:true}))});
 const errors=[],remote=[],results=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('404 (File not found)'))errors.push(m.text())});page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(BASE))remote.push(r.url())});
 const state=()=>page.evaluate(()=>window.__bannerCampaign.getState());
 const diag=()=>page.evaluate(()=>window.__bannerCampaign.getDiagnostics());

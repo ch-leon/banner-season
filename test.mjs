@@ -10,3 +10,4 @@ import './tests/stewardship.test.mjs';
 import './tests/notices.test.mjs';
 
 import './tests/moments.test.mjs';
+import './tests/mortality.test.mjs';
