@@ -164,6 +164,19 @@ try{
     const after=await page.evaluate(()=>window.__bannerCampaign.getDiagnostics().view.scene);assert.ok(after.visibleArmyIds.includes(id));assert.equal(after.labelDetails.find(c=>c.id==='mossfield')?.owner,'you');
     await page.screenshot({path:'/tmp/banner-defence-hidden-3d-desktop.png'});
   });
+  await check('reported commander links and received notice acknowledgement preserve the real save',async()=>{
+    await page.evaluate(()=>localStorage.setItem('banner-season-ui-v1',JSON.stringify({renderer:'2d',moments:'off',reducedMotion:true})));
+    const fixture=await makeFixture('fatal');
+    fixture.notices.push({id:'known-ren-notice',year:1,kind:'appointment',title:'Inspect Ren’s responsibility',detail:'A previously received appointment record.',priority:2,read:false,target:{type:'person',id:'ren'}});
+    await install(fixture);await closeCampaignDialogs(page);await page.locator('#commander').click();
+    assert.match(await page.locator('#dialog-title').innerText(),/Ren/);assert.doesNotMatch(await page.locator('#dialog-content').innerText(),/Deceased|Death is permanent/);
+    await closeCampaignDialogs(page);await page.locator('[data-action="focusNotice"][data-id="known-ren-notice"]').click();
+    assert.match(await page.locator('#dialog-title').innerText(),/Ren/);assert.equal((await state()).notices.find(n=>n.id==='known-ren-notice').read,true);
+    const stored=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),KEY);
+    assert.ok(stored.knowledge.state);assert.equal(stored.people.find(p=>p.id==='ren').role,'Deceased');
+    await page.reload();await resumeCampaign(page);await idle();assert.equal((await state()).notices.find(n=>n.id==='known-ren-notice').read,true);
+    assert.equal((await known()).people.find(p=>p.id==='ren').role,'Commander');
+  });
   await check('actual file imports reject a dead governor and an impossible living death date without replacing the campaign',async()=>{
     await page.evaluate(()=>localStorage.setItem('banner-season-ui-v1',JSON.stringify({renderer:'2d',moments:'off',reducedMotion:true})));
     await install(await makeFixture('pending'));const before=await state(),prior=await known();

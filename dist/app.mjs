@@ -473,16 +473,16 @@ function renderLinkedNotices() {
 function openLinkedNotice(id,focusMap=false) {
   const notice=noticesView(s).find(n=>n.id===id);if(!notice)return;
   markNoticeRead(s,id);render();
-  const target=notice.target;
+  const known=E.knowledgeView(s),target=notice.target;
   if(target?.type==='person'){
-    const person=E.person(s,target.id);if(person){
-      if(focusMap){const army=s.armies.find(a=>a.leaderId===person.id);if(army)view?.focus(army.x,army.y);}
+    const person=E.person(known,target.id);if(person){
+      if(focusMap){const army=known.armies.find(a=>a.leaderId===person.id);if(army)view?.focus(army.x,army.y);}
       personDialog(person.id);return;
     }
   }
   if(target?.type==='city'){
-    const city=s.cities.find(c=>c.id===target.id),known=city&&(!s.settings.fog||s.explored.includes(`${city.x},${city.y}`));
-    if(known){
+    const city=known.cities.find(c=>c.id===target.id),visible=city&&(!known.settings.fog||known.explored.includes(`${city.x},${city.y}`));
+    if(visible){
       if(focusMap){selectedTile={x:city.x,y:city.y};closeDialog({restore:false});shell.closeAll();render();view?.focus(city.x,city.y);}
       else cityDialog(city.id);
       return;
@@ -693,7 +693,7 @@ function planExpedition(id) {
   const adults = s.people.filter(p => living(p) && p.age >= 18 && !appointmentForPerson(p.id) && !p.injury && p.role !== 'Rebel' && !(p.awayUntil >= s.year) && !p.exiled && p.stress < 90);
   const leaderId = currentArmy()?.leaderId;
   showDialog('planExpedition', poi.name, `<p>Select one to three adult heroes. Entry costs <strong>2 action points</strong>. Each deeper search costs another point and brings greater danger.</p><div class="party-picker">${adults.map(p => `<label class="party-choice"><input type="checkbox" name="expedition-party" value="${esc(p.id)}" ${p.id === leaderId ? 'checked' : ''}>${portrait(p)}<span><strong>${esc(p.name)}, ${p.age}</strong><small>Martial ${p.attrs.martial} · Stress ${p.stress}</small></span></label>`).join('')}</div><p class="fine">Injured heroes, relatives abroad, and heroes at 90 stress cannot join. Come home with your discoveries before the year ends.</p>${button('Enter the ruins · 2 AP', 'startExpeditionSelected', id, { primary: true, disabled: busy || isEnded() || !adults.length || (currentArmy()?.ap || 0) < 2 })}`, 'PREPARE AN EXPEDITION', id);
-  const update=()=>{const ids=[...document.querySelectorAll('[name="expedition-party"]:checked')].map(i=>i.value);const info=E.campaignActionInfo(s,'expedition',{poiId:id,partyIds:ids,armyId:s.selectedArmy});const b=document.querySelector('[data-action="startExpeditionSelected"]');b.disabled=busy||!info.allowed;b.title=info.reason;};
+  const update=()=>{const ids=[...document.querySelectorAll('[name="expedition-party"]:checked')].map(i=>i.value);const info=E.campaignActionInfo(E.knowledgeView(s),'expedition',{poiId:id,partyIds:ids,armyId:E.knowledgeView(s).selectedArmy});const b=document.querySelector('[data-action="startExpeditionSelected"]');b.disabled=busy||!info.allowed;b.title=info.reason;};
   document.querySelectorAll('[name="expedition-party"]').forEach(i=>i.onchange=update);update();
 }
 
@@ -955,7 +955,6 @@ summaryDialog=((read)=>(...args)=>withKnowledge(read,...args))(summaryDialog);
 campaignDialog=((read)=>(...args)=>withKnowledge(read,...args))(campaignDialog);
 cardsDialog=((read)=>(...args)=>withKnowledge(read,...args))(cardsDialog);
 renderCardNotices=((read)=>(...args)=>withKnowledge(read,...args))(renderCardNotices);
-openLinkedNotice=((read)=>(...args)=>withKnowledge(read,...args))(openLinkedNotice);
 $('map').addEventListener('click',event=>{
   const tile=event.target.closest('[data-x][data-y]'),army=event.target.closest('[data-army]');
   if(army){const a=E.knowledgeView(s).armies.find(a=>a.id===army.dataset.army);if(a)selectMapTile(a.x,a.y,{armyId:a.id});return;}
@@ -965,7 +964,7 @@ $('map').addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===
 $('confirm-route').onclick=confirmJourney;
 $('cancel-route').onclick=()=>{stopJourney=true;feedback('Stopping after the current response.');};
 $('end-year').onclick=endYear;
-$('commander').onclick=()=>{if(busy||!hasCampaign())return;const p=currentPerson();if(p)personDialog(p.id);};
+$('commander').onclick=()=>{if(busy||!hasCampaign())return;const p=withKnowledge(currentPerson);if(p)personDialog(p.id);};
 $('help').onclick=helpDialog;
 $('legacy-cards').onclick=cardsDialog;
 $('restart').onclick=()=>{if(!busy)setupDialog();};
