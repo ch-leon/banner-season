@@ -73,6 +73,19 @@ test('unreceived distant town loss cannot change eligibility or payload of a sen
   assert.equal(pending(changed).intelligence.towns.post.facts.owner,'you');
 });
 
+test('an independent received town account updates the next decision before physical arrival',()=>{
+  const s=fixture({configure(s){commander(s).x=0;commander(s).y=1;}});
+  const post=s.cities.find(c=>c.id==='post'),ruler=s.armies[0],before={x:ruler.x,y:ruler.y};
+  post.owner='cedar';ruler.x=post.x;ruler.y=post.y;
+  K.observeCharacterKnowledge(s,'ruler');const payload=K.captureCharacterDispatch(s,'ruler');
+  Object.assign(ruler,before);
+  K.receiveCharacterDirection(s,'relative',{...s.appointments.orders[0],id:'independent-account',intelligence:payload});
+  assert.equal(item(s).towns.find(c=>c.id==='post').owner,'you','The compatibility cache has not yet been synchronized by a pulse.');
+  const action=A.appointmentStep(s,hooks)[0];assert.equal(action.action,'wait');assert.equal(action.outcome,'inability');
+  assert.match(action.reason,/no longer friendly/);assert.equal(item(s).towns.find(c=>c.id==='post').owner,'cedar');
+  validate(s);
+});
+
 test('immutable dispatched treaty facts change a response only when the direction is received',()=>{
   const s=fixture({enemy:true});s.rivals[0].truceUntil=5;
   K.observeCharacterKnowledge(s,'ruler',{politics:true});

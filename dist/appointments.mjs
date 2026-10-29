@@ -254,6 +254,7 @@ export function appointmentStep(s,hooks={}) {
     if(!integer(army.ap,100) || army.ap<=0 || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))continue;
     observe(s,a,army);
     const known=s.characterKnowledge?characterKnowledgeView(s,a.personId):null;
+    if(known){a.known=known.terrain.map(key);a.towns=known.towns.map(c=>({id:c.id,owner:c.owner}));}
     const enemies=(s.enemies||[]).filter(e=>e.hp>0 && distance(e,army)<=2).sort((x,y)=>distance(x,army)-distance(y,army) || x.id.localeCompare(y.id));
     const hostile=enemies.filter(e=>!peaceful(s,e,known)),threat=hostile[0],city=(s.cities||[]).find(c=>c.id===a.cityId);
     const home=targetHome(s,army,a),nearHome=home && distance(home,army)<=1;
