@@ -110,3 +110,10 @@ again without receipt. An unknown patrol's remembered location/strength appears
 in the memory surface, with composition/actions explicitly unknown. Reload retains
 these facts. This is controlled setup for the knowledge rule, not earned-resource
 travel or human generational acceptance. A mobile screenshot checks the new surface.
+
+The scalar terrain merge also exposed a malformed pending-report case: a legacy
+whole-map payload `[null]` passed structural validation, then failed at delivery.
+Map report validation now requires the existing coordinate set, valid terrain and
+optional boolean roads, or valid nondeleting per-tile terrain/road patches. A new
+import regression rejects malformed maps/scalars without input mutation and keeps
+valid report delivery/reload passing. This is checked before any pending report runs.

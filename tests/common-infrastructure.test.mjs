@@ -46,3 +46,12 @@ test('received card evidence persists to campaign without unlocking an unseen re
  const entries=loaded.log.filter(e=>e.type==='legacy').length;
  E.reconcileReceivedCards(loaded,received.profile);assert.equal(loaded.log.filter(e=>e.type==='legacy').length,entries);
 });
+
+test('malformed pending terrain reports reject on import before delivery can damage the cache',()=>{
+ const s=fixture();E.startKnowledge(s);E.observe(s,()=>{s.map[0].terrain='forest';},{source:'ren',location:{x:9,y:8}});
+ for(const patch of [{path:['map'],present:true,value:[null]},{path:['map','0'],present:false},{path:['map','0','terrain'],present:true,value:'lava'},{path:['map','0','road'],present:true,value:3}]){
+  const bad=structuredClone(s);bad.knowledge.reports[0].patches=[patch];const before=structuredClone(bad);
+  assert.throws(()=>E.migrate(bad),/Saved reports/);assert.deepEqual(bad,before);
+ }
+ const good=E.migrate(structuredClone(s));good.year=2;E.deliverReports(good);assert.equal(E.knowledgeView(good).map[0].terrain,'forest');assert.doesNotThrow(()=>E.migrate(good));
+});

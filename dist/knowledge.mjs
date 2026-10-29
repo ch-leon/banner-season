@@ -546,7 +546,15 @@ export function ensureKnowledge(s,{validate=false}={}){
   const ids=new Set();
   for(const r of k.reports){
     if(!obj(r)||typeof r.id!=='string'||ids.has(r.id)||!Number.isSafeInteger(r.seq)||r.seq<1||r.seq>k.sequence||!date(r.eventYear)||!date(r.dispatchYear)||r.eventYear>r.dispatchYear||!Number.isInteger(r.arrivalYear)||r.arrivalYear<r.dispatchYear||r.arrivalYear>r.dispatchYear+2||typeof r.source!=='string'||typeof r.text!=='string'||r.text.length>1000||typeof r.received!=='boolean'||r.received&&r.arrivalYear>s.year||!Array.isArray(r.patches)||r.patches.length>2000||!Array.isArray(r.entries)||r.entries.some(e=>!obj(e)||typeof e.text!=='string'||!date(e.year)))fail();
-    for(const p of r.patches)if(!obj(p)||!path(p.path)||typeof p.present!=='boolean'||p.present&&!Object.hasOwn(p,'value')||p.delta!==undefined&&(!Number.isFinite(p.delta)||p.path.length!==1||p.path[0]!=='gold'||Math.abs(p.delta)>1000000000)||(p.observedSeq!==undefined||p.observedYear!==undefined)&&(!Number.isSafeInteger(p.observedSeq)||p.observedSeq<0||p.observedSeq>r.seq||!date(p.observedYear)||p.observedYear>r.eventYear||p.path.length!==3||p.path[0]!=='cities'||!TOWN_FACTS.includes(p.path[2])))fail();ids.add(r.id);
+    for(const p of r.patches)if(!obj(p)||!path(p.path)||typeof p.present!=='boolean'||p.present&&!Object.hasOwn(p,'value')||p.delta!==undefined&&(!Number.isFinite(p.delta)||p.path.length!==1||p.path[0]!=='gold'||Math.abs(p.delta)>1000000000)||(p.observedSeq!==undefined||p.observedYear!==undefined)&&(!Number.isSafeInteger(p.observedSeq)||p.observedSeq<0||p.observedSeq>r.seq||!date(p.observedYear)||p.observedYear>r.eventYear||p.path.length!==3||p.path[0]!=='cities'||!TOWN_FACTS.includes(p.path[2])))fail();for(const p of r.patches)if(p.path[0]==='map'){
+      const map=k.state.map;if(!Array.isArray(map))fail();
+      if(p.path.length===1){
+        const coordinates=new Set(map.map(coordinate)),seen=new Set();
+        if(!p.present||!Array.isArray(p.value)||p.value.length!==map.length)fail();
+        for(const t of p.value){if(!obj(t)||!Number.isInteger(t.x)||!Number.isInteger(t.y)||!coordinates.has(coordinate(t))||seen.has(coordinate(t))||!['plain','forest','mountain','water'].includes(t.terrain)||t.road!==undefined&&typeof t.road!=='boolean')fail();seen.add(coordinate(t));}
+      }else if(p.path.length!==3||!p.present||!/^(0|[1-9][0-9]*)$/.test(p.path[1])||!map[Number(p.path[1])]||!['terrain','road'].includes(p.path[2])||(p.path[2]==='terrain'?!['plain','forest','mountain','water'].includes(p.value):typeof p.value!=='boolean'))fail();
+    }
+    ids.add(r.id);
   }
   if(k.senders!==undefined){
     if(!obj(k.senders)||Object.keys(k.senders).length>s.people.length)fail();
