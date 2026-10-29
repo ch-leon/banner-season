@@ -83,3 +83,9 @@ causal clock from persisted direction metadata (including the ruler cache), with
 receiving a pending message or observing the actual world. Existing malformed
 clocks still fail validation. Regression coverage includes pending/delivered
 orders, repeated reload, paired unseen changes and invalid numeric counters.
+
+Final CI exposed an asynchronous import-test race in the unchanged malformed-card
+assertion: it read an empty dialog title before `File.text()` completed. The test
+now waits, within its existing operation timeout, for the visible rejection title
+before asserting that title and unchanged campaign/profile. Accepted or unfinished
+imports still fail; no assertion or timeout is relaxed.

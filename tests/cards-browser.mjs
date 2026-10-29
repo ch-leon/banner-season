@@ -178,6 +178,7 @@ await test('malformed card evidence import is rejected without changing campaign
   await close();const before=await state(),beforeProfile=await profile();
   const bad={...structuredClone(before),legacyProfile:structuredClone(beforeProfile)};bad.legacyProfile.discoveries[bad.legacyProfile.unlocked[0]].year=-1;
   await page.locator('#import-file').setInputFiles({name:'bad-card-evidence.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
+  await page.waitForFunction(()=>document.getElementById('dialog-title')?.textContent==='Could not import that save');
   assert.equal(await page.locator('#dialog-title').innerText(),'Could not import that save');
   assert.deepEqual(await state(),before);assert.deepEqual(await profile(),beforeProfile);await close();
 });
