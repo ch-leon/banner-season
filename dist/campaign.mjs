@@ -1,5 +1,5 @@
 import {appointmentFor} from './appointments.mjs';
-import {remotePerson,locallyKnown,beginObservation,endObservation,personLocation} from './knowledge.mjs';
+import {remotePerson,locallyKnown,beginObservation,endObservation,personLocation,knowledgeView,observe} from './knowledge.mjs';
 import {recordPersonalExpedition} from './personal-goals.mjs';
 import {resolveDeath} from './family.mjs';
 import {expeditionDeathRisk} from './mortality.mjs';
@@ -262,6 +262,8 @@ function reviewStewardship(s) {
 
 export function objectiveProgress(s) {
   const kind=s.settings.ambition, towns=ownedCities(s).length;
+  const achievement=s.campaign.achievement;
+  if(s.campaign.won&&achievement)return {title:achievement.title,detail:`Achieved in Year ${achievement.eventYear}; confirmed by received accounts in Year ${achievement.confirmedYear}. The ambition remains fulfilled as the realm changes.`,current:achievement.target,target:achievement.target};
   if(kind==='stewardship'){
     const record=s.campaign?.stewardship,developed=developedTownIds(s),names=record?.townIds?.map(id=>s.cities.find(c=>c.id===id)?.name||id).join(' and ');
     if(record?.status==='complete')return {title:'A realm worth inheriting',detail:`${names} stayed developed and loyal through succession and the following annual review.`,current:4,target:4};
@@ -274,11 +276,39 @@ export function objectiveProgress(s) {
   return {title:'Three generations',detail:`Reach generation 3 and guide its ruler to age 30. Now: generation ${s.generation}, ruler age ${age}.`,current:Math.min(2,s.generation-1)+(s.generation>=3?Math.min(1,age/30):0),target:3};
 }
 
+function achievementReport(report,kind){
+  return report.patches.some(({path})=>
+    kind==='prosper'&&path[0]==='gold'||
+    ['prosper','unify','stewardship'].includes(kind)&&path[0]==='cities'||
+    kind==='stewardship'&&['realm','campaign'].includes(path[0])||
+    kind==='legacy'&&['people','generation'].includes(path[0]));
+}
+export function validateAchievement(s){
+  const pending=s.knowledge?.achievement,confirmed=s.campaign?.achievement;
+  const valid=a=>a&&typeof a==='object'&&!Array.isArray(a)&&a.kind===s.settings.ambition&&typeof a.title==='string'&&a.title.length>0&&a.title.length<100&&Number.isInteger(a.eventYear)&&a.eventYear>=1&&a.eventYear<=s.year&&a.target===({prosper:400,unify:s.cities.length,legacy:3,stewardship:4}[a.kind]);
+  if(pending!==undefined&&(!valid(pending)||s.campaign.won||!Number.isSafeInteger(pending.throughSeq)||pending.throughSeq<0||pending.throughSeq>s.knowledge.sequence||typeof pending.hasReports!=='boolean'))throw new Error('Saved pending achievement is invalid.');
+  if(confirmed!==undefined&&(!valid(confirmed)||!s.campaign.won||!Number.isInteger(confirmed.confirmedYear)||confirmed.confirmedYear<confirmed.eventYear||confirmed.confirmedYear>s.year))throw new Error('Saved confirmed achievement is invalid.');
+}
 export function checkObjective(s) {
   if(s.campaign.ended||s.campaign.won)return;
   invalidateStewardship(s);
-  const p=objectiveProgress(s);
-  if(p.current>=p.target){s.campaign.won=true;s.campaign.ended=true;s.campaign.reason=p.title;recordCardEvent(s,'campaignWin');s.milestones.push({year:s.year,text:p.title});note(s,`Your dynasty has fulfilled its ambition: ${p.title}. The chronicle is ready; you may continue this realm.`, 'milestone')}
+  let p=objectiveProgress(s),achievement;
+  if(s.knowledge?.state){
+    // Settle the current local/remote transaction before inspecting received facts.
+    const barrier=beginObservation(s,{remote:false});endObservation(s,barrier);
+    const k=s.knowledge,kind=s.settings.ambition;
+    if(p.current>=p.target&&!k.achievement)k.achievement={kind,title:p.title,target:p.target,eventYear:s.year,throughSeq:k.sequence,hasReports:k.reports.some(r=>!r.received&&achievementReport(r,kind))};
+    const pending=k.achievement;if(!pending)return;
+    const known=objectiveProgress(knowledgeView(s));
+    const received=pending.hasReports&&!k.reports.some(r=>!r.received&&r.seq<=pending.throughSeq&&achievementReport(r,pending.kind));
+    if(known.current<known.target&&!received)return;
+    achievement={kind:pending.kind,title:pending.title,target:pending.target,eventYear:pending.eventYear,confirmedYear:s.year};
+    p={title:pending.title,current:pending.target,target:pending.target};
+  }
+  if(p.current>=p.target)observe(s,()=>{
+    if(achievement){s.campaign.achievement=achievement;delete s.knowledge.achievement;}
+    s.campaign.won=true;s.campaign.ended=true;s.campaign.reason=p.title;recordCardEvent(s,'campaignWin');s.milestones.push({year:s.year,text:p.title});note(s,`Your dynasty has fulfilled its ambition: ${p.title}.${achievement?` Achieved Year ${achievement.eventYear}, confirmed Year ${achievement.confirmedYear}.`:''} The chronicle is ready; you may continue this realm.`, 'milestone');
+  },{remote:false});
 }
 
 export function yearCampaign(s) {

@@ -17,10 +17,11 @@ Three browser jobs cover every existing suite exactly once without filtering:
 | --- | --- |
 | core | `npm run test:browser`; `npm run test:browser:cards`; `npm run test:browser:realm` |
 | world | `npm run test:browser:3d`; `npm run test:browser:campaign`; `npm run test:browser:touch`; `npm run test:browser:movement` |
-| dynasty | `npm run test:browser:rollout`; `npm run test:browser:milestones`; `npm run test:browser:mortality`; `npm run test:browser:defence` |
+| dynasty | `npm run test:browser:rollout`; `npm run test:browser:milestones`; `npm run test:browser:mortality`; `npm run test:browser:defence`; `npm run test:browser:review` |
 
 Browser jobs serve `dist/` locally at port 4173, check server readiness, run each
-suite with a five-minute bound and fail the job if any suite fails or times out.
+suite with a five-minute bound (ten minutes for the software-rendered 3D preview)
+and fail the job if any suite fails or times out.
 They continue the remaining suites to preserve diagnostics, without retries or
 ignored failures. The jobs have an overall 25-minute timeout. Logs, result JSON
 and screenshots are uploaded on success or failure and retained for 14 days.
@@ -45,10 +46,11 @@ CI additionally checks the entire proposed diff with
 commit. Linux Chromium dependencies are installed following the
 [Playwright CI instructions](https://playwright.dev/docs/ci).
 
-The portability change only replaces absolute test-library imports and browser
+The portability commits `523048e` and `0053b33` only replace absolute test-library imports and browser
 path defaults, adds the locked development dependencies and CI configuration, and
-updates reproduction documentation. All browser assertions, fixtures and game
-files under `dist/` remain unchanged from `37437bd`.
+update reproduction documentation. At those commits all browser assertions,
+fixtures and game files under `dist/` remain unchanged from `37437bd`. Subsequent
+runtime corrections and added regressions are recorded in `QA-REVIEW-FIXES.md`.
 
 Local pre-publication checks use Node 24.19.0, the locked packages and installed
 Chromium 154 via `CHROMIUM_PATH=/usr/bin/chromium`. GitHub CI uses the packaged
@@ -59,7 +61,13 @@ exact coverage of all 11 browser suites pass. A comparison confirms that test
 assertions/fixtures and runtime files were not changed. The initial local browser
 attempt failed before assertions because an old preview server returned empty
 responses; restarting that server was an environment repair, not a test change.
-Exact publication/run results are recorded separately after execution.
+Run `40853908088` passed model/core/dynasty jobs, but its five-minute suite limit
+terminated the still-progressing software-rendered 3D preview. The world job then
+ran and passed campaign, touch and movement; the aggregate job correctly failed.
+Only the outer 3D process allowance was raised to ten minutes. Assertions and
+Playwright's per-operation timeouts remain unchanged. The new review regression
+suite brings current browser coverage to 12 suites. Exact final publication/run
+results are recorded separately after execution.
 
 ## Integration boundary
 

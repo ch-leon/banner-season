@@ -62,7 +62,7 @@ jobs:
           - group: world
             suites: test:browser:3d test:browser:campaign test:browser:touch test:browser:movement
           - group: dynasty
-            suites: test:browser:rollout test:browser:milestones test:browser:mortality test:browser:defence
+            suites: test:browser:rollout test:browser:milestones test:browser:mortality test:browser:defence test:browser:review
     env:
       BANNER_QA_URL: http://127.0.0.1:4173
       BROWSER_SUITES: ${{ matrix.suites }}
@@ -89,7 +89,10 @@ jobs:
           curl --fail --silent "$BANNER_QA_URL" > /dev/null
           failed=0
           for suite in $BROWSER_SUITES; do
-            if ! timeout 300s npm run "$suite" 2>&1 | tee "/tmp/banner-ci-${suite//:/-}.log"; then
+            suite_timeout=300
+            # Software WebGL on hosted runners needs more than five minutes.
+            if [[ "$suite" == test:browser:3d ]]; then suite_timeout=600; fi
+            if ! timeout "${suite_timeout}s" npm run "$suite" 2>&1 | tee "/tmp/banner-ci-${suite//:/-}.log"; then
               failed=1
             fi
           done

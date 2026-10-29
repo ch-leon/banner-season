@@ -39,8 +39,12 @@ export function ensureAppointments(s, {validate = false} = {}) {
     const a = d.items.find(a => a.id === o?.appointmentId);
     if (!object(o) || typeof o.id !== 'string' || !o.id || orderIds.has(o.id) || !a || !KINDS.includes(o.kind) || !['pending','delivered'].includes(o.status) || !date(o.eventYear) || !date(o.dispatchYear) || o.eventYear > o.dispatchYear || !integer(o.arrivalYear) || o.arrivalYear < o.dispatchYear || o.arrivalYear > o.dispatchYear + 2 || !people.has(o.source) || !money(o.reserved) || !object(o.direction) || !PRIORITIES.includes(o.direction.priority) || !RISKS.includes(o.direction.risk) || !money(o.direction.budget) || !cities.has(o.direction.cityId)) fail();
     if (o.kind==='recall' ? !recallTarget(o.recallTarget) : o.recallTarget !== undefined) fail();
+    if (o.budgetAtDispatch !== undefined && !money(o.budgetAtDispatch)) fail();
     if (o.status === 'pending') {
-      if (pending.has(a.id) || o.direction.budget < a.spent || o.reserved !== (['appoint','revise'].includes(o.kind) ? Math.max(0, o.direction.budget - a.budget) : 0)) fail();
+      // Spending continues under the old authority in transit. A reduction can
+      // therefore fall below spent; inheritance can also return that authority.
+      const authority = o.budgetAtDispatch ?? a.budget;
+      if (pending.has(a.id) || (live(a) ? authority !== a.budget : authority < a.budget) || o.reserved !== (['appoint','revise'].includes(o.kind) ? Math.max(0, o.direction.budget - authority) : 0)) fail();
       pending.add(a.id);
     } else if (o.arrivalYear > s.year || o.reserved !== 0) fail();
     orderIds.add(o.id);
@@ -68,7 +72,7 @@ function queue(s,a,kind,d,deliveryInfo,reserved=0) {
     if(i<0)return false;
     orders.splice(i,1);
   }
-  orders.push({id:uid(s,'direction'),appointmentId:a.id,kind,status:'pending',eventYear:s.year,dispatchYear:s.year,...deliveryInfo,direction:{...d},reserved,...(kind==='recall'?{recallTarget:recallDestination(s)}:{})});
+  orders.push({id:uid(s,'direction'),appointmentId:a.id,kind,status:'pending',eventYear:s.year,dispatchYear:s.year,...deliveryInfo,direction:{...d},budgetAtDispatch:a.budget,reserved,...(kind==='recall'?{recallTarget:recallDestination(s)}:{})});
   return true;
 }
 
@@ -79,7 +83,7 @@ export function appointDefender(s, personId, cityId, options = {}) {
   const old=s.appointments?.items?.find(a=>a.armyId===army?.id);
   const a=old || {priority:'town',risk:'balanced',budget:0,spent:0};
   const d=direction(a,{budget:old ? old.budget : 30,...options,cityId}),info=delivery(s,options);
-  if(!available(p) || personId===s.ruler || !army || army.hp<=0 || !city || city.owner!=='you' || !d || !info || old && old.status!=='ended' || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))return false;
+  if(!available(p) || personId===s.ruler || !army || army.hp<=0 || !city || city.owner!=='you' || !d || !info || old && (old.status!=='ended' || pendingFor(s,old.id)) || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))return false;
   const needed=d.budget-a.spent;
   if(!Number.isFinite(s.gold) || s.gold<needed)return false;
   const domain=ensureAppointments(s);
@@ -116,21 +120,44 @@ function record(s,a,action,outcome,reason,result='',ap=0,cost=0) {
   a.updatedYear=s.year;a.history.push(r);if(a.history.length>MAX_HISTORY)a.history.splice(0,a.history.length-MAX_HISTORY);
   return r;
 }
-function refund(s,a) { const amount=a.funds;s.gold+=amount;a.funds=0;a.budget=a.spent;return amount; }
+function refund(s,a) {
+  // Legacy pending orders have no snapshot. Preserve their original authority
+  // before inheritance/recall changes the ledger, just as dispatch does now.
+  for(const o of s.appointments.orders)if(o.appointmentId===a.id && o.status==='pending' && o.budgetAtDispatch===undefined)o.budgetAtDispatch=a.budget;
+  const amount=a.funds;s.gold+=amount;a.funds=0;a.budget=a.spent;return amount;
+}
+function endUnavailableCommand(s,a) {
+  const p=person(s,a.personId),army=command(s,a);
+  if(available(p) && army?.hp>0 && p.id!==s.ruler)return false;
+  a.status='ended';const lost=a.funds;
+  if(p?.id===s.ruler)refund(s,a);else{a.spent+=a.funds;a.funds=0;}
+  record(s,a,'end','inability',!available(p)?'The commander is dead or no longer serves the household.':p.id===s.ruler?'The commander has inherited the banner.':'The appointed army no longer exists.',p?.id===s.ruler?'Unused authority returns to the ruler.':`${lost} gold of carried field funds is lost with the command.`);
+  return true;
+}
 
 /** Safe to call more than once: only the matching stored, pending, due order applies. */
 export function applyAppointmentOrder(s,order) {
   const o=s.appointments?.orders?.find(o=>o.id===order?.id),a=s.appointments?.items?.find(a=>a.id===o?.appointmentId);
   if(s.campaign?.ended || !o || !a || o.status!=='pending' || o.arrivalYear>s.year)return false;
   o.status='delivered';
+  // A late courier cannot revive a dead, dispersed or inherited command. Only
+  // the extra reserve still held centrally returns; lost field cash stays spent.
+  if(live(a))endUnavailableCommand(s,a);
+  if(!live(a)) {
+    s.gold+=o.reserved;o.reserved=0;
+    record(s,a,'order','inability','Direction arrived after the command ended; any undelivered central reserve returns to the ruler.');
+    return true;
+  }
   if(['appoint','revise'].includes(o.kind)) {
-    const total=a.funds+o.reserved,remaining=o.direction.budget-a.spent;
-    s.gold+=Math.max(0,total-remaining);
-    Object.assign(a,o.direction,{funds:remaining,status:'active'});
+    // The requested lifetime ceiling cannot undo spending already incurred
+    // under the previous direction. Refund only cash still held at delivery.
+    const budget=Math.max(o.direction.budget,a.spent),remaining=budget-a.spent;
+    s.gold+=a.funds+o.reserved-remaining;
+    Object.assign(a,o.direction,{budget,funds:remaining,status:'active'});
   } else if(o.kind==='remove') { a.status='holding';refund(s,a); }
   else {a.status='recalling';a.recallTarget={...o.recallTarget};}
   o.reserved=0;
-  record(s,a,'order','direction',`${o.kind === 'appoint' ? 'Defence responsibility' : o.kind === 'revise' ? 'Revised direction' : o.kind === 'remove' ? 'Removal: hold position until recalled' : 'Recall to the ruler'} delivered from ${person(s,o.source)?.name || o.source}.`);
+  record(s,a,'order','direction',`${o.kind === 'appoint' ? 'Defence responsibility' : o.kind === 'revise' ? 'Revised direction' : o.kind === 'remove' ? 'Removal: hold position until recalled' : 'Recall to the ruler'} delivered from ${person(s,o.source)?.name || o.source}.`,['appoint','revise'].includes(o.kind) && a.spent>o.direction.budget?`Requested lifetime budget ${o.direction.budget}; ${a.spent} already consumed under the previous authority. No field funds remain.`:'');
   return true;
 }
 function observe(s,a,army) {
@@ -202,13 +229,11 @@ export function appointmentStep(s,hooks={}) {
   }
   for(const a of domain.items) {
     if(s.campaign?.ended || s.ruler!==initialRuler || s.generation!==generation)break;
-    if(!live(a) || a.status==='pending')continue;
+    if(!live(a))continue;
     const turn=hooks.beforeTurn?.(s,a);
     try{
     const p=person(s,a.personId),army=command(s,a);
-    if(!available(p) || !army || army.hp<=0 || p.id===s.ruler) {
-      a.status='ended';const lost=a.funds;if(p?.id===s.ruler)refund(s,a);else{a.spent+=a.funds;a.funds=0;}record(s,a,'end','inability',!available(p)?'The commander is dead or no longer serves the household.':p.id===s.ruler?'The commander has inherited the banner.':'The appointed army no longer exists.',p?.id===s.ruler?'Unused authority returns to the ruler.':`${lost} gold of carried field funds is lost with the command.`);continue;
-    }
+    if(endUnavailableCommand(s,a) || a.status==='pending')continue;
     if(army.ap<=0 || p.awayUntil>=s.year || s.expedition?.party?.includes(p.id))continue;
     observe(s,a,army);
     const enemies=(s.enemies||[]).filter(e=>e.hp>0 && distance(e,army)<=2).sort((x,y)=>distance(x,army)-distance(y,army) || x.id.localeCompare(y.id));

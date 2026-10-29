@@ -123,6 +123,12 @@ was invoked by the application; the game remains self-contained static code.
 
 ## Review gate
 
+Independent review of `37437bd` reproduced four blocking interaction defects:
+in-flight budget reductions, unseen town information in paid accounts, premature
+victory from remote income, and annual unobserved-enemy reports. Corrections and
+new regressions are described in `tests/QA-REVIEW-FIXES.md`; their exact follow-up
+commit must be independently re-reviewed before this gate is accepted.
+
 Do not mark later phases complete from this slice. Next: parent-managed independent
 verification of the exact local checkpoint, fix findings, review the above absence
 and reporting rules, then sequence the remaining F1/F2 responsibilities and F3.

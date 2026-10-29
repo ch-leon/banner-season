@@ -10,7 +10,7 @@ import {
 import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family.mjs';
 import {battleDeathRisk, ruthless} from './mortality.mjs';
 export * from './mortality.mjs';
-import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship } from './campaign.mjs';
+import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement } from './campaign.mjs';
 import {ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
 import {ensureRealm, applyRealmYear, realmTownEffects, realmYearEffects} from './realm.mjs';
 import {ensureStories, yearStories} from './stories.mjs';
@@ -237,13 +237,16 @@ function enemyCapture(s,e) {
   c.owner=e.faction;c.guard=25;if(c.governorId){const governor=person(s,c.governorId);if(governor&&governor.role==='Governor')governor.role='Child';c.governorId=null;}
   c.history.push(`Captured by ${e.name} in Year ${s.year}.`);note(s,`${e.name} captures ${c.name}. Its governor escapes to the household.`,'capture');invalidateStewardship(s);
 }
+function enemyObservation(s,e){
+  const reporter=s.armies.find(a=>a.hp>0&&distance(a,e)<=2)||s.cities.find(c=>c.owner==='you'&&distance(c,e)<=2);
+  return {source:reporter?.leaderId||reporter?.name||'Unobserved rival',location:e,report:Boolean(reporter)};
+}
 export function npc(s) {
   if(!canPlay(s))return [];
   const actions=[],initialRuler=s.ruler,initialGeneration=s.generation;
   for(const e of [...s.enemies]){
     if(!canPlay(s)||s.ruler!==initialRuler||s.generation!==initialGeneration)break;
-    const reporter=s.armies.find(a=>a.hp>0&&distance(a,e)<=2)||s.cities.find(c=>c.owner==='you'&&distance(c,e)<=2);
-    const observation=beginObservation(s,{source:reporter?.leaderId||reporter?.name||'Unobserved rival',location:e,report:Boolean(reporter)});
+    const observation=beginObservation(s,enemyObservation(s,e));
     try{
     if(e.hp<=0||e.ap<=0)continue;
     if(atPeace(s,e.faction)){e.ap=0;continue;}
@@ -339,13 +342,13 @@ function endYearInternal(s) {
     for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0)+Math.max(0,...ownedCities(s).filter(c=>distance(c,a)<=1).map(c=>realmTownEffects(s,c.id).healing))+realmYearEffects(s).healing);a.ap=s.settings.actions;reveal(s,a);endObservation(s,observation,'Annual strength and movement account.');}
     let income=0;for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const amount=Math.max(0,8+(c.specialty==='trade'?6:0)+realmYearEffects(s,c.id).income);s.gold+=amount;income+=amount;recordCardEvent(s,'income',{amount});endObservation(s,observation,`Annual account from ${c.name}.`);}
     for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const effects=realmYearEffects(s,c.id);c.guard=Math.min((c.specialty==='fortress'?60:40)+effects.guardCap,c.guard+8+effects.garrison);endObservation(s,observation,`Garrison account from ${c.name}.`);}
-    for(const e of s.enemies){const observation=beginObservation(s,{source:e.name,location:e});e.ap=s.settings.actions;e.hp=Math.min(100,e.hp+(s.settings.difficulty==='hard'?10:5));endObservation(s,observation);}
+    for(const e of s.enemies){const observation=beginObservation(s,enemyObservation(s,e));e.ap=s.settings.actions;e.hp=Math.min(100,e.hp+(s.settings.difficulty==='hard'?10:5));endObservation(s,observation);}
     if(!s.armies.some(a=>a.hp>0)&&!ownedCities(s).length){s.campaign.ended=true;s.campaign.defeated=true;s.campaign.reason='Your armies are scattered and no friendly town remains. The realm has fallen.';note(s,s.campaign.reason,'ending');}
     else if(!s.armies.length&&ownedCities(s).length&&ruler(s)?.role!=='Deceased'){const home=ownedCities(s)[0],a=baseArmy(uid(s,'army'),s.ruler,home.x,home.y,50,s.settings.actions);s.armies.push(a);s.selectedArmy=a.id;}
     if(!s.campaign.ended){applyCardYear(s);yearCampaign(s);if(!s.campaign.ended)yearStories(s);}
     if(!s.campaign.ended)note(s,`Year ${s.year} begins. Everyone ages one year; armies refresh. ${s.knowledge?'Remote accounts arrive by courier.':`Town income: ${income} gold.`}`,'year');
   }
-  deliverReports(s);evaluatePersonalGoals(s);recordNotices(s,noticeBefore);
+  deliverReports(s);checkObjective(s);evaluatePersonalGoals(s);recordNotices(s,noticeBefore);
   s.yearReport=knowledgeView(s).log.filter(e=>e.year===s.year||e.year===startingYear&&['battle','capture','injury'].includes(e.type)).slice(0,24).map(e=>e.text);
   return true;
 }
@@ -376,6 +379,7 @@ export function migrate(old) {
       if(p.deathCause!==undefined&&(!['battle','expedition','wounds','age'].includes(p.deathCause)||p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death record is invalid.');
     }
     if(s.campaign.defeated&&!s.campaign.ended)throw new Error('Saved defeat outcome is invalid.');
+    validateAchievement(s);
     if(s.people.find(p=>p.id===s.ruler)?.role==='Deceased'){if(!s.campaign.ended)throw new Error('Saved campaign has no living ruler.');s.campaign.defeated=true;}
     const ids=new Set();for(const a of [...s.armies,...s.enemies]){if(typeof a.id!=='string'||ids.has(a.id)||!Number.isInteger(a.x)||!Number.isInteger(a.y)||a.x<0||a.x>=s.mapSize||a.y<0||a.y>=s.mapSize||!Number.isFinite(a.hp)||!Number.isFinite(a.ap))throw new Error('Saved army data is invalid.');ids.add(a.id);a.hp=clamp(a.hp);a.ap=clamp(a.ap,0,s.settings.actions);a.troops??={...MIXES.balanced};for(const t of ['spear','bow','horse'])if(!Number.isFinite(a.troops[t])||a.troops[t]<0)throw new Error('Saved army composition is invalid.');}
     for(const a of s.armies)if(!peopleIds.has(a.leaderId)||['Deceased','Rebel','Exiled'].includes(person(s,a.leaderId)?.role))throw new Error('Saved army commander is missing.');
@@ -441,7 +445,7 @@ export function scheduleStep(s,{wait=true}={}){
     if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;
     npc(s);
     if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;
-    processAccounts(s);witnessKnowledge(s);
+    processAccounts(s);witnessKnowledge(s);checkObjective(s);
     return true;
   }finally{endObservation(s,outer);}
 }
