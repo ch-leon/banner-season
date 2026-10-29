@@ -29,8 +29,10 @@ const advance=s=>{if(s.event)E.observe(s,()=>E.resolveEvent(s,s.event.choices[0]
  });
 
  test('actual treaty law prevents an assault before its knowledge arrives and refunds the prepaid attempt',()=>{
- const s=campaignFixture({away:true});E.observe(s,()=>{s.rivals.find(r=>r.id==='cedar').truceUntil=99;},{source:'Unreceived treaty',location:{x:9,y:1},report:false});const funds=campaigner(s).funds,ap=campaignArmy(s).ap,gold=s.gold;
- assert.equal(E.characterKnowledgeView(s,'ren').rivals.find(r=>r.id==='cedar')?.truceUntil??0,0);pulse(s);assert.equal(campaigner(s).funds,funds);assert.equal(campaigner(s).spent,0);assert.equal(campaignArmy(s).ap,ap-1);assert.equal(s.gold,gold);assert.equal(objective(s).owner,'cedar');assert.equal(campaigner(s).history.at(-1).outcome,'inability');assert.ok(!campaigner(s).history.at(-1).reason.includes('99'));E.migrate(s);
+ for(const field of ['truceUntil','allianceUntil','allied','alliance']){
+ const s=campaignFixture({away:true});E.observe(s,()=>{s.rivals.find(r=>r.id==='cedar')[field]=field.endsWith('Until')?99:true;},{source:'Unreceived treaty',location:{x:9,y:1},report:false});const funds=campaigner(s).funds,ap=campaignArmy(s).ap,gold=s.gold;
+ assert.equal(E.characterKnowledgeView(s,'ren').rivals.find(r=>r.id==='cedar')?.[field]??0,0);E.migrate(s);pulse(s);assert.equal(campaigner(s).funds,funds);assert.equal(campaigner(s).spent,0);assert.equal(campaignArmy(s).ap,ap-1);assert.equal(s.gold,gold);assert.equal(objective(s).owner,'cedar');assert.equal(campaigner(s).history.at(-1).outcome,'inability');assert.ok(!campaigner(s).history.at(-1).reason.includes('99'));E.migrate(s);
+ }
  });
 
  test('a received treaty guides a bounded wait and expiry restores the named assault authority',()=>{
@@ -96,7 +98,8 @@ const advance=s=>{if(s.event)E.observe(s,()=>E.resolveEvent(s,s.event.choices[0]
 
  test('malformed pending campaign values reject atomically, including stale suppressed payloads',()=>{
  const s=campaignFixture({away:true});pulse(s);const report=s.knowledge.reports.find(r=>!r.received);assert.ok(report);const id=campaigner(s).id;
- for(const patch of [{path:['appointments','items',id,'kind'],present:true,value:'unknown-command'},{path:['appointments','items',id,'priority'],present:true,value:'conquer-everything'},{path:['appointments','items',id,'risk'],present:true,value:'immortal'},{path:['appointments','items',id,'cityId'],present:true,value:null},{path:['appointments','items',id,'funds'],present:true,value:-5},{path:['cities','cedar-keep','guard'],present:true,value:null}]){
+ for(const [field,value] of [['allianceUntil','99'],['allianceUntil',-1],['allianceUntil',null],['allied','true'],['alliance',{}]]){const bad=clone(s);bad.rivals.find(r=>r.id==='cedar')[field]=value;const before=clone(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);}
+ for(const patch of [{path:['appointments','items',id,'kind'],present:true,value:'unknown-command'},{path:['appointments','items',id,'priority'],present:true,value:'conquer-everything'},{path:['appointments','items',id,'risk'],present:true,value:'immortal'},{path:['appointments','items',id,'cityId'],present:true,value:null},{path:['appointments','items',id,'funds'],present:true,value:-5},{path:['cities','cedar-keep','guard'],present:true,value:null},{path:['rivals','cedar','allied'],present:true,value:'yes'}]){
   const bad=clone(s);bad.knowledge.reports.find(r=>r.id===report.id).patches=[patch];const before=clone(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);
   const stale=clone(bad);stale.knowledge.stamps.push({path:patch.path,seq:stale.knowledge.sequence});assert.throws(()=>E.migrate(stale));
  }

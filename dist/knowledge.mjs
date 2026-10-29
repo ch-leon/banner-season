@@ -953,6 +953,7 @@ function validateReportValue(s,p){
     }
     if(group==='pois'&&path.length===3&&(['x','y'].includes(field)&&(!Number.isInteger(value)||!number(0,s.mapSize-1))||field==='done'&&typeof value!=='boolean'||field==='type'&&!['shrine','watchtower','ruin','caravan'].includes(value)||field==='name'&&(typeof value!=='string'||!value.length||value.length>300)))fail();
     if(path.length===3&&group==='cities'&&(field==='guard'&&!number(0,1000000)||field==='specialty'&&!['balanced','fortress','trade','training'].includes(value)||field==='owner'&&!['you','neutral','bandits',...s.rivals.map(r=>r.id),...s.people.map(p=>`rebel-${p.id}`)].includes(value)))fail();
+    if(path.length===3&&group==='rivals'&&['allied','alliance'].includes(last)&&typeof value!=='boolean')fail();
     if(path.length===3&&group==='rivals'&&(last==='relation'&&!number(-100,100)||['truceUntil','tradeUntil','allianceUntil'].includes(last)&&(!Number.isInteger(value)||!number(0,10020))))fail();
     if(obj(value)){
       if(requiredAt(path).some(field=>!Object.hasOwn(value,field)))fail();

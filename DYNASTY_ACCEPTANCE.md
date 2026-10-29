@@ -368,3 +368,13 @@ snapshots across 20 seeded four-year traces. `tests/campaigners-browser.mjs` cov
 nine visible journeys. See `QA-CAMPAIGNERS.md` for provisional mechanics, commands,
 fixture disclosures and final checkpoint evidence. Independent acceptance remains
 a separate gate from implementation tests and CI.
+
+
+Implementation inspection superseded campaign candidate `a1b1224`: an active
+`allianceUntil` without a matching truce was valid on reload but missing from the
+actual peace gate. The replacement must honour all four existing pact forms
+(`truceUntil`, `allianceUntil`, `allied`, `alliance`) before character receipt,
+refund a failed prepaid assault, preserve unknown politics, and reject malformed
+expiry/boolean imports and future report values atomically. Model parameter cases
+and the actual mobile wait/reload journey cover this gate. No independent verdict
+is claimed for either candidate by the implementation session.

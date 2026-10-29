@@ -55,7 +55,7 @@ function reveal(s,a,radius=2) {
 function known(s,x,y) { return !s.settings.fog || autonomous.has(s) || (s.knowledge?.state?.explored||s.explored).includes(`${x},${y}`); }
 function atPeace(s,faction) {
   const rival = s.rivals.find(r => r.id === faction);
-  return Boolean(rival && (rival.truceUntil >= s.year || rival.allied === true || rival.alliance === true));
+  return Boolean(rival && (rival.truceUntil >= s.year || rival.allianceUntil >= s.year || rival.allied === true || rival.alliance === true));
 }
 function issue(s,text) { s.last = text; return false; }
 function baseArmy(id, leaderId, x, y, hp=100, actions=8) {
@@ -399,6 +399,7 @@ function migrateState(old,knowledgeProjection) {
     for(const p of s.pois)if(typeof p.id!=='string'||!positions.has(key(p)))throw new Error('Saved location data is invalid.');
     for(const e of s.log)if(typeof e.text!=='string'||!Number.isFinite(e.year))throw new Error('Saved chronicle data is invalid.');
     for(const r of s.rivals)if(typeof r.id!=='string'||typeof r.name!=='string'||!r.ruler||!r.heir||typeof r.ruler.name!=='string'||!Number.isFinite(r.ruler.age)||!Number.isFinite(r.heir.age)||!Number.isFinite(r.relation)||!Number.isFinite(r.truceUntil))throw new Error('Saved rival dynasty is invalid.');
+    for(const r of s.rivals)if(r.allianceUntil!==undefined&&(!Number.isInteger(r.allianceUntil)||r.allianceUntil<0||r.allianceUntil>10020)||['allied','alliance'].some(field=>r[field]!==undefined&&typeof r[field]!=='boolean'))throw new Error('Saved alliance record is invalid.');
     for(const q of s.quests)if(typeof q.id!=='string'||typeof q.title!=='string'||!Number.isFinite(q.reward))throw new Error('Saved quest is invalid.');
     for(const item of s.heirlooms)if(typeof item.id!=='string'||typeof item.name!=='string'||!Array.isArray(item.history)||!Number.isFinite(item.bonus))throw new Error('Saved heirloom is invalid.');
     if(s.event&&(!Array.isArray(s.event.choices)||s.event.choices.some(c=>typeof c.id!=='string'||typeof c.label!=='string'||typeof c.detail!=='string')||typeof s.event.id!=='string'||typeof s.event.title!=='string'))throw new Error('Saved event is invalid.');

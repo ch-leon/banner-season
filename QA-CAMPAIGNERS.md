@@ -60,7 +60,11 @@ The commander uses personal terrain, town, enemy and political evidence. Current
 self-carried AP/strength and own condition/skills are intrinsic. Unknown distant
 ownership, guards, equipment, cards or another character's memories cannot inform
 their route or early decision. Local observation can legitimately change it.
-Actual collision and treaty legality still validate attempted actions. A newly
+Actual collision and treaty legality still validate attempted actions. The actual
+peace gate honours all supported pact forms: `truceUntil`, `allianceUntil`,
+`allied` and `alliance`. A valid imported active alliance does not require a
+matching truce field to prevent combat. Unsupported expiry/boolean values are
+rejected atomically rather than coerced, including suppressed report values. A newly
 ratified but unreceived peace can therefore prevent an attack before the commander
 knows why; the failed attempt does not reveal hidden political facts.
 
