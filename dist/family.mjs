@@ -227,6 +227,7 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       const recipient = person(s, arg);
       if (!item) return deny('Choose a family heirloom.');
       if (!available(recipient) || recipient.age < 16 || away(s, recipient) || onExpedition(s, recipient.id)) return deny('Choose an available family member aged 16 or older.');
+      if(remotePerson(s,recipient.id)||remotePerson(s,item.holderId))return deny('Both people must be present to pass an heirloom.');
       if (item.holderId === arg) return deny(`${recipient.name} already carries this heirloom.`);
       const holder = person(s, item.holderId);
       if (holder?.role === 'Rebel' || holder?.exiled) return deny('Reconcile with the current holder before recovering their heirloom.');
@@ -464,7 +465,7 @@ export function recover(s, id, activity = 'rest') {
   if (!pay(s, 'recover', id, activity)) return false;
   const p = person(s, id);
   if (activity === 'festival') {
-    for (const member of living(s).filter(available)) {
+    for (const member of living(s).filter(p=>available(p)&&!remotePerson(s,p.id))) {
       member.stress = clamp(member.stress - 15);
       member.resentment = clamp(member.resentment - 5);
       member.bonds[p.id] = clamp((member.bonds[p.id] || 0) + 8, -100, 100);
@@ -514,7 +515,7 @@ export function memorial(s, personId) {
   s.memorials.push({id: uid(s, 'memorial'), personId, name: `${p.name}’s memorial`, year: s.year,
     cityId: town?.id || null, deeds: [...p.deeds], text: p.deeds[0] || 'A life in service to House Willow'});
   s.traditions.care += 3;
-  for (const member of living(s).filter(available)) {
+  for (const member of living(s).filter(p=>available(p)&&!remotePerson(s,p.id))) {
     member.stress = clamp(member.stress - 10);
     member.resentment = clamp(member.resentment - 8);
   }

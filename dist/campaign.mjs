@@ -1,5 +1,5 @@
 import {appointmentFor} from './appointments.mjs';
-import {remotePerson,locallyKnown} from './knowledge.mjs';
+import {remotePerson,locallyKnown,beginObservation,endObservation,personLocation} from './knowledge.mjs';
 import {recordPersonalExpedition} from './personal-goals.mjs';
 import {resolveDeath} from './family.mjs';
 import {expeditionDeathRisk} from './mortality.mjs';
@@ -303,8 +303,8 @@ export function yearCampaign(s) {
   if(s.generation>=2)quest(s,'succession');
   const traditionBonus=Math.floor((s.traditions.craft||0)/5);
   if(traditionBonus>0)s.gold+=Math.min(10,traditionBonus);
-  if((s.traditions.care||0)>=5)for(const p of living(s))p.stress=clamp(p.stress-2);
-  if((s.traditions.valor||0)>=5)for(const a of s.armies)a.hp=Math.min(100,a.hp+2);
+  if((s.traditions.care||0)>=5)for(const p of living(s)){const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});p.stress=clamp(p.stress-2);endObservation(s,observation);}
+  if((s.traditions.valor||0)>=5)for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});a.hp=Math.min(100,a.hp+2);endObservation(s,observation);}
   if(!s.event)s.event=annualEvent(s);
   checkObjective(s);
 }

@@ -210,10 +210,16 @@ test('local court festivities cannot heal or reinforce absent appointees',()=>{
  E.observe(s,()=>E.resolveEvent(s,'train'),{remote:false});assert.equal(a.hp,35);
  s.event={id:'harvest',title:'Harvest',choices:[{id:'feast',label:'Feast',detail:'Local family'}]};
  E.observe(s,()=>E.resolveEvent(s,'feast'),{remote:false});assert.equal(commander(s).stress,60);
+ assert.equal(E.observe(s,()=>E.recover(s,'hana','festival'),{remote:false}),true);assert.equal(commander(s).stress,60);
 });
 
 test('a present appointed heir inherits without remaining trapped behind autonomous controls',()=>{
  const s=campaign({heir:true,budget:20}),heirArmy=banner(s),gold=s.gold;
  E.resolveDeath(s,'hana','battle');assert.equal(s.ruler,'ren');assert.equal(appointment(s).status,'ended');assert.equal(s.gold,gold+20);
  assert.ok(E.reachable(s,heirArmy.id).length>0);assert.doesNotThrow(()=>E.migrate(s));
+});
+
+test('carried heirlooms cannot be teleported to an absent defender',()=>{
+ const s=travelled();s.heirlooms.push({id:'test-relic',name:'Test relic',holderId:'hana',bonus:1,appliedBonus:1,history:[]});
+ const before=copy(s);assert.equal(E.transferHeirloom(s,'test-relic','ren'),false);assert.deepEqual(s,before);
 });
