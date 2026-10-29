@@ -243,6 +243,21 @@ test('an issuer death does not cancel or forward another living recipient’s pe
   validate(s);
 });
 
+test('a due courier to a dead recipient cancels once without receipt or refunding lost field funds',()=>{
+  const s=fixture();assert.equal(A.reviseAppointment(s,item(s).id,{budget:60,arrivalYear:3}),true);
+  const order=pending(s),original=clone(order),gold=s.gold;
+  s.people[1].role='Deceased';s.armies=s.armies.filter(a=>a.leaderId!=='relative');
+  assert.equal(A.applyAppointmentOrder(s,order),false,'An undelivered reserve remains held until the courier is processed.');
+  assert.equal(s.gold,gold);s.year=3;
+  assert.equal(A.applyAppointmentOrder(s,order),true);assert.equal(item(s).status,'ended');
+  assert.deepEqual([item(s).spent,item(s).funds,s.gold],[30,0,gold+30]);
+  assert.equal(order.status,'cancelled');assert.equal(order.cancelledYear,3);assert.equal(order.receivedYear,undefined);
+  for(const field of ['source','dispatchYear','arrivalYear','intelligence'])assert.deepEqual(order[field],original[field]);
+  assert.ok(!K.characterKnowledgeView(s,'relative').directions.some(d=>d.id===order.id));
+  const after=clone(s);assert.equal(A.applyAppointmentOrder(s,order),false);assert.deepEqual(s,after);
+  assert.equal(A.cancelPendingAppointmentOrders(s,item(s).id),0);conservation(s,100);
+});
+
 test('cancelled receipts can be pruned from the bounded order ledger',()=>{
   const s=fixture(),delivered=s.appointments.orders[0];
   s.appointments.orders=Array.from({length:100},(_,n)=>{

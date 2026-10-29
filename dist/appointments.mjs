@@ -162,15 +162,15 @@ function endUnavailableCommand(s,a) {
 export function applyAppointmentOrder(s,order) {
   const o=s.appointments?.orders?.find(o=>o.id===order?.id),a=s.appointments?.items?.find(a=>a.id===o?.appointmentId);
   if(s.campaign?.ended || !o || !a || o.status!=='pending' || o.arrivalYear>s.year)return false;
-  o.status='delivered';o.receivedYear=s.year;
   // A late courier cannot revive a dead, dispersed or inherited command. Only
   // the extra reserve still held centrally returns; lost field cash stays spent.
   if(live(a))endUnavailableCommand(s,a);
   if(!live(a)) {
-    s.gold+=o.reserved;o.reserved=0;
+    cancelPendingAppointmentOrders(s,a.id,'The recipient is dead or the command has ended');
     record(s,a,'order','inability','Direction arrived after the command ended; any undelivered central reserve returns to the ruler.');
     return true;
   }
+  o.status='delivered';o.receivedYear=s.year;
   if(['appoint','revise'].includes(o.kind)) {
     // The requested lifetime ceiling cannot undo spending already incurred
     // under the previous direction. Refund only cash still held at delivery.
