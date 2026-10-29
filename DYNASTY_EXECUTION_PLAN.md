@@ -1,0 +1,126 @@
+# Remaining dynasty roadmap execution
+
+Planning record, 29 October 2026. Read with `DYNASTY_ROADMAP.md` and
+`DYNASTY_ACCEPTANCE.md`; their task IDs remain authoritative. This document does
+not mark work complete. Reviewed checkpoint `bb3b99f66d8b653575fb637f823330f564cc40a0`
+and its portable package remain immutable. No runtime changes accompany this plan.
+
+## Sequence and review gates
+
+Each numbered checkpoint ends with playable UI, migration/corruption/reload tests,
+simulation evidence, desktop/mobile browser evidence and a local commit. Proceed
+to the next checkpoint after its applicable technical review; do not accumulate
+all phases into one unreviewed change. Human gates are tracked separately below.
+
+| Checkpoint | Deliverable and scope | Evidence required before advancing |
+| --- | --- | --- |
+| 0. Close the defence review | Resolve independent findings against the exact reviewed checkpoint. Retain regressions for both malformed-mortality import defects. Establish the final shared schedule/message contract. | Reviewer reproduces fixes; full model suite and all configured browser suites run on the resulting runtime commit. All findings receive fixed/deferred-with-reason status. No unresolved save loss, knowledge leak, resource duplication or death/succession defect advances. |
+| 1. Complete common F1/F2 foundations | F1.2–F1.7 and F2.1–F2.7: general appointment lifecycle, local knowledge for each active character, received directions/treaties, factual reports, request/urgent delivery estimates and costs, bounded schedule and physical absence rules. Extend the defence implementation without changing its role silently. | Two otherwise identical worlds differing only in an unreceived event produce the same visible views and informed decisions. Test every knowledge reader and persisted message stage. Repeated inputs cannot spend beyond authority, grant actions, change an already resolved outcome or reveal an undelivered message. |
+| 2. Govern a town | F1.1: governor travels to the post, handles local administration and recovery, chooses permitted spending, and responds to attack through local defensive authority. No free army or replacement troops. Shares all direction, removal, recall and reporting controls. | The roadmap's governor acceptance journey: attack occurs, governor adapts before the ruler knows, save/reload retains both states, dated report later explains response and cost. Include insufficient funds, blockade, wounds, refusal, capture and death. |
+| 3. Explore and campaign | Complete F1.1 with two separate integrated role increments: bounded exploration, then campaigning toward a named settlement. Discoveries and objectives update only on receipt. Route choice responds to locally known threats; failed or obsolete objectives lead to a stated adaptation/inability/refusal. | Each role completes an objective through actual travel/actions/resources. Test blocked routes, unknown obstacles, loss of supplies/funds, treaty changes, wounded retreat, recall and fatal outcomes. No manual appointed-character control through map, army, expedition, court or legacy action APIs. Final F1/F2 review covers all four roles together. |
+| 4. Illness | First half of F0.9: persist an exposed/ill/treated/recovered or fatal progression with visible warning, forecast and a meaningful care/rest decision before a fatal resolution. Healthy peaceful characters retain protection from arbitrary annual early-death rolls. | Deterministic warning-to-decision-to-outcome fixtures; treatment has real time/resource costs and changes the documented risk. Save/reload at every stage cannot reroll. Remote illness knowledge follows messages. Death uses the common immediate succession/end path and halts the schedule. |
+| 5. Political violence | Second half of F0.9: distinct political threat tied to concrete relationships/actions, warning and protective/conciliatory counterplay. Persist causes, opportunity and resolution; do not disguise wound or illness rolls as politics. | Threat can be anticipated and affected by actual choices; unavailable or unaffordable counterplay is reported honestly. Tests cover prevention, nonfatal loss, death, absent/heir eligibility, remote information, repeat-input and reload invariants. Independent mortality review before adding household exposure to these systems. |
+| 6. Household initiative | F3.1–F3.5 in two increments: unassigned adult goals/training/visits/relationships, then governors/diplomats/mentors and age-appropriate child activity. Extend the same responsibility/schedule contract. Significant proposals and developments become received reports. | A multi-year trace links actual activity, spent resources and opportunities to skills, bonds, deeds, grievances and reputation that affect later choices. Children cannot acquire adult authority or unsafe adult tasks through this system. No cosmetic wandering, duplicate goal rewards or approval needed for every ordinary activity. |
+| 7. Landless survival | F4.1/F4.2/F4.6: company, eligible successor, accessible settlement recruitment/wages/supplies/recovery, and recovery from losing land or a surviving company. Remove owned-town prerequisites from these routes. | Start with no land and a finite recorded budget; sustain the company through actual play. Test unaffordable wages, inaccessible settlements, supply loss, retreat, lost holdings and heir continuation. Preserve F0's fatal zero-strength defeat: recovery applies to survivors/retreat/land loss, never resurrects a dead commander. |
+| 8. Earn a holding | F4.3–F4.5: repeatable escort, delivery, bandit work, training and simple trade; earned relationships/reputation; first holding through service, negotiation or conquest. Ownership, recognition and kingship remain separate state. | Earn costs and rewards in real journeys without injected money, troops or progress. Complete each holding route; reject duplicate contract rewards and impossible deliveries. A prepared successor continues with what survived. Record years/actions/resources to first sustainable company and first holding for F4.7 human evaluation. |
+| 9. Three selectable origins | F5.1–F5.5: Unknown, Dispossessed Heir and New Sovereign as concrete shared-world initial states and early events. Keep origin independent of difficulty, geography and ambition. | Every origin has survival, failure and succession scenarios and can enter the common loop. Check settings combinations and migration from saves without origin data. A claim alone grants no income, troops, ownership or legitimacy. All origins selectable without unlocks. |
+| 10. Generational consequences | F6.1–F6.4 in two increments: persist appointments/promises/relationships/reputation/unfinished goals through succession; then durable authority, commercial/diplomatic routes and stewardship/dynasty ambitions alongside conquest. | Succession preserves valid obligations and reports, resolves impossible authority explicitly and never repeats rewards or revives a predecessor. Separate territory capture from retention/recognition. Earn lasting power through military, commercial and diplomatic journeys; ambition completion follows meaningful conditions without artificial waiting. |
+| 11. Evaluate, then Chill | Instrument and conduct F6.5 earned-resource founder-to-successor playtesting; implement F6.6 only after the ruthless loop evaluation and a recorded Chill design decision. | Human evidence records deaths, heir readiness, recovery, conquest timing and reasons to continue. Chill receives a separate explicit settings/migration/forecast test matrix; does not silently alter existing ruthless or legacy-survival saves. |
+
+Checkpoints 2 and 3 are vertical slices, not just backend role names. A checkpoint
+that needs two implementation commits still receives review before the next role
+expands its scope. F3 starts after the remaining F1/F2 and F0.9 technical gates.
+F4 precedes origin balancing, and origins precede the complete generational journey.
+
+## Common implementation assumptions
+
+These are reversible choices to document and test, not requests for approval:
+
+- Keep annual time and bounded tactical steps. Use the existing one-year remote
+  and exceptional two-year disruption baseline until evidence supports a change.
+  Finish urgent message support for both requests and directions: show cost and
+  estimated arrival before dispatch; sending alone never delivers or advances time.
+  A physical courier simulation is not required by F2 and is not an extra gate.
+- Persist a character's observed/received terrain, people, ownership, threats and
+  political facts needed for their decisions. An appointment decision cannot query
+  an unseen world fact merely because the engine stores it. Actual collision,
+  resource and legality checks remain authoritative; any learned failure comes
+  from the attempted action, not a live route preview.
+- Begin knowledge tracking at new-campaign creation once the generalized model
+  is ready. Migrate existing saves from their already disclosed facts, retaining
+  an existing knowledge cache and queued messages. Never retroactively erase known
+  information or rebuild a stale cache from current world truth on reload.
+- Use truthful immutable message payloads, causal ordering and dated confidence.
+  Lies, rumours and a full courier economy remain outside this roadmap's initial
+  scope. Include directions' dispatch/arrival and origin in the same audit.
+- Reuse reserved, bounded authority across roles; no free remote troop spawning,
+  duplicated rewards or budget reset on revision. New spending increases require
+  real funds at dispatch. All autonomous tasks consume existing finite time/AP.
+- Campaign authority authorizes the named hostile objective; transit does not
+  authorize neutral conquest or a new war. Inaccessible/peaceful objectives lead
+  to a bounded wait, adaptation or request for direction with a concrete reason.
+- Preserve old mortality settings, immediate designated-adult succession and the
+  current no-minor-rescue rule. Do not infer that the reviewed defence policy has
+  approved a future remote-accession or regency system.
+- Keep balancing constants provisional and visible. A deterministic green suite
+  establishes rule execution, not sensible difficulty or enjoyable play.
+
+## Human and owner gates
+
+| Gate | What can proceed without new input | What needs human evidence or an owner decision |
+| --- | --- | --- |
+| F0.8 mortality balance | Add reproducible scenarios, record outcomes and finish the authorized systems. | Humans play careful and reckless openings, preparedness and recovery. Record sample/conditions and feedback; only then claim rates were evaluated or tuned for enjoyment. |
+| F0.10 minors/regency | Preserve minor ineligibility and test it through every subsequent phase. | Explicit choice to retain that rule or define guardianship, authority, duration and failure before implementing regency. This does not block adult-based F1–F6 work. |
+| F2.7 absent adult successor | Continue the documented physical-return requirement and its tests while preserving the reviewed checkpoint. | Owner review of this material policy before changing it to remote accession. Any alternative must define who controls the court, when authority/knowledge transfers and what can end the dynasty; no teleportation. |
+| F4.7 lifetime pacing | Build landless play using tactical actions within the annual calendar, instrument years and actions, and continue origin implementation. | Human evidence that the early rise consumes too much of a life before a calendar redesign. Calendar granularity is an explicit follow-up decision, not a speculative refactor. |
+| F6.5 earned journey | Supply playable journeys, logs and automated deterministic regression coverage. | A person actually plays the earned-resource founder-to-successor journey and records the specified measures and reasons to continue. Scripted/fixture progress cannot satisfy this gate. |
+| F6.6 Chill | Document candidate differences and preserve settings compatibility. | Ruthless-loop evaluation first, then record what Chill changes before implementation. Separate its mortality/forgiveness choices from enemy difficulty and origins. |
+| Publication | Local development, testing, commits and private review handoff continue. | Push/PR/publication remains pending with the parent; do not treat it as approval to merge or deploy. |
+
+The unresolved material design choices are regency, any replacement of the
+physical-return succession policy, any evidence-led calendar change, and the
+specific Chill contract. Political-violence triggers/counterplay and provisional
+costs can be implemented conservatively within the already approved signalled-
+danger requirement, then reviewed with concrete playable evidence.
+
+## Verification and session allocation
+
+- Use one integration owner and at most two bounded implementation sessions when
+  their files/contracts are independent. GPT-6.1 Sol high is the implementation
+  default. Use Astra for an actual cross-system design dispute (knowledge schema,
+  succession or calendar), not each routine change. Terra is optional for an
+  isolated UI task after its engine contract is settled. Do not fill idle slots.
+- Keep an independent verification session separate from implementation for each
+  consequential checkpoint. Its input is an exact local commit/package, roadmap
+  IDs, implementation claims and raw evidence. Reviewer writes adversarial tests
+  or reproductions independently; implementation tests do not replace acceptance.
+- Always run `npm test`, changed-role integration tests, `node --check` for changed
+  modules, `git diff --check`, and relevant existing browser scripts. At phase
+  boundaries run `npm run test:browser` and every configured `test:browser:*`
+  script on the final runtime commit. Browser scripts currently require compatible
+  Playwright/Chromium; lack of those tools is a recorded blocker, not a pass.
+  Lint/typecheck/build are currently unconfigured for this static ES-module app.
+- Extend the existing appointment/knowledge/defence tests with role-specific
+  regressions. Every role gets partial travel, pending direction, unseen outcome,
+  arrival, removal/recall, death and succession reload cases. Cover legacy migration,
+  malformed caches/messages/actors and failed-import preservation of the current
+  save. Include bounded multi-year runs, repeated input, AP exhaustion, exactly-once
+  resolution, budget conservation, causal stale-message ordering and immediate
+  death/succession interruption, including annual transition.
+- Use paired-world hidden-information checks across labels, 2D/3D models and
+  animation, route previews, treasury, costs/eligibility text, notices/counts,
+  objectives, chronicles/downloads, links, event scenes and non-appointed legacy
+  systems. Require explicit coverage for every new reader. Authoritative save
+  exports/debug data remain continuation/test artifacts, not in-world reports.
+- Exercise actual visible controls at desktop and touch/mobile viewports, inspect
+  screenshots and console/page errors. Distinguish emulation from physical-device
+  testing. Earned-resource journeys disclose all fixtures; injected-resource tests
+  may isolate a rule but cannot substantiate an organic progression claim.
+- Keep requirement-to-test traceability and evidence tied to the exact runtime
+  commit. Record pass/fail/not-run, unresolved findings and human gates separately.
+  Re-run impacted checks after fixes; do not apply earlier broad-suite results to
+  changed runtime code. No remote CI is claimed without an actual remote run.
+
+The next runtime action is to receive and close the independent `bb3b99f` review.
+This plan keeps all later roadmap work scheduled; it does not replace execution
+or authorize crossing the explicitly pending human/design/publication gates.

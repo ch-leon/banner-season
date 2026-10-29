@@ -11,6 +11,8 @@ relative's banner to defend one town, let them act, and receive dated accounts.
 It is a checkpoint for independent review, not a claim that F1/F2 or the full
 roadmap are finished. F3–F6 remain sequenced below. Publication, remote CI, PRs,
 merge and deployment are outside the local authorization for this checkpoint.
+`DYNASTY_EXECUTION_PLAN.md` expands the remaining work into delivery checkpoints,
+technical evidence, independent verification and explicit human/design gates.
 
 The clean starting checkout was `work` at `9beff27`. The requested foundation
 was fetched and inspected before creating the new branch. No AGENTS.md or
