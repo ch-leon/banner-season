@@ -441,3 +441,133 @@ test('a repeated physical observation retains original canonical ordering across
   assert.equal(received.rulerSeqs.owner,repeated.towns['cedar-keep'].rulerSeqs.owner);
   assert.deepEqual(E.migrate(copy(s)).characterKnowledge,s.characterKnowledge);
 });
+
+function resolveAvailableAnnualChoice(s){
+  if(!s.event)return;
+  for(const choice of s.event.choices)if(E.observe(s,()=>E.resolveEvent(s,choice.id),{remote:false}))return;
+  throw new Error('No annual choice is available in the controlled succession fixture.');
+}
+function nextAccession(s,id='aki'){
+  assert.equal(E.endYear(s),true);resolveAvailableAnnualChoice(s);
+  assert.equal(E.observe(s,()=>E.chooseHeir(s,id),{remote:false}),true);
+  assert.equal(E.observe(s,()=>E.succeed(s),{remote:false}),true);
+}
+function firstPartialContactAccession(){
+  const s=E.fresh({fog:false,seed:614923});s.enemies=[];E.person(s,'aki').age=18;
+  assert.equal(E.recruitArmy(s,'ren','willow-home'),true);assert.equal(E.chooseHeir(s,'ren'),true);E.startKnowledge(s);
+  E.observe(s,()=>{
+    heirArmy(s).x=9;heirArmy(s).y=2;
+    s.enemies.push({id:'remembered-patrol',name:'Remembered remote patrol',faction:'bandits',x:9,y:2,hp:44,ap:0,troops:{spear:34,bow:33,horse:33}});
+  },{source:'ren',location:{x:9,y:2},remote:true,report:false});
+  K.observeCharacterKnowledge(s,'ren');
+  E.observe(s,()=>{heirArmy(s).x=1;heirArmy(s).y=8;},{source:'ren',location:{x:9,y:2},remote:true,report:false});
+  assert.equal(E.observe(s,()=>E.succeed(s),{remote:false}),true);
+  return s;
+}
+
+test('the court retains an unknown patrol through two normal accessions and reload, including omitted character records',()=>{
+  const first=firstPartialContactAccession();
+  const original=copy(first.knowledge.memories.records.enemies['remembered-patrol']);
+  assert.equal(original.facts.hp,44);assert.equal(original.source,'ren');
+  for(const missing of [false,true]){
+    const state=copy(first);if(missing)delete state.characterKnowledge;
+    const s=E.migrate(state);assert.deepEqual(s.knowledge.memories.records.enemies['remembered-patrol'],original);
+    nextAccession(s);assert.equal(s.ruler,'aki');assert.equal(s.generation,3);
+    assert.deepEqual(s.knowledge.memories.records.enemies['remembered-patrol'],original);
+    const contact=E.knowledgeView(s).knowledge.memories.enemies.find(e=>e.id==='remembered-patrol');
+    assert.equal(contact.hp,44);assert.equal(contact.ap,undefined);assert.equal(contact.troops,undefined);
+    assert.notEqual(s.enemies.find(e=>e.id==='remembered-patrol').hp,44,'Actual annual recovery is not copied into the archive.');
+    assert.deepEqual(E.migrate(copy(s)).knowledge.memories,s.knowledge.memories);
+  }
+});
+
+function conflictingSuccessors(){
+  const s=E.fresh({fog:false,seed:614923});s.enemies=[];s.gold=500;E.person(s,'aki').age=18;
+  assert.equal(E.recruitArmy(s,'ren','willow-home'),true);assert.equal(E.recruitArmy(s,'aki','willow-home'),true);assert.equal(E.chooseHeir(s,'ren'),true);E.startKnowledge(s);
+  const aki=s.armies.find(a=>a.leaderId==='aki');
+  E.observe(s,()=>{aki.x=9;aki.y=2;s.enemies.push({id:'shared-patrol',name:'Shared patrol',faction:'bandits',x:9,y:2,hp:20,ap:0,troops:{spear:34,bow:33,horse:33}});},{source:'aki',location:{x:9,y:2},remote:true,report:false});
+  K.observeCharacterKnowledge(s,'aki');
+  E.observe(s,()=>{aki.x=1;aki.y=9;heirArmy(s).x=9;heirArmy(s).y=2;s.enemies[0].hp=44;},{source:'ren',location:{x:9,y:2},remote:true,report:false});
+  K.observeCharacterKnowledge(s,'ren');returnHeir(s);assert.equal(E.succeed(s),true);
+  return s;
+}
+
+test('an older successor observation cannot replace the court contact carried by the previous ruler',()=>{
+  const s=conflictingSuccessors(),original=copy(s.knowledge.memories.records.enemies['shared-patrol']);
+  assert.equal(s.characterKnowledge.records.aki.enemies['shared-patrol'].facts.hp,20);
+  assert.ok(s.characterKnowledge.records.aki.enemies['shared-patrol'].rulerSeqs.hp<original.rulerSeqs.hp);
+  nextAccession(s);assert.deepEqual(s.knowledge.memories.records.enemies['shared-patrol'],original);
+  assert.deepEqual(E.migrate(copy(s)).knowledge.memories,s.knowledge.memories);
+});
+
+test('a genuinely newer successor sighting replaces the old contact with its original date and source',()=>{
+  const s=conflictingSuccessors();assert.equal(E.endYear(s),true);resolveAvailableAnnualChoice(s);
+  const aki=s.armies.find(a=>a.leaderId==='aki');
+  E.observe(s,()=>{aki.x=9;aki.y=2;s.enemies[0].hp=33;},{source:'aki',location:{x:9,y:2},remote:true,report:false});
+  K.observeCharacterKnowledge(s,'aki');const newer=copy(s.characterKnowledge.records.aki.enemies['shared-patrol']);
+  E.observe(s,()=>{aki.x=1;aki.y=9;},{source:'aki',location:{x:9,y:2},remote:true,report:false});
+  assert.equal(E.observe(s,()=>E.chooseHeir(s,'aki'),{remote:false}),true);assert.equal(E.succeed(s),true);
+  assert.deepEqual(s.knowledge.memories.records.enemies['shared-patrol'],newer);
+  assert.deepEqual([newer.year,newer.source,newer.facts.hp],[2,'aki',33]);
+  assert.deepEqual(E.migrate(copy(s)).knowledge.memories,s.knowledge.memories);
+});
+
+function mixedAbsenceAccession(){
+  const s=conflictingSuccessors(),prior=copy(s.knowledge.memories.records.enemies['shared-patrol']);
+  assert.equal(E.endYear(s),true);resolveAvailableAnnualChoice(s);
+  const aki=s.armies.find(a=>a.leaderId==='aki');
+  E.observe(s,()=>{aki.x=9;aki.y=2;s.enemies[0].x=5;s.enemies[0].y=5;},{source:'aki',location:{x:9,y:2},remote:true,report:false});
+  K.observeCharacterKnowledge(s,'aki');
+  assert.equal(s.characterKnowledge.records.aki.enemies['shared-patrol'].facts.present,false);
+  E.observe(s,()=>{aki.x=1;aki.y=9;},{source:'aki',location:{x:9,y:2},remote:true,report:false});
+  assert.equal(E.observe(s,()=>E.chooseHeir(s,'aki'),{remote:false}),true);assert.equal(E.succeed(s),true);
+  return {s,prior};
+}
+
+test('a successor absence observation preserves the prior strength and exact per-field provenance',()=>{
+  const {s,prior}=mixedAbsenceAccession(),mixed=s.knowledge.memories.records.enemies['shared-patrol'];
+  assert.equal(mixed.facts.present,false);assert.equal(mixed.facts.hp,44);assert.deepEqual([mixed.facts.x,mixed.facts.y],[9,2]);
+  assert.deepEqual(mixed.fieldEvidence.hp,{year:prior.year,seq:prior.seq,source:prior.source,receivedYear:prior.receivedYear});
+  assert.deepEqual([mixed.fieldEvidence.present.year,mixed.fieldEvidence.present.source],[2,'aki']);
+  const known=E.knowledgeView(s).knowledge.memories;
+  assert.equal(known.enemies.find(e=>e.id==='shared-patrol').present,false);
+  assert.deepEqual(known.observed.enemies['shared-patrol'].fields,mixed.fieldEvidence);
+  assert.deepEqual(E.migrate(copy(s)).knowledge.memories,s.knowledge.memories);
+  const absent=copy(s);delete absent.characterKnowledge;assert.deepEqual(E.migrate(absent).knowledge.memories,s.knowledge.memories);
+  const original=copy(mixed);
+  E.observe(s,()=>{E.person(s,'yui').age=18;},{remote:false});
+  E.observe(s,()=>{s.enemies[0].x=9;s.enemies[0].y=0;s.enemies[0].ap=0;},{source:'aki',location:{x:9,y:0},remote:true,report:false});
+  s.characterKnowledge.records.yui.enemies={};nextAccession(s,'yui');
+  assert.equal(s.generation,4);assert.deepEqual(s.knowledge.memories.records.enemies['shared-patrol'],original);
+  assert.deepEqual(E.migrate(copy(s)).knowledge.memories,s.knowledge.memories);
+});
+
+test('court memories retain death and coherent terrain/town evidence when a later heir has no corresponding observations',()=>{
+  const s=inheritanceFixture();E.person(s,'aki').age=18;
+  E.observe(s,()=>{town(s,'cedar-keep').owner='bandits';s.map.find(t=>t.x===9&&t.y===2).terrain='forest';E.person(s,'yui').role='Governor';town(s,'cedar-keep').governorId='yui';},{source:'ren',location:{x:9,y:1},remote:true,report:false});
+  K.observeCharacterKnowledge(s,'ren');assert.equal(E.resolveDeath(s,'yui','battle'),true);K.observeCharacterKnowledge(s,'ren');
+  returnHeir(s);assert.equal(E.succeed(s),true);
+  const originals={person:copy(s.knowledge.memories.records.people.yui),town:copy(s.knowledge.memories.records.towns['cedar-keep']),terrain:copy(s.knowledge.memories.records.terrain['9,2'])};
+  assert.equal(s.characterKnowledge.records.aki.people.yui.facts.role,'Child');
+  for(const group of ['towns','terrain'])s.characterKnowledge.records.aki[group]={};
+  const loaded=E.migrate(copy(s));nextAccession(loaded);
+  assert.deepEqual(loaded.knowledge.memories.records.people.yui,originals.person);
+  assert.deepEqual(loaded.knowledge.memories.records.towns['cedar-keep'],originals.town);
+  assert.deepEqual(loaded.knowledge.memories.records.terrain['9,2'],originals.terrain);
+  assert.equal(loaded.knowledge.memories.records.people.yui.facts.role,'Deceased');
+  assert.equal(loaded.characterKnowledge.records.aki.people.yui.facts.present,false,'A later empty court position does not redate its old living-role evidence.');
+  assert.equal(knownCedar(loaded).owner,'bandits');
+  assert.deepEqual(E.migrate(copy(loaded)).knowledge.memories,loaded.knowledge.memories);
+});
+
+test('mixed inherited field evidence rejects invalid keys, dates, sources and counter bounds',()=>{
+  const {s}=mixedAbsenceAccession();
+  for(const change of [
+    m=>{m.fieldEvidence.hp.year=3;},m=>{m.fieldEvidence.hp.source='unknown';},
+    m=>{m.fieldEvidence.hp.seq=s.knowledge.memories.sequence+1;},m=>{m.fieldEvidence.hp.seq=-1;},
+    m=>{m.fieldEvidence.hp.receivedYear=0;},m=>{m.fieldEvidence.hp.extra=true;},
+    m=>{m.fieldEvidence.secret={year:1,seq:0,source:'ren',receivedYear:1};}
+  ]){const bad=copy(s);change(bad.knowledge.memories.records.enemies['shared-patrol']);const before=copy(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);}
+  const legacy=copy(s);delete legacy.knowledge.memories.records.enemies['shared-patrol'].fieldEvidence;
+  assert.doesNotThrow(()=>E.migrate(legacy));
+});

@@ -69,7 +69,7 @@ function recordView(record,{includeAbsent=false}={}){
   const out={observed:{}};
   for(const group of CHARACTER_GROUPS){
     out[group==='politics'?'rivals':group]=Object.values(record[group]).filter(m=>includeAbsent||group!=='enemies'||m.facts.present!==false).map(m=>clone(m.facts));
-    out.observed[group]=Object.fromEntries(Object.entries(record[group]).map(([identity,{year,seq,source,receivedYear}])=>[identity,{year,seq,source,receivedYear}]));
+    out.observed[group]=Object.fromEntries(Object.entries(record[group]).map(([identity,{year,seq,source,receivedYear,fieldEvidence}])=>[identity,{year,seq,source,receivedYear,...(fieldEvidence?{fields:clone(fieldEvidence)}:{})}]));
   }
   return out;
 }
@@ -91,7 +91,7 @@ function characterPosition(s,id){
   return personLocation(s,id);
 }
 function characterSequence(s){return ++s.characterKnowledge.sequence;}
-function recordCharacterFact(s,id,group,identity,facts,{year=s.year,seq=null,source=id,receivedYear=s.year,rulerSeqs}={}){
+function recordCharacterFact(s,id,group,identity,facts,{year=s.year,seq=null,source=id,receivedYear=s.year,rulerSeqs,fieldEvidence}={}){
   const d=s.characterKnowledge,record=d.records[id]??=emptyCharacter(),old=record[group][identity];
   if(old&&(seq!==null&&old.seq>seq||old.year===year&&equal(old.facts,facts))){
     // Re-observing unchanged facts can supply newer causal evidence without
@@ -109,7 +109,7 @@ function recordCharacterFact(s,id,group,identity,facts,{year=s.year,seq=null,sou
   if(old?.rulerSeqs)for(const [field,stamp] of Object.entries(old.rulerSeqs))if(stamp>(rulerSeqs?.[field]??-1)){
     facts[field]=clone(old.facts[field]);(rulerSeqs??={})[field]=stamp;year=Math.min(year,old.year);source=old.source;
   }
-  record[group][identity]={facts,year,seq:seq??characterSequence(s),source,receivedYear,...(rulerSeqs?{rulerSeqs}:{})};
+  record[group][identity]={facts,year,seq:seq??characterSequence(s),source,receivedYear,...(rulerSeqs?{rulerSeqs}:{}),...(fieldEvidence?{fieldEvidence:clone(fieldEvidence)}:{})};
   const entries=Object.entries(record[group]),limit=group==='terrain'?Math.min(s.map.length,FACT_LIMITS.terrain):FACT_LIMITS[group];
   if(entries.length>limit){entries.sort((a,b)=>a[1].seq-b[1].seq||a[0].localeCompare(b[0]));for(const [key] of entries.slice(0,entries.length-limit))delete record[group][key];}
 }
@@ -184,7 +184,9 @@ export function observeCharacterKnowledge(s,id,{politics=false}={}){
       const current=actual.get(identity),at=current&&(group==='people'?characterPosition(s,identity):current);
       if(!at||distance(location,at)>2){
         const rulerSeqs=rulerSeq===null?memory.rulerSeqs:{...memory.rulerSeqs,present:rulerSeq};
-        recordCharacterFact(s,id,group,identity,{...memory.facts,present:false},{rulerSeqs});
+        const fieldEvidence=Object.fromEntries(Object.keys(memory.facts).map(field=>[field,memoryFieldEvidence(memory,field)]));
+        fieldEvidence.present={year:s.year,seq:s.characterKnowledge.sequence+1,source:id,receivedYear:s.year};
+        recordCharacterFact(s,id,group,identity,{...memory.facts,present:false},{rulerSeqs,fieldEvidence});
       }
     }
   }
@@ -258,10 +260,14 @@ function validateCharacterFact(s,group,identity,memory,ceiling=s.year,{sequenceC
   const fail=()=>{throw new Error('Saved character knowledge or dispatch is invalid.');};
   const integer=(x,min=0,max=10000)=>Number.isInteger(x)&&x>=min&&x<=max;
   const fields=(value,allowed,required=[])=>obj(value)&&Object.keys(value).every(key=>allowed.includes(key))&&required.every(key=>Object.hasOwn(value,key));
-  if(!fields(memory,['facts','year','seq','source','receivedYear','rulerSeqs'],['facts','year','seq','source','receivedYear'])||!integer(memory.year,1,ceiling)||!Number.isSafeInteger(memory.seq)||memory.seq<0||sequenceCeiling!==undefined&&memory.seq>sequenceCeiling||!person(s,memory.source)||!integer(memory.receivedYear,memory.year,s.year)||!obj(memory.facts))fail();
+  if(!fields(memory,['facts','year','seq','source','receivedYear','rulerSeqs','fieldEvidence'],['facts','year','seq','source','receivedYear'])||!integer(memory.year,1,ceiling)||!Number.isSafeInteger(memory.seq)||memory.seq<0||sequenceCeiling!==undefined&&memory.seq>sequenceCeiling||!person(s,memory.source)||!integer(memory.receivedYear,memory.year,s.year)||!obj(memory.facts))fail();
   if(memory.rulerSeqs!==undefined){
     if(!obj(memory.rulerSeqs)||Object.keys(memory.rulerSeqs).length>Object.keys(memory.facts).length)fail();
     for(const [field,seq] of Object.entries(memory.rulerSeqs))if(!Object.hasOwn(memory.facts,field)||memory.facts[field]!==null&&typeof memory.facts[field]==='object'||!Number.isSafeInteger(seq)||seq<0||rulerCeiling!==undefined&&seq>rulerCeiling)fail();
+  }
+  if(memory.fieldEvidence!==undefined){
+    if(!obj(memory.fieldEvidence)||Object.keys(memory.fieldEvidence).length>Object.keys(memory.facts).length)fail();
+    for(const [field,evidence] of Object.entries(memory.fieldEvidence))if(!Object.hasOwn(memory.facts,field)||!fields(evidence,['year','seq','source','receivedYear'],['year','seq','source','receivedYear'])||!integer(evidence.year,1,ceiling)||!Number.isSafeInteger(evidence.seq)||evidence.seq<0||sequenceCeiling!==undefined&&evidence.seq>sequenceCeiling||!person(s,evidence.source)||!integer(evidence.receivedYear,evidence.year,ceiling))fail();
   }
   const f=memory.facts,text=x=>typeof x==='string'&&x.length>0&&x.length<=300,position=()=>integer(f.x,0,s.mapSize-1)&&integer(f.y,0,s.mapSize-1);
   const owner=x=>['you','neutral','bandits',...s.rivals.map(r=>r.id),...s.people.map(p=>`rebel-${p.id}`)].includes(x);
@@ -343,23 +349,68 @@ export function knowledgeView(s){
 }
 /** Transfer only persisted evidence. Unknown contacts remain partial memories,
  * never synthetic simulation armies or incomplete death/office mutations. */
+function memoryFieldEvidence(memory,field){
+  return clone(memory.fieldEvidence?.[field]||pick(memory,['year','seq','source','receivedYear']));
+}
+function incomingMemoryWins(old,incoming,field){
+  if(!Object.hasOwn(old.facts,field))return true;
+  const before=old.rulerSeqs?.[field],after=incoming.rulerSeqs?.[field];
+  if(before!==undefined&&after!==undefined)return after>before;
+  // Independent character counters cannot break a legacy same-year tie.
+  return memoryFieldEvidence(incoming,field).year>memoryFieldEvidence(old,field).year;
+}
+function accumulateCourtMemories(previous,personal){
+  const records=previous?clone(previous):emptyCharacter();
+  for(const group of CHARACTER_GROUPS){
+    for(const [id,incoming] of Object.entries(personal[group])){
+      const old=records[group][id];if(!old){records[group][id]=clone(incoming);continue;}
+      const incomingFields=new Set(Object.keys(incoming.facts).filter(field=>incomingMemoryWins(old,incoming,field)));
+      if(['people','enemies'].includes(group)){
+        // Absence describes one sighting position. It must not erase a newer
+        // position learned elsewhere, or move an old absence to a new place.
+        const locationWins=incomingMemoryWins(old,incoming,'x')&&incomingMemoryWins(old,incoming,'y');
+        if(locationWins){incomingFields.add('x');incomingFields.add('y');incomingFields.add('present');}
+        else{incomingFields.delete('x');incomingFields.delete('y');if(old.facts.x!==incoming.facts.x||old.facts.y!==incoming.facts.y)incomingFields.delete('present');}
+      }
+      if(!incomingFields.size)continue;
+      const allFields=new Set([...Object.keys(old.facts),...Object.keys(incoming.facts)]);
+      if([...allFields].every(field=>incomingFields.has(field))){records[group][id]=clone(incoming);continue;}
+      const mixed=clone(old);mixed.fieldEvidence=Object.fromEntries(Object.keys(old.facts).map(field=>[field,memoryFieldEvidence(old,field)]));
+      for(const field of incomingFields){
+        mixed.facts[field]=clone(incoming.facts[field]);mixed.fieldEvidence[field]=memoryFieldEvidence(incoming,field);
+        if(incoming.rulerSeqs?.[field]!==undefined)(mixed.rulerSeqs??={})[field]=incoming.rulerSeqs[field];
+        else if(mixed.rulerSeqs)delete mixed.rulerSeqs[field];
+      }
+      mixed.seq=Math.max(old.seq,incoming.seq);
+      mixed.year=Math.min(...Object.values(mixed.fieldEvidence).map(e=>e.year));
+      mixed.receivedYear=Math.max(...Object.values(mixed.fieldEvidence).map(e=>e.receivedYear));
+      records[group][id]=mixed;
+    }
+    const entries=Object.entries(records[group]);
+    if(entries.length>FACT_LIMITS[group]){
+      entries.sort((a,b)=>b[1].seq-a[1].seq||a[0].localeCompare(b[0]));
+      records[group]=Object.fromEntries(entries.slice(0,FACT_LIMITS[group]));
+    }
+  }
+  return records;
+}
 export function inheritRulerKnowledge(s,heirId=s.ruler){
-  const k=s.knowledge,record=s.characterKnowledge?.records?.[heirId];
-  if(!k?.state||!record||heirId!==s.ruler)return false;
+  const k=s.knowledge,record=s.characterKnowledge?.records?.[heirId]||emptyCharacter();
+  if(!k?.state||heirId!==s.ruler)return false;
   if(k.memories?.heirId===heirId&&k.memories.generation===s.generation)return false;
-  const personal=clone(record),sequence=s.characterKnowledge.sequence;
+  const personal=accumulateCourtMemories(k.memories?.records,record),sequence=Math.max(s.characterKnowledge?.sequence||0,k.memories?.sequence||0);
   const stack=stacks.get(s)||[];if(stack.length)settle(s,stack.at(-1));
   const planned=clone(k);
   planned.memories={version:1,heirId,generation:s.generation,year:s.year,sequence,records:personal};
   const pending=planned.reports.filter(r=>!r.received),mapPositions=new Map(planned.state.map.map((t,i)=>[coordinate(t),String(i)]));
   const merge=(memory,field,path,value)=>{
-    let seq=memory.rulerSeqs?.[field];
+    const evidence=memoryFieldEvidence(memory,field);let seq=memory.rulerSeqs?.[field];
     if(seq===undefined){
       const known=planned.observed[`${path[0]}:${path[1]}`],year=known?.year??planned.state.year;
-      if(memory.year<=year||pending.some(r=>r.patches.some(p=>memory.year<=(p.observedYear??r.eventYear)&&mapScalarPatches(planned,p).some(p=>pathPrefix(p.path,path)||pathPrefix(path,p.path)))))return;
+      if(evidence.year<=year||pending.some(r=>r.patches.some(p=>evidence.year<=(p.observedYear??r.eventYear)&&mapScalarPatches(planned,p).some(p=>pathPrefix(p.path,path)||pathPrefix(path,p.path)))))return;
       seq=++planned.sequence;
     }
-    applyAndMark(planned,{path,present:true,value},seq,memory.year,memory.source);
+    applyAndMark(planned,{path,present:true,value},seq,evidence.year,evidence.source);
   };
   for(const [id,memory] of Object.entries(personal.terrain)){
     const index=mapPositions.get(id);if(index===undefined)continue;
@@ -574,7 +625,65 @@ export function ensureKnowledge(s,{validate=false}={}){
 
 export function validateKnowledgeState(s,validate){
   if(!s.knowledge)return;
-  const cached=unpack(s.knowledge.state);cached.year=s.year;cached.rng=s.rng;cached.nextId=s.nextId;
-  for(const a of [...cached.armies,...cached.enemies])if(!Number.isFinite(a.hp)||a.hp<0||a.hp>100||!Number.isFinite(a.ap)||a.ap<0||a.ap>s.settings.actions)throw new Error('Saved reported army condition is invalid.');
-  validate(cached);
+  const check=state=>{
+    const cached=unpack(state);cached.year=s.year;cached.rng=s.rng;cached.nextId=s.nextId;
+    for(const a of [...cached.armies,...cached.enemies])if(!a||!Number.isFinite(a.hp)||a.hp<0||a.hp>100||!Number.isFinite(a.ap)||a.ap<0||a.ap>s.settings.actions)throw new Error('Saved reported army condition is invalid.');
+    validate(cached);
+  };
+  check(s.knowledge.state);
+  // Validate immutable values even when a newer stamp suppresses them. Then
+  // replay pending transactions exactly as delivery would, on a private copy.
+  // This preserves legitimate stale reports about subsequently removed armies,
+  // while rejecting payloads that could poison the persisted projection.
+  const planned=clone(s.knowledge);
+  for(const report of [...s.knowledge.reports].sort((a,b)=>a.arrivalYear-b.arrivalYear||a.seq-b.seq)){
+    try{
+      for(const p of report.patches)validateReportValue(s,p);
+      if(report.received)continue;
+      for(const p of report.patches)apply(planned,p,p.observedSeq??report.seq);
+      check(planned.state);
+    }catch{throw new Error('Saved report payload would produce invalid ruler knowledge.');}
+  }
+}
+
+// Reports use the same shapes as the persisted campaign, including nullable
+// optional fields. Looking up a missing entity's shape in its collection is
+// schema inspection only: no live value is copied into ruler knowledge.
+function validateReportValue(s,p){
+  const required={people:['id','name','age','role','attrs'],armies:['id','leaderId','x','y','hp','ap','troops'],enemies:['id','x','y','hp','ap','troops'],cities:['id','x','y','name','owner','guard','history'],rivals:['id','name','ruler','heir','relation','truceUntil'],pois:['id','x','y'],quests:['id','title','reward'],heirlooms:['id','name','history','bonus']};
+  const rootRequired=['version','year','generation','gold','court','ruler','nextId','lastBirth','rng','settings','mapSize','map','explored',...COLLECTIONS,'log','campaign','traditions','memorials','milestones','yearReport'];
+  const structures={campaign:['won','ended','continued'],settings:['scenario','difficulty','ambition','actions','lifespan','fog','mapSize','mortality'],traditions:['valor','care','craft']};
+  const nullable=path=>path.length===1&&['heir','event','expedition','selectedArmy','lastBattle'].includes(path[0])||path[0]==='people'&&path.length===3&&['parent','spouse','promise'].includes(path[2])||path[0]==='cities'&&path.length===3&&path[2]==='governorId'||path[0]==='realm'&&['edict','activeEdict','project'].includes(path.at(-1))||path[0]==='stories'&&path.at(-1)==='active';
+  const requiredAt=path=>path.length===0?rootRequired:path.length===1?structures[path[0]]||[]:path.length===2&&COLLECTIONS.has(path[0])?required[path[0]]||[]:path.length===3&&path[0]==='people'&&path[2]==='attrs'?['leadership','martial','stewardship','diplomacy']:path.length===3&&['armies','enemies'].includes(path[0])&&path[2]==='troops'?['spear','bow','horse']:[];
+  const fail=()=>{throw new Error('Invalid report value.');};
+  if(['log','notices','year','court','selectedArmy','lastBattle','lastNpc'].includes(p.path[0]))fail();
+  let template=s.knowledge.state;
+  for(let i=0;i<p.path.length;i++){
+    if(template===null||typeof template!=='object'){if(template!==undefined)fail();break;}
+    const part=p.path[i];
+    template=Object.hasOwn(template,part)?template[part]:i===1&&COLLECTIONS.has(p.path[0])?Object.values(template)[0]??s[p.path[0]][0]:undefined;
+  }
+  const shape=(value,model,path)=>{
+    if(value===null){if(!nullable(path)&&(requiredAt(path.slice(0,-1)).includes(path.at(-1))||model!==undefined&&model!==null))fail();return;}
+    if(model!==undefined&&model!==null){
+      if(Array.isArray(model)!==Array.isArray(value)||typeof value!==typeof model)fail();
+    }
+    const group=path[0],field=path[2],last=path.at(-1),number=(min,max)=>Number.isFinite(value)&&value>=min&&value<=max;
+    if(path.length===1&&group==='gold'&&!number(0,1000000000))fail();
+    if(path.length===3&&group==='people'&&(['age','resentment','stress','injury'].includes(field)&&!number(0,field==='age'?10000:100)||field==='diedYear'&&(!Number.isInteger(value)||value<1||value>s.year)))fail();
+    if(path.length===4&&group==='people'&&field==='attrs'&&(!['leadership','martial','stewardship','diplomacy'].includes(last)||!number(0,100)))fail();
+    if(['armies','enemies'].includes(group)){
+      if(path.length===3&&(['x','y'].includes(field)&&(!Number.isInteger(value)||!number(0,s.mapSize-1))||field==='hp'&&!number(0,100)||field==='ap'&&!number(0,s.settings.actions)))fail();
+      if(path.length===4&&field==='troops'&&!number(0,1000000))fail();
+    }
+    if(path.length===3&&group==='cities'&&(field==='guard'&&!number(0,1000000)||field==='specialty'&&!['balanced','fortress','trade','training'].includes(value)||field==='owner'&&!['you','neutral','bandits',...s.rivals.map(r=>r.id),...s.people.map(p=>`rebel-${p.id}`)].includes(value)))fail();
+    if(path.length===3&&group==='rivals'&&(last==='relation'&&!number(-100,100)||['truceUntil','tradeUntil','allianceUntil'].includes(last)&&(!Number.isInteger(value)||!number(0,10020))))fail();
+    if(obj(value)){
+      if(requiredAt(path).some(field=>!Object.hasOwn(value,field)))fail();
+      for(const [field,child] of Object.entries(value))shape(child,model?.[field],[...path,field]);
+    }
+  };
+  if(!p.present){if(requiredAt(p.path.slice(0,-1)).includes(p.path.at(-1)))fail();return;}
+  shape(p.value,template,p.path);
+  if(COLLECTIONS.has(p.path[0])&&(p.path.length===2&&p.value?.id!==p.path[1]||p.path.length===3&&p.path[2]==='id'&&p.value!==p.path[1]))fail();
 }

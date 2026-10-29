@@ -65,3 +65,59 @@ test('a returned successor immediately knows their present position despite an o
  let view=E.knowledgeView(s);assert.deepEqual([view.armies.find(x=>x.leaderId==='ren').x,view.armies.find(x=>x.leaderId==='ren').y],[1,8]);
  const loaded=E.migrate(s);loaded.year=4;E.deliverReports(loaded);view=E.knowledgeView(loaded);assert.deepEqual([view.armies.find(x=>x.leaderId==='ren').x,view.armies.find(x=>x.leaderId==='ren').y],[1,8]);assert.doesNotThrow(()=>E.migrate(loaded));
 });
+
+test('malformed non-map pending reports reject atomically before delivery and cannot disable reload',()=>{
+ const s=fixture();Object.assign(s.armies.find(a=>a.leaderId==='ren'),{x:9,y:2});E.startKnowledge(s);
+ E.observe(s,()=>{s.cities.find(c=>c.id==='mossfield').guard=17;},{source:'Mossfield watch',location:{x:3,y:3}});
+ const patches=[
+  {path:['cities','cedar-keep','guard'],present:true,value:null},
+  {path:['cities','cedar-keep','guard'],present:true,value:-1},
+  {path:['cities','cedar-keep','history'],present:true,value:null},
+  {path:['cities','cedar-keep','specialty'],present:true,value:'lava'},
+  {path:['people','ren','attrs'],present:true,value:null},
+  {path:['people','ren','attrs'],present:true,value:{martial:4}},
+  {path:['people','ren','attrs','martial'],present:true,value:'4'},
+  {path:['people','ren','attrs','martial'],present:true,value:101},
+  {path:['people','ren','attrs'],present:false},
+  {path:['armies',s.armies[1].id,'troops'],present:true,value:null},
+  {path:['armies',s.armies[1].id,'hp'],present:true,value:-1},
+  {path:['rivals','cedar','heir'],present:true,value:null},
+  {path:['explored'],present:true,value:[null]},
+  {path:['campaign','won'],present:true,value:null},
+  {path:['campaign','won'],present:false},
+  {path:['settings'],present:false}
+ ];
+ for(const patch of patches){
+  const bad=structuredClone(s);bad.knowledge.reports[0].patches=[patch];const before=structuredClone(bad);
+  assert.throws(()=>E.migrate(bad),/Saved report/,JSON.stringify(patch));assert.deepEqual(bad,before);
+  // A later observation must not hide malformed immutable payload values.
+  bad.knowledge.stamps.push({path:patch.path,seq:++bad.knowledge.sequence});
+  assert.throws(()=>E.migrate(bad),/Saved report/,JSON.stringify(patch));
+ }
+ const good=E.migrate(s);assert.equal(E.endYear(good),true);assert.equal(E.knowledgeView(good).cities.find(c=>c.id==='mossfield').guard,17);assert.doesNotThrow(()=>E.migrate(good));
+});
+
+test('valid stale army reports, nullable office changes and atomic entity creation remain importable',()=>{
+ const s=fixture();E.startKnowledge(s);const army=s.armies.find(a=>a.leaderId==='ren');
+ E.observe(s,()=>{army.hp=84;},{source:'ren',location:{x:9,y:2}});
+ E.observe(s,()=>{s.armies=s.armies.filter(a=>a.id!==army.id);},{remote:false});
+ // The older strength report must neither recreate the removed army nor reject
+ // a valid save merely because its target has since ceased to exist.
+ let loaded=E.migrate(s);loaded.year++;E.deliverReports(loaded);assert.ok(!E.knowledgeView(loaded).armies.some(a=>a.id===army.id));assert.doesNotThrow(()=>E.migrate(loaded));
+ let c=loaded.cities.find(c=>c.id==='mossfield');
+ E.observe(loaded,()=>{c.governorId='ren';E.person(loaded,'ren').role='Governor';},{source:'Mossfield watch',location:c});
+ loaded=E.migrate(loaded);loaded.year++;E.deliverReports(loaded);assert.doesNotThrow(()=>E.migrate(loaded));
+ c=loaded.cities.find(c=>c.id==='mossfield');E.observe(loaded,()=>{c.governorId=null;},{source:'Mossfield watch',location:c});
+ E.observe(loaded,()=>{loaded.enemies.push({id:'new-valid-contact',name:'New watch',faction:'bandits',x:9,y:2,hp:30,ap:0,troops:{spear:34,bow:33,horse:33}});},{source:'ren',location:{x:9,y:2}});
+ loaded=E.migrate(loaded);loaded.year++;E.deliverReports(loaded);assert.ok(E.knowledgeView(loaded).enemies.some(e=>e.id==='new-valid-contact'));
+ assert.doesNotThrow(()=>E.migrate(loaded));
+});
+
+test('legitimate report transactions can finish projects and clear temporary nullable state',()=>{
+ const s=fixture();s.realm.towns['willow-home'].project={id:'market',remaining:1,started:s.year};
+ s.realm.edict={id:'care',year:s.year};s.realm.lastEnactedYear=s.year;E.startKnowledge(s);
+ E.observe(s,()=>{s.realm.towns['willow-home'].built.push('market');s.realm.towns['willow-home'].project=null;s.realm.edict=null;},{source:'Remote works',location:{x:9,y:2}});
+ const loaded=E.migrate(s);loaded.year++;E.deliverReports(loaded);
+ assert.equal(E.knowledgeView(loaded).realm.towns['willow-home'].project,null);
+ assert.equal(E.knowledgeView(loaded).realm.edict,null);assert.doesNotThrow(()=>E.migrate(loaded));
+});

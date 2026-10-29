@@ -53,6 +53,44 @@ The parent-managed independent session must pass the exact new head before merge
 Human balance and physical-device testing are not replaced by browser emulation.
 F0.8/F0.10, F4.7 and F6.5/F6.6 remain human/design gates in the execution plan.
 
+## Independent review corrections, 2026-10-29
+
+Independent review rejected `0a84326da7554abc939992aaf18a672e32895ffd`
+despite its green automated suites and CI. Neither finding is an accepted deferral.
+
+- A pending `cities/cedar-keep/guard = null` report, or a character's `attrs = null`,
+  passed import, damaged the ruler cache on delivery and disabled Continue on
+  reload. Import now validates immutable report value shapes, required fields,
+  numeric ranges and entity identities, then replays pending complete report
+  transactions on a private cache using normal causal suppression and the full
+  campaign validator. Validation never changes the input or current progress.
+  Stale valid reports about removed armies remain accepted; related changes are
+  validated together, and legitimate nullable office/project/edict changes work.
+  `common-infrastructure.test.mjs` exercises both exact malformed values and
+  adjacent corruption, including suppression by newer stamps, plus valid imports,
+  delivery and reload. The browser uses the actual file input for both failures,
+  verifies unchanged campaign/profile, reloads Continue and advances normally.
+- A second legitimate accession replaced the sole partial-memory snapshot, losing
+  an unknown patrol previously carried into court by Ren. Accessions now accumulate
+  persisted court evidence and the incoming ruler's memories. Canonical observation
+  stamps select fields; legacy same-year ties preserve court evidence. Mixed facts
+  retain per-field dates and sources, displayed in Messages received. No distant
+  world state is read, no partial force becomes a synthetic simulation army, and
+  observing absence does not redate an older strength or living-role observation.
+  `common-character-knowledge.test.mjs` covers the reviewer's seed-614923 ordinary
+  annual Ren-to-Aki reproduction, unknown contact strength 44, omitted raw character
+  records, older/newer conflicting observations, a third accession, witnessed death,
+  absence, coherent town/terrain facts and corrupt field provenance. The browser
+  physically returns Ren, passes the banner, advances a normal year, names adult
+  Aki through Extended household and passes again. The original Year-1 Ren source,
+  contact strength and unknown composition persist on mobile and after reload.
+
+Local integrated validation before publication: **308 model checks, zero failures
+or skips; all 58 module syntax checks and whitespace checks; all four targeted
+common browser journeys pass**. The complete thirteen browser suites and fresh CI
+are running for the replacement candidate. Record their terminal results against
+the published SHA; these local results do not replace independent re-review.
+
 ## Integration findings closed before final CI
 
 The first full browser pass exposed a real persistence defect: reconciling cards

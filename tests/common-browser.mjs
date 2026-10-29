@@ -57,13 +57,30 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.screenshot({path:'/tmp/banner-common-urgent-mobile.png'});
  });
+ await check('invalid future town and character reports cannot replace progress or disable Continue',async()=>{
+  await closeCampaignDialogs(page);const before=await state(),beforeProfile=await page.evaluate(()=>localStorage.getItem('banner-season-legacy-v1'));
+  const s=E.fresh({fog:false,seed:614923});s.enemies=[];E.recruitArmy(s,'ren','willow-home');
+  Object.assign(s.armies.find(a=>a.leaderId==='ren'),{x:9,y:2});E.startKnowledge(s);
+  E.observe(s,()=>{s.cities.find(c=>c.id==='mossfield').guard=17;},{source:'Mossfield watch',location:{x:3,y:3}});
+  for(const patch of [{path:['cities','cedar-keep','guard'],present:true,value:null},{path:['people','ren','attrs'],present:true,value:null}]){
+   const bad=structuredClone(s);bad.knowledge.reports.at(-1).patches=[patch];
+   await page.locator('#import-file').setInputFiles({name:'bad-future-report.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
+   await page.waitForFunction(()=>document.getElementById('dialog-title')?.textContent==='Could not import that save');
+   assert.deepEqual(await state(),before);assert.equal(await page.evaluate(()=>localStorage.getItem('banner-season-legacy-v1')),beforeProfile);
+   await closeCampaignDialogs(page);
+  }
+  await page.reload();assert.equal(await page.locator('#menu-continue').isEnabled(),true);await resumeCampaign(page);await idle();
+  assert.equal((await state()).ruler,before.ruler);assert.equal((await state()).gold,before.gold);
+  await advance();await reload();assert.ok((await state()).knowledge?.state);
+ });
  await check('returning adult successor combines court records with personal town and contact memories',async()=>{
   await page.setViewportSize({width:1200,height:900});const s=E.fresh({fog:false});s.enemies=[];s.gold=200;
+  E.person(s,'aki').age=18;
   assert.equal(E.recruitArmy(s,'ren','willow-home'),true);E.startKnowledge(s);
   const army=s.armies.find(a=>a.leaderId==='ren'),city=s.cities.find(c=>c.id==='cedar-keep');
-  E.observe(s,()=>{army.x=9;army.y=2;city.owner='bandits';s.enemies.push({id:'unknown-contact',name:'Remote patrol',faction:'bandits',x:9,y:2,hp:44,ap:0,troops:{spear:34,bow:33,horse:33}});E.observeCharacterKnowledge(s,'ren');},{source:'ren',location:{x:9,y:2}});
-  E.observe(s,()=>{army.x=1;army.y=8;},{source:'ren',location:{x:9,y:2}});
-  E.observe(s,()=>{city.owner='cedar';},{source:'Cedar watch',location:city});
+  E.observe(s,()=>{army.x=9;army.y=2;city.owner='bandits';s.enemies.push({id:'unknown-contact',name:'Remote patrol',faction:'bandits',x:9,y:2,hp:44,ap:0,troops:{spear:34,bow:33,horse:33}});E.observeCharacterKnowledge(s,'ren');},{source:'ren',location:{x:9,y:2},report:false});
+  E.observe(s,()=>{army.x=1;army.y=8;},{source:'ren',location:{x:9,y:2},report:false});
+  E.observe(s,()=>{city.owner='cedar';},{source:'Cedar watch',location:city,report:false});
   E.observe(s,()=>{s.heir='ren';s.court=3;},{remote:false});
   assert.equal(E.knowledgeView(s).cities.find(c=>c.id===city.id).owner,'cedar');
   await install(s);await openPanel(page,'household');await action('succeed');
@@ -74,6 +91,16 @@ try{
   assert.match(await page.locator('#dialog-content').innerText(),/44/);
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'/tmp/banner-common-inherited-mobile.png'});
   await reload();assert.equal((await known()).cities.find(c=>c.id===city.id).owner,'bandits');
+  await advance();const event=(await state()).event;if(event)await action('resolveEvent',event.choices[0].id);
+  await closeCampaignDialogs(page);await openPanel(page,'household');
+  await page.locator('summary').filter({hasText:'Extended household'}).click();await action('personDialog','aki');await action('chooseHeir','aki');await closeCampaignDialogs(page);await action('succeed');
+  let inheritedAgain=await known();assert.equal(inheritedAgain.ruler,'aki');
+  assert.equal(inheritedAgain.knowledge.memories.enemies.find(e=>e.id==='unknown-contact').hp,44);
+  await closeCampaignDialogs(page);await openPanel(page,'household');await action('reportsDialog');
+  await page.locator('#inherited-memories summary').filter({hasText:'Forces encountered'}).click();
+  assert.match(await page.locator('#dialog-content').innerText(),/Remote patrol/);assert.match(await page.locator('#dialog-content').innerText(),/Observed Year 1 · Ren/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'/tmp/banner-common-second-succession-mobile.png'});
+  await reload();inheritedAgain=await known();assert.equal(inheritedAgain.knowledge.memories.enemies.find(e=>e.id==='unknown-contact').hp,44);
  });
  await check('new campaign starts received ruler knowledge before the first appointment',async()=>{
   await newCampaign(page);await action('startCampaign');const fresh=await state();

@@ -217,3 +217,12 @@ These are the implemented rules submitted for independent verification.
 The shared lifecycle remains exercised by defence only. Govern/explore/campaign
 are later role checkpoints; no full F1/F2 completion is asserted. Independent
 review and green final-head CI remain merge conditions. Successor acceptance includes visible inherited facts and partial contacts, not merely retention of raw save records.
+
+The independent rejection of `0a84326` added two explicit regression gates. Every
+pending report must pass semantic value validation before import can replace
+progress, and complete report delivery must retain a reloadable ruler cache.
+Court partial contacts accumulate across subsequent legitimate accessions, not
+only the first handover. Original field dates/sources and canonical ordering must
+survive conflicting successor memories, absent sightings and reload (including
+omitted optional character records). Green automation at the rejected head is
+historical evidence only; the replacement head requires independent re-review.
