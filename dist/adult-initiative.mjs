@@ -8,16 +8,38 @@ import {personLocation,remotePerson,observe,beginObservation,endObservation,obse
 import {activeIllness} from './illness.mjs';
 
 const living=p=>p&&!['Deceased','Rebel','Exiled'].includes(p.role)&&!p.exiled;
-const assignment=(s,id)=>s.appointments?.items.find(a=>a.personId===id&&a.status!=='ended');
-export function adultInitiativeEligible(s,p){
-  return Boolean(living(p)&&p.age>=18&&p.id!==s.ruler&&['Child','Commander'].includes(p.role)&&!(p.awayUntil>=s.year)&&!p.guestOf&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id)&&!assignment(s,p.id)&&!s.expedition?.party?.includes(p.id));
-}
+import {adultInitiativeEligible,personalActivityEligible,mentorEligible,pupilEligible,activeTutor} from './personal-activity.mjs';
+export {adultInitiativeEligible} from './personal-activity.mjs';
 function remainingPersonalTime(s,p){return Math.min(p.initiative?.actor.year===s.year?p.initiative.actor.ap:4,remainingPersonalActions(s,p));}
-function start(s,p){
-  if(p.initiative||!adultInitiativeEligible(s,p))return false;
-  const location=personLocation(s,p.id);if(!location)return false;
-  checkpointRoleTime(s,p);p.initiative=createInitiative(s.year,location,{attribute:p.education||'leadership'});p.initiative.actor.ap=remainingPersonalTime(s,p);bindRoleTime(s,p,'personal',p.id,p.initiative.actor);return true;
+/** A real local course may be the first action after interrupted annual work. */
+export function refreshPersonalActivityTime(s,p){
+  const r=p?.initiative;if(!r||r.status==='ended'||r.actor.year>=s.year)return false;
+  checkpointRoleTime(s,p);resetInitiativeYear(r,s.year);
+  r.actor.ap=Math.min(r.actor.ap,remainingPersonalActions(s,p));
+  bindRoleTime(s,p,'personal',p.id,r.actor);return true;
 }
+export function anchorPersonalActivity(s,p,location){
+  if(!location)return false;
+  checkpointRoleTime(s,p);
+  if(!p.initiative){p.initiative=createInitiative(s.year,location,{attribute:p.education||'leadership'});p.initiative.status='paused';}
+  const r=p.initiative;r.actor.x=location.x;r.actor.y=location.y;
+  if(r.status==='ended'&&living(p))r.status='paused';
+  if(r.actor.year<s.year)resetInitiativeYear(r,s.year);
+  r.actor.ap=remainingPersonalTime(s,p);bindRoleTime(s,p,'personal',p.id,r.actor);return true;
+}
+export function startPersonalActivity(s,p){
+  if(!personalActivityEligible(s,p)&&!pupilEligible(s,p))return false;
+  const location=personLocation(s,p.id);if(!location)return false;
+  checkpointRoleTime(s,p);
+  if(!p.initiative)p.initiative=createInitiative(s.year,location,{attribute:p.education||'leadership'});
+  else if(p.initiative.status==='ended')p.initiative.status='paused';
+  const r=p.initiative;
+  if(r.actor.year<s.year)resetInitiativeYear(r,s.year);
+  r.actor.ap=remainingPersonalTime(s,p);
+  if(r.status==='paused')resumeInitiative(r,s.year);
+  bindRoleTime(s,p,'personal',p.id,r.actor);return true;
+}
+function start(s,p){if(p.initiative||!adultInitiativeEligible(s,p))return false;return startPersonalActivity(s,p);}
 /** Called only at creation or BEFORE a real action, never during migration/read. */
 export function initializeAdultInitiatives(s){
   for(const p of s.people)if(!p.initiative&&adultInitiativeEligible(s,p)){
@@ -27,17 +49,50 @@ export function initializeAdultInitiatives(s){
 export function refreshAdultInitiatives(s){
   for(const p of s.people)if(p.initiative&&p.initiative.status!=='ended'){
     const t=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});try{
-      if(p.initiative.actor.year<s.year){checkpointRoleTime(s,p);resetInitiativeYear(p.initiative,s.year);p.initiative.actor.ap=remainingPersonalTime(s,p);if(adultInitiativeEligible(s,p))bindRoleTime(s,p,'personal',p.id,p.initiative.actor);}
+      if(p.initiative.actor.year<s.year){checkpointRoleTime(s,p);resetInitiativeYear(p.initiative,s.year);p.initiative.actor.ap=remainingPersonalTime(s,p);if(personalActivityEligible(s,p))bindRoleTime(s,p,'personal',p.id,p.initiative.actor);}
     }finally{endObservation(s,t,'Annual personal activity time account.');}
   }
   initializeAdultInitiatives(s);
 }
 /** Local handoff/terminal cleanup preserves position and never refills time. */
-export function stopAdultInitiative(s,p,{ended=false}={}){
+export function stopAdultInitiative(s,p,{ended=false,pair=true}={}){
+  if(pair)endPersonalPair(s,p);
   const r=p?.initiative;if(!r||r.status==='ended')return 0;
   if(r.actor.year<s.year){if(s.actionTime?.[p.id]?.pool?.kind==='personal')checkpointRoleTime(s,p);r.actor.year=s.year;}
   if(r.status==='active')pauseInitiative(r,s.year);
   const returned=refundInitiativeFunds(r,s.year);s.gold+=returned;if(ended)r.status='ended';return returned;
+}
+/** Ending a two-person duty settles both actors before any role is removed.
+ * The partner pauses at their real position; no travel or replacement pool. */
+function endPersonalPair(s,p){
+  const mentor=p?.initiative?.tutoring?.status==='active'?p:activeTutor(s,p?.id);
+  if(!mentor)return;
+  const t=mentor.initiative.tutoring,pupil=person(s,t.pupilId);
+  const observation=beginObservation(s,{source:mentor.id,location:personLocation(s,mentor.id)});
+  try{
+    t.status='ended';
+    for(const member of [mentor,pupil].filter(Boolean)){
+      checkpointRoleTime(s,member);
+      if(member.initiative?.actor.year<s.year){resetInitiativeYear(member.initiative,s.year);member.initiative.actor.ap=Math.min(member.initiative.actor.ap,remainingPersonalActions(s,member));}
+      stopAdultInitiative(s,member,{pair:false});
+      // A paused record still owns its settled baseline, until a later role
+      // explicitly takes it; validation never invents a second allowance.
+      if(member.initiative)bindRoleTime(s,member,'personal',member.id,member.initiative.actor);
+    }
+    note(s,`${mentor.name}’s mentoring arrangement ends; unused lesson funds return and both participants retain their time and history.`,'initiative');
+  }finally{endObservation(s,observation,'The mentoring arrangement ended; position, expenditure and earned development are retained.');}
+}
+export function reconcileMentoring(s){
+  for(const mentor of s.people)if(mentor.initiative?.tutoring?.status==='active'){
+    const pupil=person(s,mentor.initiative.tutoring.pupilId);
+    if(!mentorEligible(s,mentor)||!pupilEligible(s,pupil)){
+      endPersonalPair(s,mentor);
+      if(adultInitiativeEligible(s,pupil)&&pupil.initiative?.status==='paused'){
+        const t=beginObservation(s,{source:pupil.id,location:personLocation(s,pupil.id)});
+        try{startPersonalActivity(s,pupil);}finally{endObservation(s,t,'An adult continues with the same personal account and remaining time.');}
+      }
+    }
+  }
 }
 /** Paid reconciliation or explicit recovery reopens the same record, never a new allowance.
  * Rebel banners receive the annual army pool; any time they used before the
@@ -53,15 +108,21 @@ export function restoreAdultInitiative(s,p,{formerBanner=null,activate=false}={}
   // Terminal cleanup may have dated an old exhausted actor at the new year.
   // The settled account, not that inactive placeholder, owns current-year time.
   r.actor.ap=formerBanner?remainingPersonalActions(s,p):remainingPersonalTime(s,p);
-  if(activate&&adultInitiativeEligible(s,p))resumeInitiative(r,s.year);
+  if(activate&&personalActivityEligible(s,p))resumeInitiative(r,s.year);
   bindRoleTime(s,p,'personal',p.id,r.actor);
   return true;
 }
 export function validateAdultInitiatives(s,{knowledgeProjection=false}={}){
+  const pupils=new Set();
   for(const p of s.people){
     const r=p.initiative;
     if(!validInitiative(r,s.year,{mapSize:s.mapSize,peopleIds:s.people.map(p=>p.id),townIds:s.cities.map(c=>c.id),personId:p.id}))throw Error('Saved adult activity is invalid.');
-    if(!knowledgeProjection&&r&&((!living(p)||p.id===s.ruler)&&r.status!=='ended'||r.status==='active'&&!adultInitiativeEligible(s,p)))throw Error('Saved adult activity authority is invalid.');
+    if(!knowledgeProjection&&r?.tutoring?.status==='active'){
+      const pupil=person(s,r.tutoring.pupilId);
+      if(!mentorEligible(s,p)||!pupilEligible(s,pupil)||r.status!=='active'||pupil.initiative?.status!=='active'||pupils.has(pupil.id))throw Error('Saved mentoring authority is invalid.');
+      pupils.add(pupil.id);
+    }
+    if(!knowledgeProjection&&r&&((!living(p)||p.id===s.ruler)&&r.status!=='ended'||r.status==='active'&&!personalActivityEligible(s,p)))throw Error('Saved adult activity authority is invalid.');
   }
 }
 function actionInfo(s,p,action){

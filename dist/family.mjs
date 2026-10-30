@@ -1,5 +1,5 @@
 import {checkpointRoleTime,bindRoleTime} from './action-time.mjs';
-import {stopAdultInitiative,remainingRoleActions,restoreAdultInitiative} from './adult-initiative.mjs';
+import {stopAdultInitiative,remainingRoleActions,restoreAdultInitiative,startPersonalActivity,reconcileMentoring,anchorPersonalActivity,refreshPersonalActivityTime} from './adult-initiative.mjs';
 import {witnessKnowledge,witnessDeath,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
 import {ensureGrief} from './grief.mjs';
 import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerson,appointmentFor} from './appointments.mjs';
@@ -188,7 +188,7 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       if (p.role === role && (role !== 'Governor' || occupiedOffice(s, p)?.id === cityId)) return deny(`${p.name} already holds this post.`);
       info.reason = role === 'Governor' ? '1 court decision. Stewardship adds yearly town income.'
         : role === 'Diplomat' ? '1 court decision. Diplomacy improves foreign relations each year.'
-        : role === 'Mentor' ? '1 court decision. Every third year, the mentor improves a younger pupil.'
+        : role === 'Mentor' ? '1 court decision. A mentor can take an explicit, colocated child pupil; lessons spend both participants’ time and reserved funds.'
         : role === 'Commander' ? '1 court decision. This hero becomes available to lead a recruited army.'
         : '1 court decision. Release this hero’s civil appointment.';
       break;
@@ -239,13 +239,14 @@ export function familyActionInfo(s, action, id = null, arg = null) {
         if (army && (army.ap < 2 || s.expedition?.armyId === army.id)) return deny('Illness rest or care needs 2 available army AP and return from any expedition.');
       }
       if (arg === 'training' && activeIllness(p)) return deny('Rest or seek care before training while ill.');
+      if(arg==='training'&&p.age<18&&(p.initiative?.actor.year===s.year?p.initiative.actor.ap:Math.min(4,remainingRoleActions(s,p)))<2)return deny('Training requires 2 remaining personal AP, shared with mentoring.');
       if (arg === 'training' && p.age < 12) return deny('Formal training begins at age 12.');
       if (arg === 'training' && p.injury > 0) return deny('Recover from injury before training.');
       if ((arg || 'rest') === 'rest' && p.stress === 0 && p.injury === 0 && !illnessPlan) return deny(`${p.name} is already rested and healthy.`);
       info.reason = arg === 'care' ? `12 gold + 1 court decision${leading(s,p.id) ? ' + 2 army AP' : ''}. Arrange illness care and recovery at the next transition; illness fatal risk becomes 0%.`
         : illnessPlan && (arg || 'rest') === 'rest' ? `1 court decision${leading(s,p.id) ? ' + 2 army AP' : ''}. Rest prevents exposed illness, or reduces established illness fatal risk to ${ruthless(s) ? 5 : 0}%.`
         : arg === 'festival' ? '12 gold + 1 court decision. Ease household stress and strengthen family bonds.'
-        : arg === 'training' ? '8 gold + 1 court decision. Improve the chosen attribute and gain confidence.'
+        : arg === 'training' ? `8 gold + 1 court decision${p.age<18?' + 2 personal AP':''}. Improve the chosen attribute and gain confidence; this is a separate court course.`
         : '1 court decision. Reduce stress by 25 and injury recovery time by two years.';
       break;
     case 'respondPoliticalThreat': {
@@ -393,6 +394,7 @@ export function assignRole(s, id, role, cityId = null) {
   stopAdultInitiative(s,p);
   clearOffice(s, id);
   p.role = role;
+  if(role==='Mentor')startPersonalActivity(s,p);
   if (role === 'Governor') {
     const city = s.cities.find(c => c.id === cityId);
     city.governorId = id;
@@ -545,6 +547,13 @@ export function recover(s, id, activity = 'rest') {
     s.traditions.care += 2;
     note(s, `${p.name} hosts a festival. The household’s stress falls and family bonds strengthen.`, 'recovery');
   } else if (activity === 'training') {
+    if(p.age<18){
+      if(!p.initiative||p.initiative.status==='ended')anchorPersonalActivity(s,p,personLocation(s,p.id));
+      refreshPersonalActivityTime(s,p);
+      p.initiative.actor.ap-=2;
+      for(let i=0;i<2;i++)p.initiative.history.push({year:s.year,action:'wait',reason:'Attend a separately paid court course; shared personal time is consumed.',result:'One personal AP used by court training.',ap:1,cost:0});
+      p.initiative.history=p.initiative.history.slice(-20);
+    }
     grow(p, p.education);
     p.stress = clamp(p.stress - 8);
     s.traditions.valor++;
@@ -633,6 +642,7 @@ export function succeed(s, forced = false) {
   heir.resentment = 0;
   settleGrievances(heir);
   s.ruler = heir.id;
+  if(!forced&&oldLocation){anchorPersonalActivity(s,old,oldLocation);startPersonalActivity(s,old);if(old.initiative){old.initiative.actor.x=oldLocation.x;old.initiative.actor.y=oldLocation.y;old.initiative.home={x:oldLocation.x,y:oldLocation.y};}}
   const inheritedAppointment=s.appointments?.items.find(a=>a.personId===heir.id&&a.status!=='ended');
   if(inheritedAppointment){
     if(inheritedAppointment.kind==='explore'&&inheritedAppointment.expedition){inheritedAppointment.expedition=null;delete inheritedAppointment.expeditionReturn;note(s,'The successor abandons the unfinished exploration expedition and its unbanked finds to take up the banner.','expedition');}
@@ -713,8 +723,11 @@ function resolveDeathInternal(s, id, cause) {
     note(s, 'The expedition is abandoned. Its unbanked treasure is lost.', 'expedition');
   }
   if (p.role === 'Rebel' && !p.exiled) dismissRebellion(s, p);
-  const deathLocation=personLocation(s,id);if(deathLocation)p.deathLocation={x:deathLocation.x,y:deathLocation.y};
+  const deathLocation=personLocation(s,id);
   stopAdultInitiative(s,p,{ended:true});
+  // Pair cleanup can emit its own dated account. Seal lifecycle fields only
+  // afterwards, so no courier ever carries a death location for a living person.
+  if(deathLocation)p.deathLocation={x:deathLocation.x,y:deathLocation.y};
   p.role = 'Deceased'; p.diedYear = s.year; p.deathCause = cause;
   if (cause === 'illness') p.illness = {...p.illness, stage:'fatal', changedYear:s.year};
   if (cause === 'politics') p.politicalThreat={...p.politicalThreat,stage:'fatal',changedYear:s.year};
@@ -797,6 +810,7 @@ export function yearFamily(s) {
     try {
       normalizePerson(p);
       p.age++;
+      reconcileMentoring(s);
       if (p.age === 16) note(s, `${p.name} turns 16 and can now be named heir.`, 'family');
       if (p.age === 18) {
         grow(p, p.education);
@@ -840,15 +854,7 @@ export function yearFamily(s) {
       for (const rival of s.rivals || []) rival.relation = clamp(rival.relation + Math.max(1, Math.floor(p.attrs.diplomacy / 2)), -100, 100);
       if (s.year % 4 === 0) grow(p, 'diplomacy');
     }
-    if (p.role === 'Mentor' && !away(s, p) && s.year % 3 === 0) {
-      const pupil = children(s).filter(c => available(c) && c.age < p.age && !away(s, c))
-        .sort((a, b) => a.attrs[a.education] - b.attrs[b.education])[0];
-      if (pupil) {
-        grow(pupil, pupil.education);
-        pupil.bonds[p.id] = clamp((pupil.bonds[p.id] || 0) + 8, -100, 100);
-        note(s, `${p.name} mentors ${pupil.name}; their ${pupil.education} improves.`, 'family');
-      }
-    }
+    // Mentoring now uses the shared two-person schedule; no passive duplicate reward.
     fulfilPromise(s, p);
     if (p.promise && !p.promise.fulfilled && !p.promise.broken && s.year > p.promise.due) {
       p.promise.broken = true;

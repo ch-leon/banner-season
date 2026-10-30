@@ -9,7 +9,8 @@ Exploration: PR #5 merged at `6c75ec1580930333b0e1f1a91faa9c5328c1dc12`.
 Military campaigning: PR #6 merged at `b522e6f8694aa5d98536ba0f0023c75acb9253da`.
 Illness: PR #7 merged at `6bc4c80daad53b755634b9381e60e7ff283ac8e7`.
 Political threats: PR #8 merged at `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`.
-Current checkpoint 6a branch: `codex/dynasty-adult-initiative`.
+Adult initiative: PR #9 merged at `5f723db71f9eaf7a79a4370156603cea74449b04`.
+Current checkpoint 6b.1 branch: `codex/dynasty-mentored-childhood`.
 
 ## Current technical status — 30 October 2026
 
@@ -24,7 +25,9 @@ is independently accepted and merged: 566 model / 85 syntax / 179 browser
 journeys, readiness CI `40993149329` and post-merge CI `40994432598` green.
 Political threats is independently accepted and merged: 614 model / 90 syntax /
 190 browser journeys, readiness CI `41005514389` and post-merge `41006412980`
-green. Adult initiative 6a is the current review candidate. F0.8/F0.10 and later
+green. Adult initiative 6a is independently accepted and merged: 863 models,
+103 syntax checks, 212 browser journeys; readiness `41044795029` and post-merge
+`41046437556` green. Mentored childhood 6b.1 is the current candidate. F0.8/F0.10 and later
 human/design gates remain open.
 
 ## Historical first-slice delivery boundaries
@@ -71,7 +74,7 @@ was invoked by the application; the game remains self-contained static code.
 | F2.5 accounts/urgent | Ordinary 5 gold; urgent 10 gold; processed by next pulse | Longer-distance courier model deferred |
 | F2.6 information and real budgets | Projection boundary and escrow; tests cover known leak surfaces | Independent audit required, especially legacy systems |
 | F2.7 absent successor | Explicit recall requirement; no teleportation; existing minor rules retained | Review policy before expanding absence/regency |
-| F3.1–F3.5 household initiative | Pending after F1/F2 review | Unassigned/adult/child activities with bounded resources and meaningful history |
+| F3.1–F3.5 household initiative | F3.1 and adult F3.4/F3.5 merged in PR #9; mentor/child slice in 6b.1 review; governor/diplomat/reputation in 6b.2 | Bounded resources, causal history and meaningful later consequences |
 | F4.1–F4.7 rise from nobody | Pending after F3 | Earned-resource landless survival, work, recovery and first holding; human lifetime pacing |
 | F5.1–F5.5 three origins | Pending after F4 | Unknown, Dispossessed Heir and New Sovereign, all playable/selectable independently of difficulty |
 | F6.1–F6.6 generations | Pending after origins | Inherited obligations/authority, military/trade/diplomatic routes, founder-to-heir playtest; Chill only after ruthless loop evaluation |
@@ -544,8 +547,8 @@ result accompany the review handoff.
 ## Checkpoint 6a adult initiative contract — 30 October 2026
 
 Base: verified main `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`.
-Scope: F3.1 and the unassigned adult portions of F3.4/F3.5. Independent review
-and exact-head CI are pending; this is not full F3 acceptance.
+Scope: F3.1 and the unassigned adult portions of F3.4/F3.5. Independently
+accepted and merged through PR #9 at `5f723db`; this is not full F3 acceptance.
 
 | Requirement | Implementation and acceptance evidence |
 | --- | --- |
@@ -637,3 +640,36 @@ Threshold/compatibility fixtures and the natural browser trace through Year 3
 remain explicitly qualified in `QA-ADULT-INITIATIVE.md`. Prior assertions and strict
 import validation remain intact. Exact-head checks and independent re-review are
 still mandatory; no merge acceptance is inferred from local tests.
+
+## Checkpoint 6b.1 mentored childhood contract — 30 October 2026
+
+Base: verified main `5f723db71f9eaf7a79a4370156603cea74449b04`.
+Scope: the mentor portion of F3.2 and supervised age-appropriate F3.3, with
+meaningful earned skill/bond consequences. See `QA-MENTORING.md` for numeric
+assumptions, transitions, test traceability and fixture qualifications. Exact-head
+CI and separate independent acceptance are required; no full F3 claim.
+
+- One explicit child aged 6–17 per available mentor aged 35+, one mentor per child.
+  The pair is named, not recalculated from the ruler's children at succession.
+- Both persistent actors start at their actual shared friendly settlement. The
+  ruler can depart independently. Local community visits stay within that
+  settlement; this slice authorizes no child expedition or distant movement.
+- Four personal AP/year each, inside existing shared role time. Lessons debit
+  2 AP each atomically. Paid lessons debit 5 gold from the pupil's reserved
+  allowance; free practice grants half the progress. Local visits debit 1 AP
+  each, at most once/year. No repeated command creates time or duplicates rewards.
+- Ending/revising a pair, role changes, absence, illness, adulthood, rebellion,
+  reconciliation, exile, death and succession retain causal history and consumed
+  time. Ending returns only unspent funds. Terminal cleanup ends both authority
+  links; a surviving pupil is paused, not dead or erased.
+- Sealed per-person activity facts follow the existing observation and courier
+  machinery. Migration creates no activity or rewards and never reconstructs
+  current distant knowledge. Strict import validation rejects malformed pairs,
+  invalid pools and private-ledger contamination atomically.
+- Old free every-third-year mentor rewards are removed. Natural childhood and
+  coming-of-age growth, education choices and household events remain distinct.
+  Paid court tuition for children consumes two shared AP, including before a first mentorship;
+  it does not also increase mentoring progress or claim its reward.
+
+Governor/diplomat extensions, remaining reputation, physical-device tests,
+human balance and the earned founder-to-successor evaluation remain open.

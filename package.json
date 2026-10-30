@@ -34,6 +34,7 @@
     "test:browser:campaigners": "node tests/campaigners-browser.mjs",
     "test:browser:illness": "node tests/illness-browser.mjs",
     "test:browser:politics": "node tests/political-threat-browser.mjs",
-    "test:browser:initiatives": "node tests/initiatives-browser.mjs"
+    "test:browser:initiatives": "node tests/initiatives-browser.mjs",
+    "test:browser:mentoring": "node tests/mentoring-browser.mjs"
   }
 }

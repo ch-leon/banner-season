@@ -72,7 +72,7 @@ reports; rumours and deliberate lies are later work.
 
 ### F3 — Household lives and initiative
 
-- [ ] F3.1 Let unassigned adults pursue personal goals, training, visits and relationships with bounded resources.
+- [x] F3.1 Let unassigned adults pursue personal goals, training, visits and relationships with bounded resources.
 - [ ] F3.2 Give governors, diplomats and mentors meaningful independent activities within their appointments.
 - [ ] F3.3 Give children age-appropriate learning, local visits and relationships.
 - [ ] F3.4 Turn experiences into skills, bonds, deeds, grievances and reputations that matter in later decisions.
@@ -138,7 +138,10 @@ roles and their shared infrastructure are accepted and merged. Checkpoint 4 illn
 merged through PR #7 at `6bc4c80` after independent acceptance and successful
 post-merge CI. Checkpoint 5 political threats merged through PR #8 at `4ff2c857`
 after independent acceptance and successful post-merge CI, completing technical
-F0.9. Checkpoint 6a implements unassigned adult initiative for separate review;
-F3.1/F3.4/F3.5 remain open until their applicable acceptance gates pass. F3–F6 and human/design gates remain scheduled in
+F0.9. Checkpoint 6a unassigned adult initiative merged through PR #9 at
+`5f723db` after independent acceptance and green post-merge CI. Checkpoint 6b.1
+adds the mentor/child portion of F3.2/F3.3 for separate review; remaining role
+extensions and reputation stay in 6b.2. F3.4/F3.5 are partially delivered by adult
+initiative, not complete across all roles. F3–F6 and human/design gates remain scheduled in
 `DYNASTY_EXECUTION_PLAN.md`. Phase checkboxes above intentionally
 remain open until their complete acceptance gates pass.

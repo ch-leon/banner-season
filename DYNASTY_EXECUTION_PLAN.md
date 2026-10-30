@@ -64,11 +64,21 @@ desktop/mobile UI runs. Exact-head CI `41003115793`, readiness `41005514389`
 and post-merge `41006412980` passed. The merged tree matched the reviewed tree.
 F0.9's technical implementation is accepted; human balance remains open.
 
-Checkpoint 6a implements unassigned adult initiative on
-`codex/dynasty-adult-initiative` from that verified main. Its bounded scope is
-F3.1 and adult portions of F3.4/F3.5. `QA-ADULT-INITIATIVE.md` records the contract.
-Exact-head CI and independent acceptance remain required before merge. F3.2,
-F3.3, broader reputation and F4–F6 are not bundled in this checkpoint.
+Checkpoint 6a, unassigned adult initiative, merged through PR #9 into verified
+main `5f723db71f9eaf7a79a4370156603cea74449b04`, preserving reviewed tree
+`75e7dde811006ec478a1ec81ed553db76c2df74a`. Independent acceptance covered head
+`10d7872b05feb6623a40bf1067251d43c7d8382c`: 863 model checks, 103 syntax checks,
+19 browser suites / 212 journeys, 1,565 save validations and 16 additional UI
+journeys. Exact-head CI `41041261480`, readiness `41044795029` and post-merge
+`41046437556` passed. PR #9's description remains stale after an unclassified
+metadata-write failure; committed QA and these verified identities supersede it.
+That metadata operation was not retried.
+
+Checkpoint 6b.1 implements mentored childhood and local activity from that
+verified main. `QA-MENTORING.md` defines the bounded mentor portion of F3.2 and
+age-appropriate F3.3, with earned-skill/bond consequences from F3.4. Technical
+independent acceptance remains required. Governor/diplomat role extensions and
+remaining reputation stay in 6b.2; F4–F6 and human gates remain separate.
 
 ## Sequence and review gates
 

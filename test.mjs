@@ -54,3 +54,6 @@ import './tests/action-time-import.test.mjs';
 import './tests/terminal-responsibility.test.mjs';
 
 import './tests/initiative-reconciliation.test.mjs';
+
+import './tests/mentoring-model.mjs';
+import './tests/mentoring-lifecycle.test.mjs';
