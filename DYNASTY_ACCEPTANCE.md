@@ -711,3 +711,21 @@ A source's subsequent pending notice cannot predate the notice they originated.
 Malformed agreement fields and impossible notice graphs reject atomically,
 including sealed snapshots, personal memories and future report payloads.
 Tests and constructed-fixture qualifications are recorded in `QA-MENTORING.md`.
+
+
+The `080c815` independent review retained one legacy compatibility blocker: the
+valid prior-head reassignment has no pupil-side agreement, so first-match lookup
+picked the old mentor despite a newer witnessed appointment. Received lookup now
+uses the explicit pupil agreement when present, otherwise only a unique latest
+dated received agreement. Ended records participate in chronology so an older
+active intention cannot revive. Equal-year legacy evidence stays ambiguous.
+Neither inference nor migration writes a new agreement or reads private notices.
+
+An existing pair can be confirmed together at court for one decision, including
+a zero-gold, unchanged-priority confirmation when the pupil agreement is absent.
+Execution still validates actual existing authority and physical presence; it
+cannot steal another current pair, operate remotely, or restore time/funds. The
+normal witnessed action records the explicit agreement. Repetition then follows
+ordinary no-op rejection. Actual duplicate-authority validation remains separate
+from received interpretation. Exact compatibility and additional tie fixtures
+are distinguished in `tests/mentoring-legacy-fixtures.mjs` and `QA-MENTORING.md`.

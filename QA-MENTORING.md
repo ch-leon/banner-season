@@ -349,3 +349,67 @@ snapshots across nine four-year traces; it is not independent acceptance.
 The full configured browser sweep and exact-head CI run against the unchanged
 frozen source; terminal totals and identities are recorded in the handoff and
 CI artifacts. No existing assertion was removed or weakened.
+
+
+## Independent review remediation — prior-head mentoring compatibility
+
+Review rejected `080c815c5775e9a5aebbbde30cda70731a79ac4f` for one P2 legacy
+compatibility case. Importing the unchanged valid prior-head reassignment without
+`tutorId` selected Hana's Year-1 intention over Yui's Year-2 agreement and disabled
+Yui's valid revision. New assignments and cycle rejection passed. Review otherwise
+passed 1,013 models, 114 syntax, all 20 browser suites / 239 journeys without
+retries, CI 41079645485, 2,368 supplemental save checks and 26 UI journeys.
+
+The parent supplied the verifier's portable construction, verified structurally
+equal to the entire original saved input. `tests/mentoring-legacy-fixtures.mjs`
+preserves that exact sequence and legacy conversion. Before the fix it reproduced
+actual Yui versus received Hana, with two court decisions and a disabled zero-gold
+revision. The construction after the runtime change was also compared with the
+complete saved pre-fix input and remained deep-equal. It is a constructed
+compatibility fixture: quiet map, separation/rebellion thresholds, Yui age35,
+pupil return and court allowance are declared. No untouched-gameplay claim.
+
+Received interpretation is deliberately distinct from actual authority:
+
+- An explicit pupil agreement takes precedence. When absent, a unique latest
+  dated received agreement identifies the mentor; latest ended evidence cannot
+  revive an earlier active intention. These are existing received facts, not a
+  reconstruction from private notices or current distant truth.
+- Equal-year legacy agreements remain unresolved. The pupil card names the
+  conflicting recorded accounts rather than selecting the first person.
+- An existing pair may be explicitly confirmed together at court for one decision,
+  including unchanged priority and zero funding. Actual current authority and
+  presence are checked before mutation. Confirmation writes the pupil agreement
+  through the ordinary local observation, preserves stale remote intentions and
+  grants no AP or money. Repeated unchanged confirmation rejects.
+- Actual duplicate-active validation still inspects every non-pending pair; the
+  received chronology rule cannot make a contradictory imported world valid.
+  Loading never writes an inferred agreement or closes a notice.
+
+Twelve new model cases cover the exact unchanged import/reload, chronology and
+record ordering, latest ended evidence, tied-year recovery, actual conflict
+rejection, remote refusal, hidden-world noninterference, immutable old reports
+and single-pair confirmation. Two initial assertions in these new tests compared
+more than their intended contract: migration already clears transient `lastNpc`
+animations, and repeated receipt already refreshes local observation stamps. The
+assertions now explicitly permit only those established effects while retaining
+input immutability, no new agreement on load, identical received facts/reports
+and unchanged resources. No runtime change was made for those test corrections.
+All previous model/browser assertions remain intact.
+
+Six additional desktop/mobile journeys cover real file import and reload of the
+exact input, visible Yui revision, tied-date confirmation, repeated-input safety
+and paired hidden histories/positions. The tie case separately declares a
+same-year timestamp boundary; it is not conflated with the exact legacy input.
+Final counts, frozen head/tree and CI are reported in the handoff. Independent
+acceptance and human balance/physical-device/generational gates remain open.
+Accepted-main hosting is still paused pending specific credential permission.
+
+At this replacement freeze, **1,025 model checks**, **116 module syntax checks**
+and whitespace passed, with zero model failures/skips. All **33 focused mentoring
+browser journeys** passed without retries or page errors; desktop/mobile dated,
+ambiguous and confirmed screens were inspected. The focused 84-case model matrix
+and read-only terminal-authority probes passed. The complete configured browser
+sweep and exact-head CI continue on the unchanged frozen source; terminal totals
+and identities are supplied with the handoff. The two new-test assertion
+corrections above remain disclosed; prior substantive assertions are unchanged.

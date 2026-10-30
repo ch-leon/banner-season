@@ -62,3 +62,4 @@ import './tests/mentoring-cleanup.test.mjs';
 
 import './tests/mentoring-authority.test.mjs';
 import './tests/mentoring-received.test.mjs';
+import './tests/mentoring-legacy.test.mjs';

@@ -1,6 +1,6 @@
 import {mentoringStep,mentoringHaveTime} from './mentoring.mjs';
 export {mentoringInfo,appointMentor,endMentoring,mentoringView} from './mentoring.mjs';
-export {activeTutor} from './personal-activity.mjs';
+export {activeTutor,receivedTutoring} from './personal-activity.mjs';
 import {checkpointRoleTime,bindRoleTime,validateRoleTime,beginRoleYear} from './action-time.mjs';
 import {initializeAdultInitiatives,refreshAdultInitiatives,adultInitiativeStep,adultInitiativesHaveTime,validateAdultInitiatives,stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
 export {initiativeView,manageInitiative} from './adult-initiative.mjs';

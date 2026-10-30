@@ -85,7 +85,10 @@ from stale intentions and retained accounts (`QA-MENTORING.md`). Independent
 review of `846576d` then closed both original findings but found received mentor
 ambiguity and an accepted fabricated notice cycle. The current replacement adds
 dated pupil agreement evidence and whole-notice graph validation; exact-head CI
-and independent re-review remain required.
+and independent re-review remain required. The `080c815` review closed those
+findings but retained prior-head agreement compatibility; the next replacement
+resolves unique dated received agreements without load mutation and offers
+explicit paid local confirmation for tied legacy evidence.
 Governor/diplomat role extensions and
 remaining reputation stay in 6b.2; F4–F6 and human gates remain separate.
 

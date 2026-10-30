@@ -17,7 +17,23 @@ export function hasTutoringAuthority(s,mentor){
   // this evidence retain their existing pairing; loading never invents it.
   return Boolean(mentorEligible(s,mentor)&&pupilEligible(s,pupil)&&mentor.initiative?.status==='active'&&mentor.initiative.tutoring?.status==='active'&&pupil.initiative?.status==='active'&&(!Object.hasOwn(pupil.initiative,'tutorId')||pupil.initiative.tutorId===mentor.id)&&!s.mentoringNotices?.[mentor.id]&&!s.mentoringNotices?.[pupil.id]);
 }
-export function activeTutor(s,id){return s.people.find(p=>p.initiative?.tutoring?.pupilId===id&&hasTutoringAuthority(s,p));}
+export const receivedActivityView=s=>Boolean(s.knowledge&&!s.knowledge.state);
+/** Interpret only supplied received agreements. A newer ended agreement also
+ * supersedes an older intention; equal-year legacy accounts remain ambiguous.
+ * This inference is never stored by loading and never validates real authority. */
+export function receivedTutoring(s,id){
+  const pupil=s.people.find(p=>p.id===id);
+  if(pupil?.initiative&&Object.hasOwn(pupil.initiative,'tutorId')){
+    const mentor=s.people.find(p=>p.id===pupil.initiative.tutorId&&hasTutoringAuthority(s,p));
+    return {mentor,ambiguous:false,records:[]};
+  }
+  const records=s.people.filter(p=>p.initiative?.tutoring?.pupilId===id);
+  const latest=Math.max(0,...records.map(p=>p.initiative.tutoring.startedYear));
+  const newest=records.filter(p=>p.initiative.tutoring.startedYear===latest);
+  const mentor=newest.length===1&&hasTutoringAuthority(s,newest[0])?newest[0]:undefined;
+  return {mentor,ambiguous:newest.length>1,records:newest};
+}
+export function activeTutor(s,id){return receivedActivityView(s)?receivedTutoring(s,id).mentor:s.people.find(p=>p.initiative?.tutoring?.pupilId===id&&hasTutoringAuthority(s,p));}
 export function personalActivityEligible(s,p){return adultInitiativeEligible(s,p)||mentorEligible(s,p)||pupilEligible(s,p)&&Boolean(activeTutor(s,p.id));}
 // A retained account owns time/reserves while its recipient awaits notice. It
 // confers no permission to resume a minor's lessons after a terminal handoff.
