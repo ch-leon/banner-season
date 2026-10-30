@@ -52,3 +52,5 @@ import './tests/cumulative-action-time.test.mjs';
 import './tests/action-time-import.test.mjs';
 
 import './tests/terminal-responsibility.test.mjs';
+
+import './tests/initiative-reconciliation.test.mjs';

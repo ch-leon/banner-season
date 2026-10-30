@@ -1,5 +1,5 @@
 import {checkpointRoleTime,bindRoleTime} from './action-time.mjs';
-import {stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
+import {stopAdultInitiative,remainingRoleActions,restoreAdultInitiative} from './adult-initiative.mjs';
 import {witnessKnowledge,witnessDeath,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
 import {ensureGrief} from './grief.mjs';
 import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerson,appointmentFor} from './appointments.mjs';
@@ -461,6 +461,7 @@ export function resolveClaim(s, id, choice = 'pardon') {
   if (!pay(s, 'resolveClaim', id, choice)) return false;
   const p = person(s, id);
   const previousRole = p.role;
+  const formerBanner=previousRole==='Rebel'?(s.enemies||[]).find(e=>e.leaderId===id||e.faction===`rebel-${id}`):null;
   if(choice==='exile'||choice==='grant')stopAdultInitiative(s,p,{ended:choice==='exile'});
   const city = choice === 'grant' ? grantCity(s, p) : null;
   if (choice !== 'pardon' || previousRole === 'Rebel') clearOffice(s, id);
@@ -494,6 +495,7 @@ export function resolveClaim(s, id, choice = 'pardon') {
       deed(p, `Governor of ${city.name}`);
       fulfilPromise(s, p);
     }
+    if(previousRole==='Rebel'&&restoreAdultInitiative(s,p,{formerBanner,activate:true}))note(s,`${p.name}’s existing independent activity is ${p.initiative.status==='active'?'restored with remaining annual time':'paused while the new office is held'}; earned experience and past spending are retained.`,'initiative');
     note(s, `${p.name} accepts ${city ? `the governorship of ${city.name}` : 'reconciliation'}. Rebel forces stand down.`, 'politics');
   }
   invalidateStewardship(s);
@@ -738,7 +740,6 @@ function resolveDeathInternal(s, id, cause) {
 }
 
 function revolt(s, p) {
-  stopAdultInitiative(s,p,{ended:true});
   const faction = 'rebel-' + p.id;
   if ((s.enemies || []).some(e => e.faction === faction)) return;
   const oldArmy = leading(s, p.id);
@@ -750,6 +751,7 @@ function revolt(s, p) {
   candidates.sort((a, b) => distance(a, origin) - distance(b, origin));
   const tile = candidates[0];
   if (!tile) return;
+  stopAdultInitiative(s,p,{ended:true});
   checkpointRoleTime(s,p);
   p.role = 'Rebel';
   if (p.claim) p.claim.stage = 'revolt';

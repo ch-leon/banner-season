@@ -247,3 +247,15 @@ without weakening import validation or prior assertions. PR #9 remains draft for
 full exact-head checks and independent review. The earlier description-write
 failure remains unclassified and is not retried. Later roadmap and human gates
 remain unchanged.
+
+Checkpoint 6a reconciliation update: `7263088` fixed terminal authority/autosave
+cleanup but independent review found paid pardon never reopened ended adult
+activity. The replacement restores existing progress with conserved personal,
+rebel and shared time; office settlements stay paused. An explicit paid Resume
+supports valid older reconciled-ended records without load-time mutation. The
+28-case model matrix and desktop/mobile paid-pardon, earned study and reload
+journeys extend all prior assertions. The browser trace reaches Year 3 using real
+reinforcement; rebellion thresholds and old-build compatibility copies are
+qualified fixtures. PR #9 remains draft pending full exact-head CI and independent
+re-review. The metadata-write failure is not retried; later phases and human gates
+are unchanged.

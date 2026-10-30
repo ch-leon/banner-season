@@ -624,3 +624,16 @@ causal reporting policies remain explicit in `QA-ADULT-INITIATIVE.md`. The 62-ca
 lifecycle matrix and two additional desktop/mobile autosave/reload journeys extend
 all preserved regressions. Exact-head full checks and independent re-review remain
 gates; this checkpoint is not accepted or merged.
+
+Independent review of `7263088` found successful pardon stranded eligible adults
+with ended activity. The replacement restores the same activity on paid
+reconciliation, preserves progress/rewards/funds, accounts for spent rebel time,
+and keeps estate holders paused until eligible. Previously saved reconciled-ended
+records have an explicit paid Resume path with a conservative same-year AP ceiling;
+loads and reads do not resurrect activity. Failed rebellion without a legal banner
+position is nonterminal. The 28-case model matrix and two desktop/mobile journeys
+cover these transitions, true terminal rejection, repeated inputs and reload.
+Threshold/compatibility fixtures and the natural browser trace through Year 3
+remain explicitly qualified in `QA-ADULT-INITIATIVE.md`. Prior assertions and strict
+import validation remain intact. Exact-head checks and independent re-review are
+still mandatory; no merge acceptance is inferred from local tests.

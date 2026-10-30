@@ -39,6 +39,24 @@ export function stopAdultInitiative(s,p,{ended=false}={}){
   if(r.status==='active')pauseInitiative(r,s.year);
   const returned=refundInitiativeFunds(r,s.year);s.gold+=returned;if(ended)r.status='ended';return returned;
 }
+/** Paid reconciliation or explicit recovery reopens the same record, never a new allowance.
+ * Rebel banners receive the annual army pool; any time they used before the
+ * agreement also belongs to this person's shared annual account. */
+export function restoreAdultInitiative(s,p,{formerBanner=null,activate=false}={}){
+  if(!living(p)||p.id===s.ruler)return false;
+  const time=checkpointRoleTime(s,p);
+  if(formerBanner)s.actionTime[p.id].spent=Math.min(s.settings.actions,time.spent+Math.max(0,s.settings.actions-formerBanner.ap));
+  const r=p.initiative;if(!r||r.status!=='ended')return false;
+  if(formerBanner){r.actor.x=formerBanner.x;r.actor.y=formerBanner.y;}
+  r.status='paused';
+  if(r.actor.year<s.year)resetInitiativeYear(r,s.year);
+  // Terminal cleanup may have dated an old exhausted actor at the new year.
+  // The settled account, not that inactive placeholder, owns current-year time.
+  r.actor.ap=formerBanner?remainingPersonalActions(s,p):remainingPersonalTime(s,p);
+  if(activate&&adultInitiativeEligible(s,p))resumeInitiative(r,s.year);
+  bindRoleTime(s,p,'personal',p.id,r.actor);
+  return true;
+}
 export function validateAdultInitiatives(s,{knowledgeProjection=false}={}){
   for(const p of s.people){
     const r=p.initiative;
@@ -51,6 +69,7 @@ function actionInfo(s,p,action){
   if(!canPlay(s)||!adultInitiativeEligible(s,p))return deny('Only an unassigned adult without an army, office or expedition can manage personal activity.');
   if(remotePerson(s,p.id))return deny('This relative is physically away. Their ordinary visit returns home; await a dated account and their return before court decisions.');
   if(s.court<1)return deny('Requires 1 court decision.');
+  if(r?.status==='ended'&&action!=='resume')return deny('This activity has ended. Resume it before other activity decisions.');
   if(['fund10','fund20'].includes(action)){
     if(r?.status==='ended')return deny('This activity has ended.');
     if((r?.funds||0)+cost.gold>40)return deny('At most 40 unspent gold may be reserved for this adult.');
@@ -58,7 +77,7 @@ function actionInfo(s,p,action){
   }else if(action==='pause'){
     if(r&&r.status!=='active')return deny('This activity is already paused or ended.');
   }else if(action==='resume'){
-    if(r?.status!=='paused')return deny('Only a paused activity can resume.');
+    if(!['paused','ended'].includes(r?.status))return deny('Only a paused or previously ended activity can resume.');
   }else if(action==='decline'){
     if(r?.proposal?.status!=='pending')return deny('There is no pending responsibility proposal.');
   }else return deny('Choose a supported activity decision.');
@@ -71,6 +90,7 @@ export function manageInitiative(s,id,action){
   const p=person(s,id),info=actionInfo(s,p,action);if(!info.allowed)return false;
   return observe(s,()=>{
     start(s,p);const r=p.initiative;
+    if(action==='resume'&&r.status==='ended')restoreAdultInitiative(s,p);
     if(r.actor.year<s.year){checkpointRoleTime(s,p);resetInitiativeYear(r,s.year);r.actor.ap=remainingPersonalTime(s,p);bindRoleTime(s,p,'personal',p.id,r.actor);}
     if(action.startsWith('fund')){if(!grantInitiativeFunds(r,info.cost.gold,s.year))return false;s.gold-=info.cost.gold;}
     if(action==='pause')stopAdultInitiative(s,p);

@@ -392,3 +392,77 @@ Local evidence: `/tmp/banner-terminal-model.log`,
 `/tmp/banner-terminal-browser-all.json`, and per-suite
 `/tmp/banner-terminal-test-browser*.log`. Exact published SHA/tree and CI run
 are supplied in the handoff; independent acceptance remains pending.
+
+## Reconciliation lifecycle after review of `7263088`
+
+Independent review found that rebellion correctly ended an existing activity but
+paid pardon did not reopen it. A reconciled Child could remain eligible yet show
+Study · Ended through later years and reloads. That reproduction uses a declared
+resentment/advance-warning threshold; naturally earned rebellion is not claimed.
+All earlier terminal-save, natural AP and corrupted-import findings stayed closed.
+
+Paid reconciliation now reopens the **same** activity record. An eligible adult
+resumes with remaining personal/shared annual time; an adult receiving an estate
+keeps the record paused while holding that office. Experience, practice, proposals, lifelong goal/reward records and the
+spent/funded allowance are not reset. Earned skills/deeds are retained; the
+existing pardon relationship and grievance settlement still applies. The existing 20-gold pardon or 30-gold estate settlement and court cost
+still apply. No returned personal allowance is granted again. The actor keeps the
+physical rebel-banner position rather than returning to an earlier study position.
+Rebel-banner time already used that year is charged to the person's shared annual
+account before activity is rebound; personal study still has its separate four-AP
+cap. Repeated pardon or resume cannot repeat the transition or regenerate time.
+
+Previously saved, already-reconciled eligible adults with ended records can use
+the existing **Resume activity · 1 court** decision. The UI exposes that explicit
+action, while other activity decisions remain blocked until resume. Migration,
+reads and annual refresh do not silently reactivate an ended record. Recovery
+conservatively retains the stored same-year AP ceiling when no rebel banner
+remains to establish its spent time; the next genuine annual boundary refreshes
+normally. Dead/exiled people, the current ruler, remote people and assigned adults
+retain their eligibility/presence restrictions. An attempted rebellion with no
+legal banner position now leaves the activity intact, since no faction transition
+has actually occurred. This fixes a second reversible-versus-terminal edge without
+relaxing validation or automatically rebuilding knowledge.
+
+`initiative-reconciliation.test.mjs` adds 28 checks: 4/8/12-action pardon after
+rebel turns, partial/exhausted same-year study, repeated rebellion and pardon,
+estate-to-unassigned handoff, an actually claimed study reward, explicit recovery
+of the previously generated ended-record shape, read/migration purity, terminal
+and remote rejection, and a failed rebellion. Unrelated opening enemies are
+removed for this model matrix so ordinary ruler death does not obscure the
+lifecycle assertions; thresholds, direct same-year family processing and the
+compatibility shape are declared fixtures. The final focused 28-check run passes.
+
+Two additional desktop/mobile journeys use the untouched seed-614923 opening,
+real study-goal selection, funding, Waits, annual advance, paid pardon, protective
+reinforcement and new study through Year 3. Only the rebellion threshold is
+injected into that main journey. Each also tests a separately disclosed old-build
+compatibility copy with ended activity/accounting, an explicit paid Resume and
+reload; that copy supplies no time/resources to the main earned-progression trace.
+The first browser attempt passed the prior 20 journeys but lost the ruler to
+ordinary combat in both extended new traces. The corrected strategy buys real
+reinforcement rather than altering NPCs/resources/positions or weakening the
+activity assertions. All 22 initiative journeys then passed, with no page errors.
+Screenshots at 1440px and 320px show preserved Year-3 study, two earned skill gains,
+remaining AP and finite funds. Year-4 natural survival, human balance and physical
+devices are not claimed. All pre-existing assertions remain unchanged.
+
+Full configured local checks and exact-head CI are recorded in the final candidate
+handoff. PR #9 remains draft/unmerged until independent acceptance. The previous
+unclassified metadata-write failure is not retried; no deployment or formal PR
+approval is authorized by this checkpoint.
+
+The final full local model run passed **863 checks, zero failures/skips**. All
+**103 module syntax checks** and whitespace validation passed. Commands remain
+`npm test`, the tracked/new-module `node --check` sweep, and all 19 browser scripts
+listed in `.github/workflows/verify.yml` with `CHROMIUM_PATH=/usr/bin/chromium`.
+Evidence is retained in `/tmp/banner-reconciliation-model.log` and the
+`/tmp/banner-reconciliation-test-browser*.log` suite logs; the final browser
+aggregate and exact-head CI are reported at candidate freeze/handoff.
+
+The final whole-source browser sweep passed **19 suites / 212 journeys**,
+including all 22 initiative journeys, with no failed-suite retry in that sweep.
+Aggregate: `/tmp/banner-reconciliation-browser-all.json`. The earlier new-journey
+strategy failures described above remain disclosed. No prior regression assertion
+was weakened. The published head/tree, completed CI result and remaining independent
+review gate are recorded in the exact-candidate handoff.
