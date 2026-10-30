@@ -407,7 +407,7 @@ violence, regency, calendar redesign and later household goals are not included.
 | Persistence and corruption | Optional additive illness record; no live reconstruction; actual/memory/future malformed values rejected; nested health patches forbidden; atomic browser import preservation and reload at every stage |
 | Mortality and succession | Common atomic death, physically present adult inheritance or permanent defeat, no minor rescue; annual pause before income/AP refresh; no teleported replacement commander |
 | Existing rules | Legacy survival nonfatal; enemy difficulty independent; independent wound/battle/age/ruin rules remain; healthy peaceful people have no arbitrary annual death roll |
-| Visible evidence | Eleven desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
+| Visible evidence | Twelve desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
 
 Pure domain tests cover matched seeds, forecasts, validation, cooldown and retry
 invariants. Integration tests cover costs, all four roles, personal inheritance,
@@ -429,3 +429,12 @@ A one-year rebellion pause can be followed by public reconciliation and new rest
 The rest decision now updates its own changed year, so expected recovery is the
 following transition; older early-rest snapshots remain valid. A public-action
 model/mobile regression covers this resumption without changing mortality rates.
+
+The subsequent independent review at `0d58cf0` found that immediate mourning could
+change ruler stress and illness before a remote death report. Both that head and
+the intervening rest-date correction `97e07d9` are superseded for acceptance. The
+replacement gate includes recipient-specific witnessed/received grief, persistent
+once-only application through duplicate/out-of-order accounts and reload, and
+paired-world ruler illness/action eligibility before receipt. Local witnesses
+still react immediately; late-year receipt must not rerun a completed illness
+phase. No independent PASS or merge is claimed for these replacement changes.

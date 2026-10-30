@@ -1,4 +1,5 @@
-import {witnessKnowledge,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
+import {witnessKnowledge,witnessDeath,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
+import {ensureGrief} from './grief.mjs';
 import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerson,appointmentFor} from './appointments.mjs';
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
@@ -561,6 +562,8 @@ export function succeed(s, forced = false) {
   if (!canPlay(s) || !readyForRule(s, heir)) return false;
   const old = ruler(s);
   if (!old || old.id === heir.id) return false;
+  ensureGrief(s);
+  const alreadyDead=old.role==='Deceased',oldLocation=personLocation(s,old.id);
   const successionObservation=beginObservation(s,{remote:false});
   try{
   if (!forced && !pay(s, 'succeed')) return false;
@@ -608,21 +611,12 @@ export function succeed(s, forced = false) {
   for (const item of s.heirlooms || []) if (item.holderId === old.id) moveHeirloom(s, item, heir, `on succeeding ${old.name}`);
   s.milestones.push({year: s.year, generation: s.generation, text: `${heir.name} succeeded ${old.name}.`});
   deed(heir, `Became ruler in year ${s.year}`);
-  if (forced) mourn(s, old);
   recordStewardshipSuccession(s, stewardshipBefore);
   note(s, `${heir.name} inherits the banner. ${forced ? `${old.name} is remembered.` : `${old.name} stays as a mentor.`} Generation ${s.generation} begins.`, 'succession');
   inheritRulerKnowledge(s,heir.id);
   witnessKnowledge(s);
   return true;
-  }finally{endObservation(s,successionObservation);}
-}
-
-function mourn(s, deceased) {
-  for (const p of living(s).filter(available)) {
-    if (p.parent === deceased.id || p.spouse === deceased.id || (p.bonds[deceased.id] || 0) >= 30) {
-      p.stress = clamp(p.stress + 12);
-    }
-  }
+  }finally{endObservation(s,successionObservation);if(forced&&!alreadyDead&&old.role==='Deceased')witnessDeath(s,old.id,oldLocation);}
 }
 
 function removeDeadCommand(s, deceased) {
@@ -646,8 +640,13 @@ function removeDeadCommand(s, deceased) {
 
 /** One death path for combat, expeditions, wounds and old age. No fallback heir. */
 export function resolveDeath(s,id,cause){
-  const observation=beginObservation(s,{source:id,location:personLocation(s,id),remote:id===s.ruler?false:null});
-  try{return resolveDeathInternal(s,id,cause);}finally{endObservation(s,observation,'A death and its consequences are reported.');}
+  ensureGrief(s);
+  const wasAlive=person(s,id)?.role!=='Deceased',location=personLocation(s,id);
+  const observation=beginObservation(s,{source:id,location,remote:id===s.ruler?false:null});
+  let result;
+  try{result=resolveDeathInternal(s,id,cause);}finally{endObservation(s,observation,'A death and its consequences are reported.');}
+  if(result&&wasAlive)witnessDeath(s,id,location);
+  return result;
 }
 function resolveDeathInternal(s, id, cause) {
   const p = person(s, id);
@@ -669,14 +668,14 @@ function resolveDeathInternal(s, id, cause) {
   note(s, `${p.name} ${description}. Death is permanent.`, 'death');
   if (id === s.ruler) {
     if (succeed(s, true)) return true;
-    mourn(s, p); removeDeadCommand(s, p);
+    removeDeadCommand(s, p);
     s.campaign.ended = true; s.campaign.defeated = true;
     s.event = null;
     s.campaign.reason = `${p.name} died without an available adult designated successor. The dynasty ends.`;
     note(s, s.campaign.reason, 'ending');
     return true;
   }
-  mourn(s, p); removeDeadCommand(s, p);
+  removeDeadCommand(s, p);
   if(['explore','campaign'].includes(responsibility?.kind))endUnavailableCommand(s,responsibility);
   for (const item of s.heirlooms || []) if (item.holderId === id) moveHeirloom(s, item, ruler(s), `in memory of ${p.name}`);
   if (s.heir === id) { s.heir = null; note(s, 'Your designated successor has died. Name another before risking the ruler.', 'warning'); }

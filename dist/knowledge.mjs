@@ -1,9 +1,10 @@
 import {validIllness} from './illness.mjs';
 import {isExplorationTurn} from './exploration-authority.mjs';
-import {distance, person} from './core.mjs';
+import {clamp, distance, person} from './core.mjs';
+import {ensureGrief} from './grief.mjs';
 
 const COLLECTIONS=new Set(['people','armies','enemies','cities','heirlooms','rivals','pois','quests']);
-const OMIT=new Set(['knowledge','characterKnowledge','rng','nextId','_observation']);
+const OMIT=new Set(['knowledge','characterKnowledge','grief','rng','nextId','_observation']);
 const LIMIT=240;
 const TOWN_FACTS=['owner','guard','specialty','governorId'];
 const ARMY_FACTS=['id','leaderId','x','y','hp','ap','troops','veteran','retreatAt','restedYear'];
@@ -294,15 +295,66 @@ export function issuerKnowledgeView(s,id=s.ruler){
   refreshRulerPolitics(view);
   return characterKnowledgeView(view,id);
 }
+// Identity-only notices are sufficient for grief. Never use acknowledged IDs as
+// evidence: migration may suppress a historical death that this person has not
+// actually learned about. No distant actual person lifecycle is consulted here.
+function knownDeaths(s,id){
+  const deaths=Object.fromEntries(Object.entries(s.grief?.notices?.[id]||{}).map(([deathId,n])=>[deathId,{year:n.year}]));
+  // Without a knowledge extension the legacy/public world itself is disclosed.
+  // A received-view object with knowledge but no private state is not that mode.
+  const court=s.knowledge?.state?.people??(!s.knowledge?Object.fromEntries(s.people.map(p=>[p.id,p])):{});
+  if(id===s.ruler)for(const [deathId,p] of Object.entries(court))if(p.role==='Deceased'&&!Object.hasOwn(deaths,deathId)){
+    const year=p.diedYear??s.knowledge?.observed?.[`people:${deathId}`]?.year??Math.min(s.year,s.knowledge?.state?.year||s.year);
+    deaths[deathId]={year};
+  }
+  for(const [deathId,memory] of Object.entries(s.characterKnowledge?.records?.[id]?.people||{}))if(memory.facts.role==='Deceased'&&!Object.hasOwn(deaths,deathId))deaths[deathId]={year:memory.fieldEvidence?.role?.year??memory.year};
+  return deaths;
+}
+function learnDeaths(s,id,deaths,source=id){
+  const recipient=person(s,id);if(!recipient)return;
+  const g=ensureGrief(s),ack=g.acknowledged[id],unseen=[];
+  for(const [deathId,n] of Object.entries(deaths)){
+    if(!Object.hasOwn(g.notices[id],deathId))g.notices[id][deathId]={year:n.year,source,receivedYear:s.year};
+    if(!ack.includes(deathId))unseen.push(deathId);
+  }
+  if(!unseen.length)return;
+  const related=!['Deceased','Rebel','Exiled'].includes(recipient.role)&&!recipient.exiled?unseen.filter(deathId=>recipient.parent===deathId||recipient.spouse===deathId||(recipient.bonds?.[deathId]||0)>=30):[];
+  // This is a recipient's own observed change, after the complete death/receipt
+  // transaction. A remote witness does not create an extra faster court courier.
+  const observation=related.length?beginObservation(s,{source:id,location:personLocation(s,id),remote:id===s.ruler?false:null,report:false}):null;
+  try{
+    if(related.length)recipient.stress=clamp(recipient.stress+related.length*12);
+    ack.push(...unseen);
+  }finally{endObservation(s,observation,'Grief follows personally witnessed or received news.');}
+}
+/** Called only after the complete death transaction has closed. */
+export function witnessDeath(s,id,location=personLocation(s,id)){
+  if(!location&&s.knowledge)return;
+  for(const p of s.people){
+    const at=characterPosition(s,p.id);if(p.role==='Deceased'||s.knowledge&&(!at||distance(at,location)>2))continue;
+    observeCharacterKnowledge(s,p.id);
+    learnDeaths(s,p.id,{[id]:{year:s.year}},p.id);
+  }
+}
+function learnCourtDeaths(s){
+  if(!s.knowledge?.state)return;
+  const deaths=knownDeaths(s,s.ruler),origin=characterPosition(s,s.ruler);
+  for(const p of s.people){
+    if(p.role==='Deceased')continue;
+    const at=characterPosition(s,p.id);
+    if(p.id===s.ruler||at&&origin&&distance(at,origin)<=2)learnDeaths(s,p.id,deaths,s.ruler);
+  }
+}
 export function captureCharacterDispatch(s,source){
   initializeCharacterKnowledge(s);if(!person(s,source))throw new Error('Unknown dispatch source.');
   if(source===s.ruler)refreshRulerPolitics(s);
   const record=s.characterKnowledge.records[source]||emptyCharacter();
-  return {version:1,source,dispatchYear:s.year,...Object.fromEntries(['terrain','towns','politics','places'].map(group=>[group,clone(record[group]||{})]))};
+  return {version:1,source,dispatchYear:s.year,...Object.fromEntries(['terrain','towns','politics','places'].map(group=>[group,clone(record[group]||{})])),deaths:knownDeaths(s,source)};
 }
 function receiveCharacterDispatch(s,id,payload){
   validateCharacterDispatch(s,payload);if(!person(s,id))throw new Error('Unknown dispatch recipient.');
   for(const group of ['terrain','towns','politics','places'])for(const [identity,memory] of Object.entries(payload[group]||{}))recordCharacterFact(s,id,group,identity,memory.facts,{...memory,receivedYear:s.year});
+  learnDeaths(s,id,payload.deaths||{},payload.source);
 }
 /** Call only when the actual courier has delivered this immutable sent order. */
 export function receiveCharacterDirection(s,id,order){
@@ -318,7 +370,8 @@ export function receiveCharacterDirection(s,id,order){
 export function syncCharacterMessages(s,{dispatch=false}={}){
   initializeCharacterKnowledge(s);refreshRulerPolitics(s);
   const d=s.characterKnowledge;
-  for(const p of s.people)observeCharacterKnowledge(s,p.id);
+  for(const p of s.people){observeCharacterKnowledge(s,p.id);learnDeaths(s,p.id,knownDeaths(s,p.id));}
+  learnCourtDeaths(s);
   for(const message of d.messages.filter(m=>m.arrivalYear<=s.year))receiveCharacterDispatch(s,message.recipient,message.payload);
   d.messages=d.messages.filter(m=>m.arrivalYear>s.year);
   const origin=characterPosition(s,s.ruler),rulerRecord=d.records[s.ruler]||emptyCharacter();
@@ -326,14 +379,15 @@ export function syncCharacterMessages(s,{dispatch=false}={}){
     if(p.id===s.ruler||['Deceased','Rebel','Exiled'].includes(p.role))continue;
     const location=characterPosition(s,p.id);
     if(location&&origin&&distance(location,origin)<=2){
-      const payload={version:1,source:s.ruler,dispatchYear:s.year,terrain:{},towns:{},politics:clone(rulerRecord.politics)};
+      const payload={version:1,source:s.ruler,dispatchYear:s.year,terrain:{},towns:{},politics:clone(rulerRecord.politics),deaths:knownDeaths(s,s.ruler)};
       receiveCharacterDispatch(s,p.id,payload);continue;
     }
     if(!dispatch||d.lastDispatchYear===s.year||d.messages.some(m=>m.recipient===p.id))continue;
     const politics=Object.fromEntries(Object.entries(rulerRecord.politics).filter(([key,m])=>!equal(d.records[p.id]?.politics[key]?.facts,m.facts)));
-    if(!Object.keys(politics).length)continue;
+    const deaths=Object.fromEntries(Object.entries(knownDeaths(s,s.ruler)).filter(([id])=>!Object.hasOwn(s.grief?.notices?.[p.id]||{},id)));
+    if(!Object.keys(politics).length&&!Object.keys(deaths).length)continue;
     const seq=characterSequence(s),delay=delayAt(s,location,p.id);
-    d.messages.push({id:`intelligence-${seq}`,recipient:p.id,source:s.ruler,eventYear:s.year,dispatchYear:s.year,arrivalYear:s.year+delay,payload:{version:1,source:s.ruler,dispatchYear:s.year,terrain:{},towns:{},politics:clone(politics)}});
+    d.messages.push({id:`intelligence-${seq}`,recipient:p.id,source:s.ruler,eventYear:s.year,dispatchYear:s.year,arrivalYear:s.year+delay,payload:{version:1,source:s.ruler,dispatchYear:s.year,terrain:{},towns:{},politics:clone(politics),deaths}});
   }
   if(dispatch)d.lastDispatchYear=s.year;
 }
@@ -374,7 +428,11 @@ function validateCharacterFact(s,group,identity,memory,ceiling=s.year,{sequenceC
 }
 export function validateCharacterDispatch(s,payload){
   const fail=()=>{throw new Error('Saved character knowledge or dispatch is invalid.');};
-  if(!obj(payload)||Object.keys(payload).some(k=>!['version','source','dispatchYear','terrain','towns','politics','places'].includes(k))||payload.version!==1||!person(s,payload.source)||!Number.isInteger(payload.dispatchYear)||payload.dispatchYear<1||payload.dispatchYear>s.year||!safeJSON(payload))fail();
+  if(!obj(payload)||Object.keys(payload).some(k=>!['version','source','dispatchYear','terrain','towns','politics','places','deaths'].includes(k))||payload.version!==1||!person(s,payload.source)||!Number.isInteger(payload.dispatchYear)||payload.dispatchYear<1||payload.dispatchYear>s.year||!safeJSON(payload))fail();
+  if(payload.deaths!==undefined){
+    if(!obj(payload.deaths)||Object.keys(payload.deaths).length>s.people.length)fail();
+    for(const [id,n] of Object.entries(payload.deaths))if(person(s,id)?.role!=='Deceased'||!obj(n)||Object.keys(n).length!==1||!Number.isInteger(n.year)||n.year<1||n.year>payload.dispatchYear)fail();
+  }
   for(const group of ['terrain','towns','politics','places']){
     if(group==='places'&&payload[group]===undefined)continue;
     if(!obj(payload[group])||Object.keys(payload[group]).length>FACT_LIMITS[group])fail();
@@ -717,7 +775,7 @@ export function witnessKnowledge(s){
       if(k.absences.length>2000)k.absences.splice(0,k.absences.length-2000);
     }
   }
-
+  learnCourtDeaths(s);
 }
 export function deliverReports(s){
   if(!s.knowledge)return;
@@ -802,7 +860,7 @@ export function ensureKnowledge(s,{validate=false}={}){
   const k=s.knowledge,fail=()=>{throw new Error('Saved reports or ruler knowledge are invalid.');};
   if(!obj(k)||k.version!==1||!Number.isSafeInteger(k.sequence)||k.sequence<0||!obj(k.state)||!Array.isArray(k.reports)||k.reports.length>LIMIT||!Array.isArray(k.stamps)||k.stamps.length>20000||!Array.isArray(k.requests)||k.requests.length>100||!obj(k.observed)||!safeJSON(k))fail();
   if(!validate)return;
-  if(k.state.knowledge||!obj(k.state.people)||!k.state.people[s.ruler]||!Array.isArray(k.state.log)||!Number.isFinite(k.state.gold)||k.state.gold<0)fail();
+  if(k.state.knowledge||Object.hasOwn(k.state,'grief')||!obj(k.state.people)||!k.state.people[s.ruler]||!Array.isArray(k.state.log)||!Number.isFinite(k.state.gold)||k.state.gold<0)fail();
   for(const group of COLLECTIONS)if(!obj(k.state[group]))fail();
   if(k.memories!==undefined){
     const m=k.memories;
@@ -903,7 +961,7 @@ function validateReportValue(s,p,ceiling=s.year){
   const fail=()=>{throw new Error('Invalid report value.');};
   if(p.path[0]==='appointments'&&p.path[1]==='items'&&(['expedition','objective'].includes(p.path[3])&&p.path.length>5||['surveyed','completedYear','expeditionReturn','known','towns','history'].includes(p.path[3])&&p.path.length>4))fail();
   if(p.path[0]==='people'&&p.path[2]==='illness'&&p.path.length!==3)fail();
-  if(['log','notices','year','court','selectedArmy','lastBattle','lastNpc'].includes(p.path[0]))fail();
+  if(['log','notices','grief','year','court','selectedArmy','lastBattle','lastNpc'].includes(p.path[0]))fail();
   let template=s.knowledge.state;
   for(let i=0;i<p.path.length;i++){
     if(template===null||typeof template!=='object'){if(template!==undefined&&!(template===null&&p.path[0]==='appointments'&&p.path[1]==='items'&&p.path[3]==='expedition'&&i>=4))fail();break;}

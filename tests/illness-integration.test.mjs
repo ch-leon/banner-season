@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../dist/engine.mjs';
-import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair,reconciledRestFixture} from './illness-fixtures.mjs';
+import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair,reconciledRestFixture,mourningIllnessFixture} from './illness-fixtures.mjs';
 const local=(s,f)=>E.observe(s,f,{remote:false});
 const h=(s,id='hana')=>E.person(s,id);
 const copy=s=>structuredClone(s);
@@ -155,4 +155,51 @@ test('public reconciliation and newly paid late rest retain their actual decisio
  const s=reconciledRestFixture();assert.equal(s.year,3);assert.equal(h(s,'ren').role,'Rebel');assert.equal(h(s,'ren').illness.stage,'exposed');assert.equal(h(s,'ren').illness.changedYear,2);const gold=s.gold,court=s.court;
  assert.equal(local(s,()=>E.resolveClaim(s,'ren','pardon')),true);assert.equal(s.gold,gold-20);assert.equal(local(s,()=>E.recover(s,'ren','rest')),true);assert.equal(s.court,court-2);assert.equal(h(s,'ren').illness.changedYear,3);const view=E.illnessOutlook(E.knowledgeView(s),h(E.knowledgeView(s),'ren'));assert.equal(view.outcomeYear,4);assert.equal(view.overdue,false);valid(s);
  const loaded=E.migrate(s);assert.equal(h(loaded,'ren').illness.changedYear,3);advanceIllnessYear(loaded);assert.equal(h(loaded,'ren').illness.stage,'recovered');assert.equal(h(loaded,'ren').illness.changedYear,4);valid(loaded);
+});
+
+test('unreceived remote death cannot change ruler stress illness or care eligibility; receipt mourns once through reload',()=>{
+ const base=mourningIllnessFixture(),pair=[1,614923].map(seed=>{const s=copy(base);s.rng=seed;assert.equal(E.endYear(s),true);return E.migrate(s);});
+ assert.equal(h(pair[0],'ren').role,'Deceased');assert.equal(h(pair[1],'ren').illness.stage,'recovered');
+ for(const s of pair){assert.equal(s.year,4);assert.equal(h(E.knowledgeView(s),'ren').role,'Commander');assert.equal(h(s).stress,61);assert.equal(h(s).illness,undefined);assert.equal(E.familyActionInfo(s,'recover','hana','care').allowed,false);valid(s);}
+ assert.deepEqual(h(E.knowledgeView(pair[0])),h(E.knowledgeView(pair[1])));assert.deepEqual(E.familyActionInfo(pair[0],'recover','hana','care'),E.familyActionInfo(pair[1],'recover','hana','care'));
+ const fatal=pair[0];advanceIllnessYear(fatal);assert.equal(fatal.year,5);assert.equal(h(E.knowledgeView(fatal),'ren').role,'Deceased');assert.equal(h(fatal).stress,70);assert.equal(h(fatal).illness,undefined,'late-year receipt must not create a retroactive illness check');const received=E.migrate(fatal),before=h(received).stress;E.deliverReports(received);E.deliverReports(received);assert.equal(h(received).stress,before);valid(received);advanceIllnessYear(received);assert.equal(h(received).illness.stage,'exposed');assert.equal(h(received).illness.onsetYear,6);valid(received);
+});
+
+test('local witnesses mourn immediately but distant bonded relatives wait for their own received evidence',()=>{
+ const s=E.fresh({fog:false,seed:614923});s.enemies=[];E.person(s,'aki').age=18;assert.equal(E.recruitArmy(s,'ren','willow-home'),true);assert.equal(E.recruitArmy(s,'aki','willow-home'),true);Object.assign(army(s,'ren'),{x:9,y:2});Object.assign(army(s,'aki'),{x:8,y:2});E.startKnowledge(s);local(s,()=>{h(s).bonds.ren=50;h(s,'aki').bonds.ren=50;h(s).stress=10;h(s,'aki').stress=10;});
+ assert.equal(E.resolveDeath(s,'ren','battle'),true);assert.equal(h(s,'aki').stress,22);assert.equal(h(s).stress,10);assert.equal(h(E.knowledgeView(s),'ren').role,'Commander');const loaded=E.migrate(s);assert.equal(E.resolveDeath(loaded,'ren','battle'),false);E.observeCharacterKnowledge(loaded,'aki');E.observeCharacterKnowledge(loaded,'aki');E.deliverReports(loaded);assert.equal(h(loaded,'aki').stress,22);assert.equal(h(loaded).stress,10);valid(loaded);
+ const court=E.fresh({fog:false,seed:614923});E.startKnowledge(court);local(court,()=>{h(court).bonds.ren=50;h(court).stress=10;});assert.equal(E.resolveDeath(court,'ren','battle'),true);assert.equal(h(court).stress,22);const again=E.migrate(court);E.deliverReports(again);E.witnessKnowledge(again);assert.equal(h(again).stress,22);valid(again);
+});
+
+test('duplicate death accounts arriving out of causal order never repeat grief after reload or report pruning',()=>{
+ const s=mourningIllnessFixture();s.rng=1;assert.equal(E.endYear(s),true);const death=s.knowledge.reports.find(r=>r.eventYear===4&&r.patches.some(p=>p.path[0]==='people'&&p.path[1]==='ren'&&(p.path[2]==='role'&&p.value==='Deceased'||p.path.length===2&&p.value?.role==='Deceased')));assert.ok(death);assert.equal(death.received,false);
+ // Both envelopes contain an identical real death transaction. The earlier
+ // observation's slow courier arrives after the repeated account's courier.
+ death.arrivalYear=6;const repeated={...copy(death),id:`repeat-death-${++s.knowledge.sequence}`,seq:s.knowledge.sequence,arrivalYear:5};s.knowledge.reports.push(repeated);valid(s);
+ let loaded=E.migrate(s);advanceIllnessYear(loaded);assert.equal(h(E.knowledgeView(loaded),'ren').role,'Deceased');assert.equal(h(loaded).stress,70);assert.equal(loaded.knowledge.reports.find(r=>r.id===death.id).received,false);loaded=E.migrate(loaded);const control=copy(loaded);control.knowledge.reports=control.knowledge.reports.filter(r=>r.id!==death.id);advanceIllnessYear(loaded);advanceIllnessYear(control);assert.equal(loaded.knowledge.reports.find(r=>r.id===death.id).received,true);assert.equal(h(loaded).stress,h(control).stress);assert.deepEqual(h(loaded).illness,h(control).illness);assert.equal(h(loaded).illness.onsetYear,6);valid(loaded);
+ const pruned=E.migrate(loaded);pruned.knowledge.reports=pruned.knowledge.reports.filter(r=>!r.received);const before=h(pruned).stress;E.witnessKnowledge(pruned);E.deliverReports(pruned);assert.equal(h(pruned).stress,before);valid(pruned);
+});
+
+test('old saves without grief acknowledgements do not replay historical stress or rebuild unreceived death knowledge',()=>{
+ const s=mourningIllnessFixture();s.rng=1;E.endYear(s);delete s.grief;const before=copy(h(s)),knownBefore=copy(h(E.knowledgeView(s),'ren')),rng=s.rng;const loaded=E.migrate(s);assert.deepEqual(h(loaded),before);assert.deepEqual(h(E.knowledgeView(loaded),'ren'),knownBefore);assert.equal(loaded.rng,rng);assert.equal(h(E.knowledgeView(loaded),'ren').role,'Commander');
+ assert.equal(E.captureCharacterDispatch(loaded,'hana').deaths?.ren,undefined,'a migration acknowledgement is not source-known evidence');
+ const untouched=copy(loaded);untouched.knowledge.reports=untouched.knowledge.reports.filter(r=>!r.patches.some(p=>p.path[0]==='people'&&p.path[1]==='ren'&&(p.path[2]==='role'&&p.value==='Deceased'||p.path.length===2&&p.value?.role==='Deceased')));advanceIllnessYear(loaded);advanceIllnessYear(untouched);assert.equal(h(loaded).stress,h(untouched).stress,'old mourning must not replay at receipt');assert.equal(h(E.knowledgeView(loaded),'ren').role,'Deceased');assert.ok(E.captureCharacterDispatch(loaded,'hana').deaths?.ren,'actually received evidence can subsequently be forwarded');valid(loaded);
+});
+
+test('grief acknowledgements and dated death notices reject corruption atomically and remain private',()=>{
+ const s=mourningIllnessFixture();s.rng=1;E.endYear(s);advanceIllnessYear(s);assert.equal(h(E.knowledgeView(s),'ren').role,'Deceased');assert.equal(E.knowledgeView(s).grief,undefined);assert.ok(s.grief.acknowledged.hana.includes('ren'));assert.ok(s.grief.notices.hana.ren);valid(s);
+ const corrupt=[g=>g.version=2,g=>g.extra=true,g=>g.acknowledged.hana.push('ren'),g=>g.acknowledged.hana.push('unknown'),g=>g.acknowledged.hana.push('aki'),g=>g.acknowledged.unknown=[],g=>g.acknowledged.hana=null,g=>g.notices.hana.ren.year=s.year+1,g=>g.notices.hana.ren.receivedYear=0,g=>g.notices.hana.ren.source='unknown',g=>g.notices.hana.ren.extra=true,g=>g.notices.hana.aki=copy(g.notices.hana.ren)];
+ for(const change of corrupt){const bad=copy(s);change(bad.grief);const before=copy(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);}const bad=copy(s);bad.grief=null;assert.throws(()=>E.migrate(bad));
+ const pending=copy(s),seq=++pending.knowledge.sequence;pending.knowledge.reports.push({id:`private-grief-${seq}`,seq,eventYear:s.year,dispatchYear:s.year,arrivalYear:s.year+1,source:'hana',text:'Invalid private account.',patches:[{path:['grief'],present:true,value:copy(s.grief)}],entries:[],received:false});assert.throws(()=>E.migrate(pending),'private acknowledgements are never a ruler-report target');
+});
+
+test('courier death evidence is sealed source knowledge and malformed pending notices cannot replace a campaign',()=>{
+ const s=mourningIllnessFixture();s.rng=1;E.endYear(s);advanceIllnessYear(s);const payload=E.captureCharacterDispatch(s,'hana');assert.ok(payload.deaths.ren);assert.equal(E.validateCharacterDispatch(s,payload),true);const sealed=copy(payload);E.observeCharacterKnowledge(s,'hana');assert.deepEqual(payload,sealed);
+ const changes=[p=>p.deaths.ren.year=s.year+1,p=>p.deaths.ren=null,p=>p.deaths.ren.extra=true,p=>p.deaths.unknown=copy(p.deaths.ren),p=>p.deaths.aki=copy(p.deaths.ren),p=>p.deaths=[]];
+ for(const change of changes){const bad=copy(s),message={id:'grief-payload-fixture',recipient:'aki',source:'hana',eventYear:s.year,dispatchYear:s.year,arrivalYear:s.year+1,payload:copy(payload)};change(message.payload);bad.characterKnowledge.messages=[message];const before=copy(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);}
+});
+
+test('a distant bonded relative mourns only when their own immutable court courier arrives',()=>{
+ const s=E.fresh({fog:false,seed:614923});s.enemies=[];for(const r of s.rivals)r.truceUntil=1000;h(s,'aki').age=18;assert.equal(E.recruitArmy(s,'aki','willow-home'),true);Object.assign(army(s,'aki'),{x:9,y:2});E.startKnowledge(s);local(s,()=>{h(s,'aki').bonds.ren=50;h(s,'aki').stress=10;});assert.equal(E.resolveDeath(s,'ren','battle'),true);assert.equal(h(s,'aki').stress,10);E.syncCharacterMessages(s,{dispatch:true});const courier=s.characterKnowledge.messages.find(m=>m.recipient==='aki'&&m.payload.deaths?.ren);assert.ok(courier);assert.equal(courier.arrivalYear,2);const sealed=copy(courier.payload);valid(s);
+ const loaded=E.migrate(s);assert.equal(h(loaded,'aki').stress,10);assert.deepEqual(loaded.characterKnowledge.messages.find(m=>m.id===courier.id).payload,sealed);assert.equal(E.endYear(loaded),true);assert.equal(h(loaded,'aki').stress,19);assert.equal(loaded.grief.notices.aki.ren.year,1);assert.equal(loaded.grief.notices.aki.ren.receivedYear,2);const arrived=E.migrate(loaded);E.syncCharacterMessages(arrived);E.syncCharacterMessages(arrived);assert.equal(h(arrived,'aki').stress,19);valid(arrived);
 });

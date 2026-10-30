@@ -12,6 +12,7 @@ import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family
 import {battleDeathRisk, ruthless} from './mortality.mjs';
 export * from './mortality.mjs';
 import {activeIllness, validIllness, planIllnessCare} from './illness.mjs';
+import {ensureGrief} from './grief.mjs';
 export {activeIllness, illnessDeathRisk, illnessOutlook} from './illness.mjs';
 import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement, visitExplorationLandmark, enterExplorationRuin, explorationRuinChoice, explorationForecast } from './campaign.mjs';
 import {reconcileCards, ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
@@ -122,7 +123,7 @@ export function fresh(options={}) {
   for(const c of ownedCities(s))reveal(s,c,2);
   note(s,'Hana raises the Willow banner. Explore the valley, prepare an heir, and build a realm that outlives its ruler.','milestone');
   if(ruthless(s))note(s,'Ruthless mortality: defeat kills commanders; critical battle wounds can kill. Name an available adult successor before risking the ruler.','warning');
-  initializeCharacterKnowledge(s,{newCampaign:true});
+  ensureGrief(s);initializeCharacterKnowledge(s,{newCampaign:true});
   return s;
 }
 
@@ -417,7 +418,7 @@ function migrateState(old,knowledgeProjection) {
       const parties=contexts.flatMap(ex=>ex.party||[]);
       if(new Set(contexts.map(ex=>ex.armyId)).size!==contexts.length||new Set(contexts.map(ex=>ex.poiId)).size!==contexts.length||new Set(parties).size!==parties.length)throw new Error('Saved expeditions share an army, party member or ruin.');
     }
-    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});ensureAppointments(s,{validate:true});ensureKnowledge(s,{validate:true});ensureCharacterKnowledge(s,{validate:true});validateKnowledgeState(s,cached=>migrateState(cached,true));invalidateStewardship(s);
+    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});ensureAppointments(s,{validate:true});if(!knowledgeProjection)ensureGrief(s);ensureKnowledge(s,{validate:true});ensureCharacterKnowledge(s,{validate:true});validateKnowledgeState(s,cached=>migrateState(cached,true));invalidateStewardship(s);
     return s;
   }
   if(old.version!==1||!Array.isArray(old.people)||!old.army)throw new Error('Unsupported save version.');
@@ -425,7 +426,7 @@ function migrateState(old,knowledgeProjection) {
   s.people=old.people.map(p=>{const q={...p,attrs:{leadership:p.skill||3,martial:p.skill||3,stewardship:3,diplomacy:3},spouse:null,stress:0,injury:0,quirks:[],deeds:[],bonds:{},grievances:[],education:'leadership',ambition:p.trait==='Ambitious'?'Rule a town':'Serve the realm',promise:null};normalizePerson(q);return q;});
   if(!s.people.some(p=>p.id===s.ruler))throw new Error('The legacy save has no ruler.');
   s.armies[0].leaderId=s.ruler;s.armies[0].hp=clamp(Number(old.army.hp)||50);s.armies[0].ap=clamp(Number(old.army.ap)||0,0,s.settings.actions);
-  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.characterKnowledge;delete s.legacy;delete s.realm;delete s.stories;delete s.personalGoals;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureSuccession(s);ensureNotices(s);ensureCharacterKnowledge(s);return s;
+  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.characterKnowledge;delete s.grief;delete s.legacy;delete s.realm;delete s.stories;delete s.personalGoals;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureSuccession(s);ensureNotices(s);ensureGrief(s);ensureCharacterKnowledge(s);return s;
 }
 
 /** A direction spends court/escrow, never time. Delivery is handled by the schedule. */

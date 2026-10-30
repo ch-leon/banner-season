@@ -68,10 +68,11 @@ fields, even when stale. Legitimate delayed or out-of-order evidence stays loada
 | Seeded outcome, no rerolls, plan costs and bounded cooldown | Pure matched-seed tests; integration duplicate/upgrade/AP/gold/court checks |
 | Local autonomy and no remote care | All four role integration cases; remote menu/army rejection; paired-world browser and downloaded chronicle |
 | Causal reports, ordering, personal inheritance and reload | Whole-snapshot reports, pending/arrival reload, older-after-newer account, returning-heir knowledge |
+| Knowledge of death and grief | Stress changes only when each relative witnesses or receives the death; once-only mourning survives duplicate/out-of-order accounts, report pruning and reload; paired hidden deaths cannot change ruler illness or care eligibility |
 | Death/succession and old mortality | Prepared/unprepared/minor/absent heirs; remote death and cleanup; independent wound risk, battle-death identity and legacy nonfatal checks |
 | Save safety | Actual, memory, full-person, scalar/future patch corruption; browser import atomicity and Continue/reload |
 | Bounded simulations | 12 five-year declared mechanism traces, with every annual snapshot compared against a migrated copy |
-| Visible journey | Eleven desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
+| Visible journey | Twelve desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
 
 ```sh
 npm ci --ignore-scripts
@@ -111,3 +112,25 @@ A one-year rebellion pause can be followed by public reconciliation and new rest
 The rest decision now updates its own changed year, so expected recovery is the
 following transition; older early-rest snapshots remain valid. A public-action
 model/mobile regression covers this resumption without changing mortality rates.
+
+The second independent review at `0d58cf0` found a distinct information leak:
+the old immediate household-wide mourning stress could start ruler illness before
+a remote death report arrived. That head and the intervening rest-date correction
+`97e07d9` are superseded acceptance candidates. The replacement must preserve local
+witness reactions, apply grief only when each recipient learns the death, and
+retain once-only acknowledgement across reload and repeated accounts. A death
+received after the annual illness phase can affect the next transition; it must
+not retroactively create an illness warning for a completed phase. Independent
+re-review of the final exact replacement remains required.
+
+Grief uses private `grief.version: 1` bookkeeping. `acknowledged` holds each
+recipient's already-applied or legacy-suppressed death identities; `notices` holds
+only causally learned identities with observation year, source and receipt year.
+The private ledger never enters ruler projections or report patches. Existing
+immutable intelligence can carry optional identity-only `deaths` evidence, dated
+from sender knowledge. Legacy acknowledgements cannot supply that evidence. A
+related available recipient gains the existing 12 stress only on first witnessed
+or received knowledge, with no new RNG, resource reward or replay after pruning.
+Full-world campaigns without delayed knowledge retain their disclosed-world
+behavior. Invalid ledgers, notice dates or future courier identities reject an
+import atomically.

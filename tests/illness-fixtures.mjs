@@ -46,3 +46,11 @@ export function reconciledRestFixture(){
  E.observe(s,()=>Object.assign(E.person(s,'ren'),{stress:74,resentment:100,warned:true,warningYear:1}),{remote:false});
  E.endYear(s);resolveIllnessEvent(s);E.endYear(s);resolveIllnessEvent(s);return s;
 }
+
+// Independent grief/illness reproduction. Ren's actual remote outcome is not
+// known at court until its ordinary Year-5 report; Hana is near the warning
+// threshold so any premature grief also changes visible action eligibility.
+export function mourningIllnessFixture(){
+ const s=illnessFixture({personId:'ren',remote:true,stage:'ill'});resolveIllnessEvent(s);
+ E.observe(s,()=>{E.person(s,'hana').bonds.ren=50;E.person(s,'hana').stress=64;},{remote:false});return s;
+}
