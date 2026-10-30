@@ -1,7 +1,7 @@
 import {withExplorationTurn} from './exploration-authority.mjs';
 import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, appointExplorer, appointCampaign, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
 export * from './appointments.mjs';
-import {syncCharacterMessages, initializeCharacterKnowledge, ensureCharacterKnowledge, startKnowledge, ensureKnowledge, validateKnowledgeState, knowledgeView, beginObservation, endObservation, observe, witnessKnowledge, deliverReports, processAccounts, directionEstimate, personLocation, locallyKnown, characterKnowledgeView, observeExplorationEvidence, recordObservationEvidence} from './knowledge.mjs';
+import {syncCharacterMessages, initializeCharacterKnowledge, ensureCharacterKnowledge, startKnowledge, ensureKnowledge, validateKnowledgeState, knowledgeView, beginObservation, endObservation, observe, witnessKnowledge, deliverReports, processAccounts, directionEstimate, personLocation, remotePerson, locallyKnown, characterKnowledgeView, observeExplorationEvidence, recordObservationEvidence} from './knowledge.mjs';
 export * from './knowledge.mjs';
 const autonomous = new WeakSet();
 import {
@@ -11,6 +11,9 @@ import {
 import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family.mjs';
 import {battleDeathRisk, ruthless} from './mortality.mjs';
 export * from './mortality.mjs';
+import {activeIllness, validIllness, planIllnessCare} from './illness.mjs';
+import {ensureGrief} from './grief.mjs';
+export {activeIllness, illnessDeathRisk, illnessOutlook} from './illness.mjs';
 import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement, visitExplorationLandmark, enterExplorationRuin, explorationRuinChoice, explorationForecast } from './campaign.mjs';
 import {reconcileCards, ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
 import {ensureRealm, applyRealmYear, realmTownEffects, realmYearEffects} from './realm.mjs';
@@ -120,7 +123,7 @@ export function fresh(options={}) {
   for(const c of ownedCities(s))reveal(s,c,2);
   note(s,'Hana raises the Willow banner. Explore the valley, prepare an heir, and build a realm that outlives its ruler.','milestone');
   if(ruthless(s))note(s,'Ruthless mortality: defeat kills commanders; critical battle wounds can kill. Name an available adult successor before risking the ruler.','warning');
-  initializeCharacterKnowledge(s,{newCampaign:true});
+  ensureGrief(s);initializeCharacterKnowledge(s,{newCampaign:true});
   return s;
 }
 
@@ -320,8 +323,9 @@ export function scout(s,armyId=s.selectedArmy) {
   if(s.map.every(t=>distance(t,a)>4||known(s,t.x,t.y)))return false;a.ap-=2;reveal(s,a,4);note(s,`${person(s,a.leaderId).name} scouts the surrounding country, revealing four tiles in every direction.`,'scout');return true;
 }
 export function restArmy(s,armyId=s.selectedArmy) {
-  const a=armyById(s,armyId),p=a&&person(s,a.leaderId);if(!acting(s,a)||!nearHome(s,a)||a.ap<2||a.restedYear===s.year||s.expedition?.armyId===a.id||a.hp>=100&&!p.stress&&!p.injury)return false;
-  a.ap-=2;a.restedYear=s.year;a.hp=Math.min(100,a.hp+12);p.stress=clamp(p.stress-15);p.injury=Math.max(0,p.injury-1);s.traditions.care++;note(s,`${p.name} rests near a friendly town: strength recovers, stress and injuries ease.`,'recovery');return true;
+  const a=armyById(s,armyId),p=a&&person(s,a.leaderId);if(!acting(s,a)||!nearHome(s,a)||a.ap<2||a.restedYear===s.year||s.expedition?.armyId===a.id||a.hp>=100&&!p.stress&&!p.injury&&!activeIllness(p))return false;
+  if (activeIllness(p) && !autonomous.has(s) && remotePerson(s,p.id)) return false;
+  a.ap-=2;a.restedYear=s.year;a.hp=Math.min(100,a.hp+12);p.stress=clamp(p.stress-15);p.injury=Math.max(0,p.injury-1);s.traditions.care++;if(activeIllness(p))planIllnessCare(s,p,'rest');note(s,`${p.name} rests near a friendly town: strength recovers, stress and injuries ease.`,'recovery');return true;
 }
 
 function regroup(s,a) {
@@ -384,11 +388,14 @@ function migrateState(old,knowledgeProjection) {
     const positions=new Set();for(const t of s.map){if(!Number.isInteger(t.x)||!Number.isInteger(t.y)||t.x<0||t.x>=s.mapSize||t.y<0||t.y>=s.mapSize||positions.has(key(t))||!['plain','forest','mountain','water'].includes(t.terrain))throw new Error('Saved map tiles are invalid.');positions.add(key(t));t.road=Boolean(t.road);}
     if(s.explored.some(k=>!positions.has(k)))throw new Error('Saved exploration data is invalid.');
     const peopleIds=new Set();for(const p of s.people){if(typeof p.id!=='string'||peopleIds.has(p.id)||typeof p.name!=='string'||!Number.isFinite(p.age)||p.age<0||p.age>10000||!p.attrs)throw new Error('Saved character data is invalid.');peopleIds.add(p.id);for(const name of ['leadership','martial','stewardship','diplomacy'])if(!Number.isFinite(p.attrs[name])||p.attrs[name]<0||p.attrs[name]>100)throw new Error('Saved character attributes are invalid.');normalizePerson(p);for(const field of ['resentment','stress','injury'])if(!Number.isFinite(p[field])||p[field]<0||p[field]>100)throw new Error('Saved character condition is invalid.');}
+    for (const p of s.people) {
+      if(!validIllness(p.illness,s.year)||p.illness?.stage==='fatal'&&(p.role!=='Deceased'||p.deathCause!=='illness')||p.deathCause==='illness'&&p.illness?.stage!=='fatal')throw new Error('Saved illness record is invalid.');
+    }
     if(s.heir&&!peopleIds.has(s.heir))throw new Error('Saved heir is missing.');
     for(const p of s.people){
       if(p.deathLocation!==undefined&&(!p.deathLocation||!positions.has(key(p.deathLocation))||p.role!=='Deceased'))throw new Error('Saved death location is invalid.');
       if(p.diedYear!==undefined&&(p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death year is invalid.');
-      if(p.deathCause!==undefined&&(!['battle','expedition','wounds','age'].includes(p.deathCause)||p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death record is invalid.');
+      if(p.deathCause!==undefined&&(!['battle','expedition','wounds','age','illness'].includes(p.deathCause)||p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death record is invalid.');
     }
     if(s.campaign.defeated&&!s.campaign.ended)throw new Error('Saved defeat outcome is invalid.');
     validateAchievement(s);
@@ -411,7 +418,7 @@ function migrateState(old,knowledgeProjection) {
       const parties=contexts.flatMap(ex=>ex.party||[]);
       if(new Set(contexts.map(ex=>ex.armyId)).size!==contexts.length||new Set(contexts.map(ex=>ex.poiId)).size!==contexts.length||new Set(parties).size!==parties.length)throw new Error('Saved expeditions share an army, party member or ruin.');
     }
-    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});ensureAppointments(s,{validate:true});ensureKnowledge(s,{validate:true});ensureCharacterKnowledge(s,{validate:true});validateKnowledgeState(s,cached=>migrateState(cached,true));invalidateStewardship(s);
+    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});ensureAppointments(s,{validate:true,knowledgeProjection});if(!knowledgeProjection)ensureGrief(s);ensureKnowledge(s,{validate:true});ensureCharacterKnowledge(s,{validate:true,knowledgeProjection});validateKnowledgeState(s,cached=>migrateState(cached,true));invalidateStewardship(s);
     return s;
   }
   if(old.version!==1||!Array.isArray(old.people)||!old.army)throw new Error('Unsupported save version.');
@@ -419,7 +426,7 @@ function migrateState(old,knowledgeProjection) {
   s.people=old.people.map(p=>{const q={...p,attrs:{leadership:p.skill||3,martial:p.skill||3,stewardship:3,diplomacy:3},spouse:null,stress:0,injury:0,quirks:[],deeds:[],bonds:{},grievances:[],education:'leadership',ambition:p.trait==='Ambitious'?'Rule a town':'Serve the realm',promise:null};normalizePerson(q);return q;});
   if(!s.people.some(p=>p.id===s.ruler))throw new Error('The legacy save has no ruler.');
   s.armies[0].leaderId=s.ruler;s.armies[0].hp=clamp(Number(old.army.hp)||50);s.armies[0].ap=clamp(Number(old.army.ap)||0,0,s.settings.actions);
-  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.characterKnowledge;delete s.legacy;delete s.realm;delete s.stories;delete s.personalGoals;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureSuccession(s);ensureNotices(s);ensureCharacterKnowledge(s);return s;
+  s.log=(old.log||[]).map(e=>({year:e.year,text:e.text,type:'legacy'})).slice(0,70);note(s,'The household continues on a larger map. Family history, ages, heir and treasury have been preserved.','milestone');delete s.characterKnowledge;delete s.grief;delete s.legacy;delete s.realm;delete s.stories;delete s.personalGoals;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureSuccession(s);ensureNotices(s);ensureGrief(s);ensureCharacterKnowledge(s);return s;
 }
 
 /** A direction spends court/escrow, never time. Delivery is handled by the schedule. */

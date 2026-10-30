@@ -31,6 +31,7 @@
     "test:browser:common": "node tests/common-browser.mjs",
     "test:browser:governor": "node tests/governor-browser.mjs",
     "test:browser:exploration": "node tests/exploration-browser.mjs",
-    "test:browser:campaigners": "node tests/campaigners-browser.mjs"
+    "test:browser:campaigners": "node tests/campaigners-browser.mjs",
+    "test:browser:illness": "node tests/illness-browser.mjs"
   }
 }

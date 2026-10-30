@@ -1,3 +1,4 @@
+import {activeIllness} from './illness.mjs';
 import {distance, person} from './core.mjs';
 import {characterKnowledgeView, observeCharacterKnowledge} from './knowledge.mjs';
 
@@ -94,8 +95,8 @@ export function campaignerStep(s,a,army,hooks,services){
     }
     if(distance(army,threat)<=1&&enemyTown?.id!==a.cityId)return perform('wait','inability','A hostile force occupies an intervening nonfriendly town; campaign authority does not authorize conquering that town.');
   }
-  if((p.injury||0)>=2||(p.stress||0)>=80){
-    if(nearHome&&army.ap>=2&&army.restedYear!==s.year)return perform('rest','adaptation',`Seeks actual care for injury ${p.injury||0} and stress ${p.stress||0}.`,()=>hooks.rest?.(s,army));
+  if(activeIllness(p)||(p.injury||0)>=2||(p.stress||0)>=80){
+    if(nearHome&&army.ap>=2&&army.restedYear!==s.year)return perform('rest','adaptation',`Seeks local illness or wound care for injury ${p.injury||0} and stress ${p.stress||0}.`,()=>hooks.rest?.(s,army));
     if(!nearHome)return travel(homes.map(c=>toward(c)).find(Boolean),'retreat','Withdraws toward a personally known friendly town for wound care.');
     return perform('wait','inability','Needs care, but no further rest action is available this year.');
   }

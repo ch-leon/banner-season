@@ -1,3 +1,4 @@
+import {activeIllness} from './illness.mjs';
 import {distance, person} from './core.mjs';
 import {characterKnowledgeView, observeCharacterKnowledge} from './knowledge.mjs';
 
@@ -89,7 +90,7 @@ export function explorerStep(s,a,army,hooks,services) {
     if(a.expeditionReturn)reasons.push('a revised direction requires a safe return');
     if(a.status!=='active')reasons.push(`${a.status} direction takes priority`);
     if(threat)reasons.push('a hostile force is personally observed outside');
-    if((p.injury||0)>0||(p.stress||0)>=80)reasons.push(`personal condition is injury ${p.injury||0}, stress ${p.stress||0}`);
+    if(activeIllness(p)||(p.injury||0)>0||(p.stress||0)>=80)reasons.push(`personal condition is injury ${p.injury||0}, stress ${p.stress||0}`);
     if(a.funds<5)reasons.push('less than 5 gold remains in spending authority');
     if(army.ap<=1)reasons.push('the final action is reserved for return');
     if(ex.depth>=limit)reasons.push(`${a.risk} risk and ${p.trait||'Steadfast'} judgement limit this expedition to depth ${limit}`);
@@ -116,8 +117,8 @@ export function explorerStep(s,a,army,hooks,services) {
     if(distance(threat,army)<=1&&army.ap>=2)return perform('defend','adaptation',`Fights only in immediate local self-defence. ${reason}`,()=>hooks.battle?.(s,army,threat));
     return perform('wait','adaptation','Watches a locally observed hostile force without pursuing or campaigning against it.');
   }
-  if((p.injury||0)>=2||(p.stress||0)>=80) {
-    if(nearHome&&army.ap>=2&&army.restedYear!==s.year)return perform('rest','adaptation',`Seeks actual care: injury ${p.injury||0}, stress ${p.stress||0}.`,()=>hooks.rest?.(s,army));
+  if(activeIllness(p)||(p.injury||0)>=2||(p.stress||0)>=80) {
+    if(nearHome&&army.ap>=2&&army.restedYear!==s.year)return perform('rest','adaptation',`Seeks local illness or wound care: injury ${p.injury||0}, stress ${p.stress||0}.`,()=>hooks.rest?.(s,army));
     if(!nearHome)return travel(homes.map(c=>nearestRoute(paths,c,true)).find(Boolean),'retreat','Returns toward a personally known friendly supply town for wound care.');
     return perform('wait','inability','Serious wounds need care, but no further rest action is available this year.');
   }
@@ -134,7 +135,7 @@ export function explorerStep(s,a,army,hooks,services) {
       if(a.funds<5||army.ap<2)return perform('wait','inability','A known discovery needs 5 gold of guide authority and 2 AP; resources are currently insufficient.');
       if(poi.type==='ruin') {
         if(army.ap<4)return perform('wait','inability','Entering costs 2 AP, a first chamber costs 1, and 1 AP must remain for safe return.');
-        if((p.injury||0)>0||(p.stress||0)>=80)return perform('wait','adaptation','Declines ruin entry while wounded or under severe stress.');
+        if(activeIllness(p)||(p.injury||0)>0||(p.stress||0)>=80)return perform('wait','adaptation','Declines ruin entry while wounded or under severe stress.');
         if(p.resentment>=70&&(p.bonds?.[s.ruler]||0)<0&&a.risk==='bold')return perform('wait','refusal',`Refuses optional bold ruin danger: resentment ${p.resentment}, ruler bond ${p.bonds[s.ruler]}; surveying remains possible after revised direction.`);
         return perform('enter','progress',`Enters personally known ${poi.name||poi.id} with only the commander; ${a.risk} risk permits depth ${explorationDepthLimit(s,a)} and reserves a return action.`,()=>hooks.enterRuin?.(s,a,poi),5);
       }

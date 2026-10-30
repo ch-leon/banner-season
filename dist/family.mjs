@@ -1,7 +1,9 @@
-import {witnessKnowledge,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
+import {witnessKnowledge,witnessDeath,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
+import {ensureGrief} from './grief.mjs';
 import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerson,appointmentFor} from './appointments.mjs';
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
+import {activeIllness, advanceIllness, planIllnessCare} from './illness.mjs';
 import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
 import {
   clamp, rnd, uid, note, person, ruler, living, ownedCities,
@@ -21,6 +23,10 @@ const COSTS = {
   educate: [1, 0], assignRole: [1, 0], promise: [1, 0], marry: [1, 20],
   transferHeirloom: [1, 0], memorial: [1, 20]
 };
+
+function newIllnessPlan(s,p,activity) {
+  return activeIllness(p) && s.year < p.illness.resolveYear && (activity==='care' && p.illness.plan!=='care' || activity==='rest' && p.illness.plan==='none');
+}
 
 function available(p) {
   return !!p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled;
@@ -108,7 +114,7 @@ export function familyActionInfo(s, action, id = null, arg = null) {
   if (!canPlay(s)) return deny('This campaign has ended. Continue the dynasty to act again.');
   if (!r || r.role === 'Deceased') return deny('The household has no living ruler.');
   if (action === 'resolveClaim') info.cost.gold = arg === 'pardon' ? 20 : arg === 'grant' ? 30 : 0;
-  if (action === 'recover') info.cost.gold = arg === 'festival' ? 12 : arg === 'training' ? 8 : 0;
+  if (action === 'recover') info.cost.gold = arg === 'festival' || arg === 'care' ? 12 : arg === 'training' ? 8 : 0;
 
   if (!['birth', 'succeed', 'transferHeirloom', 'memorial', 'resolveClaim'].includes(action)) {
     if (!available(p)) return deny('Choose a living member of the household.');
@@ -217,12 +223,24 @@ export function familyActionInfo(s, action, id = null, arg = null) {
       info.reason = '20 gold + 1 court decision. A spouse joins the family, relations improve and a three-year truce begins.';
       break;
     case 'recover':
-      info.label = arg === 'festival' ? 'Attend a festival' : arg === 'training' ? 'Train together' : 'Rest and recover';
-      if (!['rest', 'festival', 'training'].includes(arg || 'rest')) return deny('Choose rest, a festival or training.');
+      info.label = arg === 'care' ? 'Arrange illness care' : arg === 'festival' ? 'Attend a festival' : arg === 'training' ? 'Train together' : 'Rest and recover';
+      if (!['rest', 'care', 'festival', 'training'].includes(arg || 'rest')) return deny('Choose rest, illness care, a festival or training.');
+      if (arg === 'care' && !activeIllness(p)) return deny('Illness care requires a current illness warning.');
+      const illnessPlan = newIllnessPlan(s,p,arg || 'rest');
+      if (arg === 'care' && !illnessPlan) return deny('This illness care plan is already recorded or its outcome is due.');
+      if (illnessPlan) {
+        if (appointmentForPerson(s,p.id)) return deny('Recall this appointed relative for personal court care; their local rest uses their own actions.');
+        const army = leading(s,p.id);
+        info.cost.ap = army ? 2 : 0;
+        if (army && (army.ap < 2 || s.expedition?.armyId === army.id)) return deny('Illness rest or care needs 2 available army AP and return from any expedition.');
+      }
+      if (arg === 'training' && activeIllness(p)) return deny('Rest or seek care before training while ill.');
       if (arg === 'training' && p.age < 12) return deny('Formal training begins at age 12.');
       if (arg === 'training' && p.injury > 0) return deny('Recover from injury before training.');
-      if ((arg || 'rest') === 'rest' && p.stress === 0 && p.injury === 0) return deny(`${p.name} is already rested and healthy.`);
-      info.reason = arg === 'festival' ? '12 gold + 1 court decision. Ease household stress and strengthen family bonds.'
+      if ((arg || 'rest') === 'rest' && p.stress === 0 && p.injury === 0 && !illnessPlan) return deny(`${p.name} is already rested and healthy.`);
+      info.reason = arg === 'care' ? `12 gold + 1 court decision${leading(s,p.id) ? ' + 2 army AP' : ''}. Arrange illness care and recovery at the next transition; illness fatal risk becomes 0%.`
+        : illnessPlan && (arg || 'rest') === 'rest' ? `1 court decision${leading(s,p.id) ? ' + 2 army AP' : ''}. Rest prevents exposed illness, or reduces established illness fatal risk to ${ruthless(s) ? 5 : 0}%.`
+        : arg === 'festival' ? '12 gold + 1 court decision. Ease household stress and strengthen family bonds.'
         : arg === 'training' ? '8 gold + 1 court decision. Improve the chosen attribute and gain confidence.'
         : '1 court decision. Reduce stress by 25 and injury recovery time by two years.';
       break;
@@ -469,7 +487,14 @@ export function marry(s, id, alliance = 'cedar') {
 export function recover(s, id, activity = 'rest') {
   if (!pay(s, 'recover', id, activity)) return false;
   const p = person(s, id);
-  if (activity === 'festival') {
+  if (newIllnessPlan(s,p,activity)) {
+    const army = leading(s,id); if (army) army.ap -= 2;
+    planIllnessCare(s,p,activity);
+  }
+  if (activity === 'care') {
+    p.stress = clamp(p.stress - 10); s.traditions.care++;
+    note(s, `${p.name} receives illness care for 12 gold, one court decision${leading(s,id) ? ' and 2 army AP' : ''}. Recovery is expected at the next transition; illness fatal risk is now 0%.`, 'recovery');
+  } else if (activity === 'festival') {
     for (const member of living(s).filter(p=>available(p)&&!remotePerson(s,p.id))) {
       member.stress = clamp(member.stress - 15);
       member.resentment = clamp(member.resentment - 5);
@@ -537,6 +562,8 @@ export function succeed(s, forced = false) {
   if (!canPlay(s) || !readyForRule(s, heir)) return false;
   const old = ruler(s);
   if (!old || old.id === heir.id) return false;
+  ensureGrief(s);
+  const alreadyDead=old.role==='Deceased',oldLocation=personLocation(s,old.id);
   const successionObservation=beginObservation(s,{remote:false});
   try{
   if (!forced && !pay(s, 'succeed')) return false;
@@ -584,21 +611,12 @@ export function succeed(s, forced = false) {
   for (const item of s.heirlooms || []) if (item.holderId === old.id) moveHeirloom(s, item, heir, `on succeeding ${old.name}`);
   s.milestones.push({year: s.year, generation: s.generation, text: `${heir.name} succeeded ${old.name}.`});
   deed(heir, `Became ruler in year ${s.year}`);
-  if (forced) mourn(s, old);
   recordStewardshipSuccession(s, stewardshipBefore);
   note(s, `${heir.name} inherits the banner. ${forced ? `${old.name} is remembered.` : `${old.name} stays as a mentor.`} Generation ${s.generation} begins.`, 'succession');
   inheritRulerKnowledge(s,heir.id);
   witnessKnowledge(s);
   return true;
-  }finally{endObservation(s,successionObservation);}
-}
-
-function mourn(s, deceased) {
-  for (const p of living(s).filter(available)) {
-    if (p.parent === deceased.id || p.spouse === deceased.id || (p.bonds[deceased.id] || 0) >= 30) {
-      p.stress = clamp(p.stress + 12);
-    }
-  }
+  }finally{endObservation(s,successionObservation);if(forced&&!alreadyDead&&old.role==='Deceased')witnessDeath(s,old.id,oldLocation);}
 }
 
 function removeDeadCommand(s, deceased) {
@@ -607,7 +625,8 @@ function removeDeadCommand(s, deceased) {
   if (!army) return;
   if(appointmentFor(s,army.id)){s.armies=s.armies.filter(a=>a.id!==army.id);if(s.selectedArmy===army.id)s.selectedArmy=s.armies.find(a=>a.leaderId===s.ruler)?.id||null;note(s,`${deceased.name}’s surviving soldiers disperse locally; no replacement commander is teleported to the post.`,'family');return;}
   const replacement = living(s).find(p => available(p) && p.age >= 18 && !away(s, p)
-    && !leading(s, p.id) && !onExpedition(s, p.id) && ['Child', 'Commander'].includes(p.role));
+    && !leading(s, p.id) && !onExpedition(s, p.id) && ['Child', 'Commander'].includes(p.role)
+    && personLocation(s,p.id) && distance(personLocation(s,p.id),army)<=1);
   if (replacement) {
     replacement.role = 'Commander';
     army.leaderId = replacement.id;
@@ -615,18 +634,24 @@ function removeDeadCommand(s, deceased) {
   } else {
     s.armies = s.armies.filter(a => a.id !== army.id);
     if (s.selectedArmy === army.id) s.selectedArmy = s.armies[0]?.id || null;
-    note(s, `${deceased.name}’s soldiers return home; no adult commander is available.`, 'family');
+    note(s, `${deceased.name}’s soldiers disperse locally; no adult commander is physically available at the post.`, 'family');
   }
 }
 
 /** One death path for combat, expeditions, wounds and old age. No fallback heir. */
 export function resolveDeath(s,id,cause){
-  const observation=beginObservation(s,{source:id,location:personLocation(s,id),remote:id===s.ruler?false:null});
-  try{return resolveDeathInternal(s,id,cause);}finally{endObservation(s,observation,'A death and its consequences are reported.');}
+  ensureGrief(s);
+  const wasAlive=person(s,id)?.role!=='Deceased',location=personLocation(s,id);
+  const observation=beginObservation(s,{source:id,location,remote:id===s.ruler?false:null});
+  let result;
+  try{result=resolveDeathInternal(s,id,cause);}finally{endObservation(s,observation,'A death and its consequences are reported.');}
+  if(result&&wasAlive)witnessDeath(s,id,location);
+  return result;
 }
 function resolveDeathInternal(s, id, cause) {
   const p = person(s, id);
-  if (!canPlay(s) || !p || p.role === 'Deceased' || !['battle', 'expedition', 'wounds', 'age'].includes(cause)) return false;
+  if (!canPlay(s) || !p || p.role === 'Deceased' || !['battle', 'expedition', 'wounds', 'age', 'illness'].includes(cause)) return false;
+  if (cause === 'illness' && !activeIllness(p)) return false;
   // A fatal expedition ends immediately; survivors return without its unbanked loot.
   if (s.expedition && (s.expedition.party?.includes(id) || s.expedition.armyId === leading(s, id)?.id)) {
     s.expedition = null;
@@ -635,21 +660,22 @@ function resolveDeathInternal(s, id, cause) {
   if (p.role === 'Rebel' && !p.exiled) dismissRebellion(s, p);
   const deathLocation=personLocation(s,id);if(deathLocation)p.deathLocation={x:deathLocation.x,y:deathLocation.y};
   p.role = 'Deceased'; p.diedYear = s.year; p.deathCause = cause;
+  if (cause === 'illness') p.illness = {...p.illness, stage:'fatal', changedYear:s.year};
   const responsibility=appointmentForPerson(s,id);
   if(responsibility?.kind==='govern')endUnavailableCommand(s,responsibility);
   if (s.event?.target === id) s.event = null;
-  const description = {battle:'is killed in battle',expedition:'dies in the ruins',wounds:'dies from untreated wounds',age:`dies at age ${p.age}`}[cause];
+  const description = {battle:'is killed in battle',expedition:'dies in the ruins',wounds:'dies from untreated wounds',illness:'dies after the warned illness',age:`dies at age ${p.age}`}[cause];
   note(s, `${p.name} ${description}. Death is permanent.`, 'death');
   if (id === s.ruler) {
     if (succeed(s, true)) return true;
-    mourn(s, p); removeDeadCommand(s, p);
+    removeDeadCommand(s, p);
     s.campaign.ended = true; s.campaign.defeated = true;
     s.event = null;
     s.campaign.reason = `${p.name} died without an available adult designated successor. The dynasty ends.`;
     note(s, s.campaign.reason, 'ending');
     return true;
   }
-  mourn(s, p); removeDeadCommand(s, p);
+  removeDeadCommand(s, p);
   if(['explore','campaign'].includes(responsibility?.kind))endUnavailableCommand(s,responsibility);
   for (const item of s.heirlooms || []) if (item.holderId === id) moveHeirloom(s, item, ruler(s), `in memory of ${p.name}`);
   if (s.heir === id) { s.heir = null; note(s, 'Your designated successor has died. Name another before risking the ruler.', 'warning'); }
@@ -701,21 +727,40 @@ function fulfilledAmbition(p) {
 export function yearFamily(s) {
   if (!canPlay(s)) return;
   const oldRulerId = s.ruler;
+  const initialGeneration = s.generation;
+  // Aging and coming-of-age happen at this transition before illness resolves,
+  // matching the existing adult succession threshold. Observe each actual place;
+  // resolve the ruler last, before passive healing, and stop on succession.
+  for (const p of [...living(s)].sort((a,b)=>Number(a.id===oldRulerId)-Number(b.id===oldRulerId))) {
+    const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});
+    try {
+      normalizePerson(p);
+      p.age++;
+      if (p.age === 16) note(s, `${p.name} turns 16 and can now be named heir.`, 'family');
+      if (p.age === 18) {
+        grow(p, p.education);
+        if (!p.quirks.includes('Coming of age')) p.quirks.push('Coming of age');
+        note(s, `${p.name} comes of age. Adult appointments and marriage are now possible.`, 'family');
+      }
+      if (p.age >= 6 && p.age < 18 && p.age % 3 === 0) grow(p, p.education);
+      const prior = p.illness && structuredClone(p.illness);
+      const outcome = advanceIllness(s,p,{stressAtTransition:p.stress});
+      if (outcome.death) {
+        // No intermediate fatal/living report: the nested common death event
+        // seals the terminal illness and person lifecycle together.
+        p.illness = prior;
+        resolveDeath(s,p.id,'illness');
+      }
+    } finally {endObservation(s,observation,'Annual age and dated illness account.');}
+    if (!canPlay(s) || s.ruler!==oldRulerId || s.generation!==initialGeneration) return;
+  }
   const wounds = living(s).map(p => ({id:p.id, risk:woundDeathRisk(s, p)}));
   for (const p of living(s)) {
     const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});
     try{
     normalizePerson(p);
-    p.age++;
     if (p.injury > 0 && !onExpedition(s, p.id)) p.injury--;
     if (!onExpedition(s, p.id)) p.stress = clamp(p.stress - (p.role === 'Mentor' ? 8 : 3));
-    if (p.age === 16) note(s, `${p.name} turns 16 and can now be named heir.`, 'family');
-    if (p.age === 18) {
-      grow(p, p.education);
-      if (!p.quirks.includes('Coming of age')) p.quirks.push('Coming of age');
-      note(s, `${p.name} comes of age. Adult appointments and marriage are now possible.`, 'family');
-    }
-    if (p.age >= 6 && p.age < 18 && p.age % 3 === 0) grow(p, p.education);
     if (!available(p)) continue;
     if (p.role === 'Governor'&&!appointmentForPerson(s,p.id)) {
       const city = occupiedOffice(s, p);

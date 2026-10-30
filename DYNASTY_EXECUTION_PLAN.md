@@ -34,15 +34,23 @@ checks, all 15 browser suites (156 journeys), and 60 seeded runs with 704 valida
 snapshots. Readiness CI `40949258698` and post-merge CI `40951042188` passed all
 four jobs. The merge preserved the exact independently reviewed tree and branch.
 
-Checkpoint 3b, autonomous military campaigning, is implemented for review on
-`codex/dynasty-campaign` from that main. See `QA-CAMPAIGNERS.md` for mechanics,
-provisional numbers, acceptance coverage and remaining gates. All four bounded
-responsibility types are now implemented; final integrated F1/F2 acceptance is
-still required before claiming those phases complete. F0.9 illness is the next
-scheduled slice, followed by political violence and F3–F6. Push and draft PR are
-authorized; this candidate requires fresh CI and parent-managed independent
-acceptance before merge. No deployment, formal approval or settings changes are
-authorized.
+Checkpoint 3b, autonomous military campaigning, merged through PR #6 into
+verified main `b522e6f8694aa5d98536ba0f0023c75acb9253da`. Independent acceptance
+covered exact head `b793d1a25198cb286a124c8b0b8f3062e5034c84`: 493 model checks,
+79 syntax checks and all 16 browser suites (165 journeys), including all earlier
+role and knowledge regressions. Two concurrent reviewer browser runs timed out
+and passed unchanged when rerun alone; this qualification remains evidence.
+Readiness CI `40964005425` and post-merge CI `40965603487` passed all four jobs.
+Main's tree exactly matched the reviewed tree; the feature branch was preserved.
+All four bounded responsibility types are independently accepted and merged.
+Remaining human, absent-successor policy and broader roadmap gates are separate.
+
+Checkpoint 4, signalled illness (first half of F0.9), is implemented for review on
+`codex/dynasty-illness` from that main. See `QA-ILLNESS.md` for the warning, care,
+progression, causal reporting and provisional numerical contract. Political
+violence remains the following separate checkpoint, then F3–F6. Push/draft PR are
+authorized; each candidate still needs exact-head CI and separate independent
+acceptance before merge. No deployment, formal approval or settings changes.
 
 ## Sequence and review gates
 
@@ -160,6 +168,6 @@ danger requirement, then reviewed with concrete playable evidence.
   Re-run impacted checks after fixes; do not apply earlier broad-suite results to
   changed runtime code. No remote CI is claimed without an actual remote run.
 
-The current runtime action is checkpoint 3b military campaigning; common infrastructure, governance and exploration are merged. The next technical slice after integrated F1/F2 acceptance is F0.9 illness. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
+The current runtime action is checkpoint 4 signalled illness. Common infrastructure, governance, exploration and military campaigning are merged and independently accepted. Political violence is next; F0.9 remains incomplete until both separate dangers pass their gates. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
 This plan keeps all later roadmap work scheduled; it does not replace execution
 or authorize crossing the explicitly pending human/design/review gates.

@@ -6,9 +6,22 @@ First-slice implementation branch: `codex/dynasty-defence-knowledge` (merged).
 Common infrastructure: PR #3 merged at `c5d36a37129101d4a351cf508353125170865410`.
 Governor: PR #4 merged at `db4f12bd47933ec1255d3cf8e7447eb31ba2dac8`.
 Exploration: PR #5 merged at `6c75ec1580930333b0e1f1a91faa9c5328c1dc12`.
-Current checkpoint 3b branch: `codex/dynasty-campaign`.
+Military campaigning: PR #6 merged at `b522e6f8694aa5d98536ba0f0023c75acb9253da`.
+Current checkpoint 4 branch: `codex/dynasty-illness`.
 
-## Delivery boundaries
+## Current technical status — 29 October 2026
+
+All four bounded role types and the common causal knowledge/lifecycle system are
+independently accepted and merged. Campaign PR #6 reviewed `b793d1a`, merged
+`b522e6f`, and passed fresh readiness `40964005425` plus post-merge `40965603487`.
+Its 493 model / 79 syntax / 165 browser-journey coverage includes all prior roles.
+Two concurrent reviewer browser runs timed out and passed unchanged in isolation.
+The following first-slice tracker and decisions are historical; later checkpoint
+contracts and `DYNASTY_EXECUTION_PLAN.md` describe current scope. Illness is the
+current review candidate, not an independently accepted phase. F0.8/F0.10,
+political violence and later human/design gates remain open.
+
+## Historical first-slice delivery boundaries
 
 This checkpoint implements the first F1/F2 slice: appoint an existing adult
 relative's banner to defend one town, let them act, and receive dated accounts.
@@ -30,7 +43,7 @@ high for UI and browser journeys. Neither implementation session substitutes for
 the parent-managed independent verification session. No paid API/model service
 was invoked by the application; the game remains self-contained static code.
 
-## Phase tracker
+## Historical first-slice phase tracker
 
 | Phase/task | This checkpoint | Acceptance still required |
 | --- | --- | --- |
@@ -378,3 +391,76 @@ refund a failed prepaid assault, preserve unknown politics, and reject malformed
 expiry/boolean imports and future report values atomically. Model parameter cases
 and the actual mobile wait/reload journey cover this gate. No independent verdict
 is claimed for either candidate by the implementation session.
+
+
+## Checkpoint 4 signalled illness contract — 29 October 2026
+
+Military campaigning is independently accepted and merged through PR #6 at
+`b522e6f`. This candidate implements the illness half of F0.9 only. Political
+violence, regency, calendar redesign and later household goals are not included.
+
+| Requirement | Implementation and evidence |
+| --- | --- |
+| Signalled risk and counterplay | Stress-triggered exposure, full warning year, illness decision year, then bounded seeded resolution; explicit dated numeric forecasts and care/rest controls |
+| Actual costs and authority | 12 gold/one court for care, one court for a new illness rest plan, 2 existing army AP for commanders arranging a plan; ordinary wound/stress rest keeps its original cost; autonomous role recovery uses 2 actual local AP; atomic unavailable/remote/duplicate rejection |
+| Knowledge and factual accounts | One sealed health snapshot with original dates, local witness or existing couriers; paired worlds, stale exposure before receipt, out-of-order accounts and remembered successor evidence |
+| Persistence and corruption | Optional additive illness record; no live reconstruction; actual/memory/future malformed values rejected; nested health patches forbidden; atomic browser import preservation and reload at every stage |
+| Mortality and succession | Common atomic death, physically present adult inheritance or permanent defeat, no minor rescue; annual pause before income/AP refresh; no teleported replacement commander |
+| Existing rules | Legacy survival nonfatal; enemy difficulty independent; independent wound/battle/age/ruin rules remain; healthy peaceful people have no arbitrary annual death roll |
+| Visible evidence | Fourteen desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
+
+Pure domain tests cover matched seeds, forecasts, validation, cooldown and retry
+invariants. Integration tests cover costs, all four roles, personal inheritance,
+reports, authority, corrupt saves and 12 five-year reload-equivalent traces.
+`QA-ILLNESS.md` records the complete provisional numeric contract, commands,
+fixture disclosures and independent/human gates. Passing implementation tests
+cannot establish independent acceptance or enjoyable balance.
+
+Independent review of initial illness head `c827257` failed for a P2 stale
+forecast: outcome-year exposure still described future care, and early paid care
+needed its own earlier presentation deadline. Replacement coverage requires
+absolute event years, unconfirmed state at equality, care/rest onset+1 recovery,
+paired hidden outcomes and unchanged actual due-year mortality. The intervening
+implementation corrections also preserve wound recovery after a care plan and
+the existing 17→18 inheritance threshold. Only the final replacement head is a
+valid target for the next independent review.
+
+A one-year rebellion pause can be followed by public reconciliation and new rest.
+The rest decision now updates its own changed year, so expected recovery is the
+following transition; older early-rest snapshots remain valid. A public-action
+model/mobile regression covers this resumption without changing mortality rates.
+
+The subsequent independent review at `0d58cf0` found that immediate mourning could
+change ruler stress and illness before a remote death report. Both that head and
+the intervening rest-date correction `97e07d9` are superseded for acceptance. The
+replacement gate includes recipient-specific witnessed/received grief, persistent
+once-only application through duplicate/out-of-order accounts and reload, and
+paired-world ruler illness/action eligibility before receipt. Local witnesses
+still react immediately; late-year receipt must not rerun a completed illness
+phase. No independent PASS or merge is claimed for these replacement changes.
+
+The third independent illness review at `446251e` closed prior grief/forecast
+findings but found a successor-personal death versus court-projection mismatch.
+A valid outgoing governor direction then made the save unloadable. That head is
+superseded; the next gate includes causal lifecycle promotion on accession,
+strict actual/stale-projection validation separation, all-role direction/reload
+coverage and the mobile autosave journey. Minimal legacy evidence must preserve
+unknown dates/causes; no live distant cache reconstruction is allowed.
+
+The accession replacement passes local 563 model/integration, 85 syntax and
+17 browser suites / 178 journeys, including the 13-journey illness suite. This is
+implementation evidence; exact-head CI and independent re-review are still
+required. Human balance, physical-device and generational gates remain open.
+
+The fourth independent illness review at `1d763031` found that an admitted
+cause-only partial memory could produce a complete death record without its
+required date. That head is superseded. The replacement gate requires closure
+across all admitted lifecycle field combinations and causal interleavings, while
+retaining unknown dates and original partial evidence. The independent finding
+was a declared import fixture; its UI impact was not independently verified.
+
+The partial-lifecycle replacement passes local 566 model checks, 85 syntax checks
+and 17 browser suites /179 journeys, including 73 targeted checks and 14 illness
+journeys. The 192-combination matrix yields 152 admitted roundtrips and 40 atomic
+rejections; six dependency interleavings retain causal ordering. The new mobile
+check uses a declared partial-memory fixture. Independent acceptance remains open.
