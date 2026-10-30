@@ -12,6 +12,8 @@ import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family
 import {battleDeathRisk, ruthless} from './mortality.mjs';
 export * from './mortality.mjs';
 import {activeIllness, validIllness, planIllnessCare} from './illness.mjs';
+import {validPoliticalThreat} from './political-threat.mjs';
+export {activePoliticalThreat, politicalThreatOutlook, politicalThreatRisk} from './political-threat.mjs';
 import {ensureGrief} from './grief.mjs';
 export {activeIllness, illnessDeathRisk, illnessOutlook} from './illness.mjs';
 import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement, visitExplorationLandmark, enterExplorationRuin, explorationRuinChoice, explorationForecast } from './campaign.mjs';
@@ -41,13 +43,14 @@ const MIXES = {
   horse: {spear: 15, bow: 15, horse: 70}
 };
 const key = p => `${p.x},${p.y}`;
-const armyById = (s, id = s.selectedArmy) => s.armies.find(a => a.id === id);
+const selectedArmyId = s => knowledgeView(s).selectedArmy;
+const armyById = (s, id = selectedArmyId(s)) => s.armies.find(a => a.id === id);
 const settingsDefaults = {scenario:'valley', difficulty:'standard', ambition:'legacy', actions:8, lifespan:72, fog:true,mapSize:SIZE,mortality:'ruthless'};
 const enemyAt = (s,x,y) => s.enemies.find(e => e.hp > 0 && e.x === x && e.y === y);
 const ownedAt = (s,x,y,except) => s.armies.find(a => a.id !== except && a.hp > 0 && a.x === x && a.y === y);
 const nearHome = (s,a) => ownedCities(s).find(c => distance(c,a) <= 1);
 const safeTile = (s,p,armyId) => !isBlocked(s,p.x,p.y) && !enemyAt(s,p.x,p.y) && !ownedAt(s,p.x,p.y,armyId);
-const acting = (s,a) => canPlay(s) && a && (!appointmentFor(s,a.id)||autonomous.has(s)) && a.hp > 0 && person(s,a.leaderId) && person(s,a.leaderId).role !== 'Deceased' && person(s,a.leaderId).role !== 'Rebel' && !(person(s,a.leaderId).awayUntil >= s.year) && !s.expedition?.party?.includes(a.leaderId);
+const acting = (s,a) => canPlay(s) && a && (!appointmentFor(s,a.id)||autonomous.has(s)) && a.hp > 0 && person(s,a.leaderId) && !['Deceased','Rebel','Exiled'].includes(person(s,a.leaderId).role) && !(person(s,a.leaderId).awayUntil >= s.year) && !s.expedition?.party?.includes(a.leaderId);
 
 function reveal(s,a,radius=2) {
   if(appointmentFor(s,a.id)&&!locallyKnown(s,a))return;
@@ -128,14 +131,14 @@ export function fresh(options={}) {
 }
 
 export function terrain(s,x,y) { return tile(s,x,y)?.terrain || 'water'; }
-export function tileCost(s,x,y,armyId=s.selectedArmy) { const t=tile(s,x,y),leaderId=armyById(s,armyId)?.leaderId||null;return t?.terrain==='forest'&&!t.road?Math.max(1,2-cardModifiers(s,leaderId).forestDiscount):1; }
+export function tileCost(s,x,y,armyId=selectedArmyId(s)) { const t=tile(s,x,y),leaderId=armyById(s,armyId)?.leaderId||null;return t?.terrain==='forest'&&!t.road?Math.max(1,2-cardModifiers(s,leaderId).forestDiscount):1; }
 function hostileTarget(s,x,y) {
   const e=enemyAt(s,x,y);if(e)return {enemy:e,peace:atPeace(s,e.faction)};
   const c=atCity(s,x,y);if(c&&c.owner!=='you')return {city:c,peace:atPeace(s,c.owner)};
   return null;
 }
-export function actionCost(s,x,y,armyId=s.selectedArmy) { return hostileTarget(s,x,y)?2:tileCost(s,x,y,armyId); }
-export function legal(s,x,y,armyId=s.selectedArmy) {
+export function actionCost(s,x,y,armyId=selectedArmyId(s)) { return hostileTarget(s,x,y)?2:tileCost(s,x,y,armyId); }
+export function legal(s,x,y,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);
   return Boolean(acting(s,a)&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<mapSize(s)&&y<mapSize(s)&&distance(a,{x,y})===1&&!isBlocked(s,x,y)&&!ownedAt(s,x,y,a.id)&&!hostileTarget(s,x,y)?.peace&&a.ap>=actionCost(s,x,y,armyId)&&!(s.expedition?.armyId===a.id));
 }
@@ -158,12 +161,12 @@ function search(s,a,target=null,limit=Infinity,forEnemy=false) {
   const path=[];let p={...target};while(key(p)!==key(a)){const parent=prev.get(key(p));if(!parent)return [];path.unshift({...p,cost:parent.step});p={x:parent.x,y:parent.y};}
   return path;
 }
-export function pathTo(s,x,y,armyId=s.selectedArmy) {
+export function pathTo(s,x,y,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);if(!acting(s,a)||isBlocked(s,x,y)||ownedAt(s,x,y,a.id)||(!known(s,x,y)&&distance(a,{x,y})>1))return [];
   if(hostileTarget(s,x,y)&&distance(a,{x,y})>1)return [];
   return search(s,a,{x,y},a.ap);
 }
-export function reachable(s,armyId=s.selectedArmy) {
+export function reachable(s,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);if(!acting(s,a)||s.expedition?.armyId===a.id)return [];
   const {best}=search(s,a,null,a.ap);const out=[];
   for(const [k,cost]of best){if(!cost)continue;const [x,y]=k.split(',').map(Number);out.push({x,y,cost});}
@@ -185,7 +188,7 @@ function combatNumbers(s,attacker,defender,city=null) {
   const received=defender.hp<=dealt?0:Math.max(1,dm.attack-am.damageReduction-(terrain(s,attacker.x,attacker.y)==='forest'?am.forestDefense:0)+Math.max(4,Math.round((14+da.martial*1.5+da.leadership*.3-da.injury)*dScale*(1-counter*.3)-defense(s,attacker,atCity(s,attacker.x,attacker.y)))));
   return {dealt:Math.min(defender.hp,dealt),received:Math.min(attacker.hp,received)};
 }
-export function preview(s,x,y,armyId=s.selectedArmy) {
+export function preview(s,x,y,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);if(!acting(s,a)||s.expedition?.armyId===a.id)return null;
   const path=pathTo(s,x,y,armyId);if(!path.length)return null;
   const target=hostileTarget(s,x,y),cost=path.reduce((n,p)=>n+p.cost,0);
@@ -223,10 +226,10 @@ function capture(s,a,c) {
   const hero=person(s,a.leaderId);if(hero){hero.deeds.push(`Captor of ${c.name}`);hero.attrs.leadership=Math.min(12,hero.attrs.leadership+1);}
   reveal(s,c,2);note(s,`${c.name} joins your realm. Its banner changes; +15 gold.`,'capture');recordCardEvent(s,'capture',{cityId:c.id});checkObjective(s);
 }
-export function act(s,x,y,armyId=s.selectedArmy) {
+export function act(s,x,y,armyId=selectedArmyId(s)) {
   return observe(s,()=>actInternal(s,x,y,armyId),{remote:false});
 }
-function actInternal(s,x,y,armyId=s.selectedArmy) {
+function actInternal(s,x,y,armyId=selectedArmyId(s)) {
   if(!legal(s,x,y,armyId))return false;
   const a=armyById(s,armyId),target=hostileTarget(s,x,y);a.ap-=actionCost(s,x,y,armyId);
   if(target){const d=target.enemy||{x,y,hp:target.city.guard,troops:{...MIXES.balanced}};const n=combatNumbers(s,a,d,target.city||atCity(s,x,y));registerBattle(s,a,d,n,target.enemy?.name||`${target.city.name} defenders`,target.city);
@@ -295,14 +298,19 @@ export function npc(s) {
   return s.lastNpc;
 }
 
-export function selectArmy(s,id) { if(!s.armies.some(a=>a.id===id))return false;s.selectedArmy=id;if(s.knowledge)s.knowledge.selection=id;return true; }
+// Selection is a received UI record, not proof that an army still exists.
+function rememberArmySelection(s,id) { s.selectedArmy=id;if(s.knowledge)s.knowledge.selection=id;return true; }
+export function selectArmy(s,id) {
+  if(!knowledgeView(s).armies.some(a=>a.id===id))return false;
+  return rememberArmySelection(s,id);
+}
 export function recruitArmy(s,personId,cityId) {
   const p=person(s,personId),c=s.cities.find(c=>c.id===cityId);
   if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||appointmentForPerson(s,p.id)||p.awayUntil>=s.year||s.expedition?.party?.includes(p.id)||!c||c.owner!=='you'||s.gold<25||s.court<1)return false;
   const spots=[{x:c.x,y:c.y},...NEIGHBOURS.map(d=>({x:c.x+d.x,y:c.y+d.y}))].filter(t=>safeTile(s,t));if(!spots.length)return false;
-  s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,Math.min(s.settings.actions,...(s.appointments?.items||[]).filter(old=>old.personId===p.id&&old.kind==='govern'&&old.actor.year===s.year).map(old=>old.actor.ap)));s.armies.push(a);s.selectedArmy=a.id;reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
+  s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,Math.min(s.settings.actions,...(s.appointments?.items||[]).filter(old=>old.personId===p.id&&old.kind==='govern'&&old.actor.year===s.year).map(old=>old.actor.ap)));s.armies.push(a);rememberArmySelection(s,a.id);reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
 }
-export function reinforce(s,armyId=s.selectedArmy) {
+export function reinforce(s,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);if(!acting(s,a)||!nearHome(s,a)||a.hp>=100||a.ap<2||s.gold<15||s.expedition?.armyId===a.id)return false;
   s.gold-=15;a.ap-=2;a.hp=Math.min(100,a.hp+35);note(s,`${person(s,a.leaderId).name} reinforces the army to ${a.hp} strength.`,'army');return true;
 }
@@ -318,11 +326,11 @@ export function specialize(s,cityId,specialty) {
   const c=s.cities.find(c=>c.id===cityId);if(!canPlay(s)||!c||c.owner!=='you'||governorTownReserved(s,cityId)||!['balanced','fortress','trade','training'].includes(specialty)||c.specialty===specialty||s.gold<25||s.court<1)return false;
   s.gold-=25;s.court--;c.specialty=specialty;if(specialty==='fortress')c.guard=Math.max(c.guard,50);s.traditions.craft++;c.history.push(`Became a ${specialty} town in Year ${s.year}.`);note(s,`${c.name} becomes a ${specialty==='balanced'?'balanced settlement':specialty+' town'}.`,'town');return true;
 }
-export function scout(s,armyId=s.selectedArmy) {
+export function scout(s,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);if(!acting(s,a)||a.ap<2||s.expedition?.armyId===a.id)return false;
   if(s.map.every(t=>distance(t,a)>4||known(s,t.x,t.y)))return false;a.ap-=2;reveal(s,a,4);note(s,`${person(s,a.leaderId).name} scouts the surrounding country, revealing four tiles in every direction.`,'scout');return true;
 }
-export function restArmy(s,armyId=s.selectedArmy) {
+export function restArmy(s,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId),p=a&&person(s,a.leaderId);if(!acting(s,a)||!nearHome(s,a)||a.ap<2||a.restedYear===s.year||s.expedition?.armyId===a.id||a.hp>=100&&!p.stress&&!p.injury&&!activeIllness(p))return false;
   if (activeIllness(p) && !autonomous.has(s) && remotePerson(s,p.id)) return false;
   a.ap-=2;a.restedYear=s.year;a.hp=Math.min(100,a.hp+12);p.stress=clamp(p.stress-15);p.injury=Math.max(0,p.injury-1);s.traditions.care++;if(activeIllness(p))planIllnessCare(s,p,'rest');note(s,`${p.name} rests near a friendly town: strength recovers, stress and injuries ease.`,'recovery');return true;
@@ -389,13 +397,14 @@ function migrateState(old,knowledgeProjection) {
     if(s.explored.some(k=>!positions.has(k)))throw new Error('Saved exploration data is invalid.');
     const peopleIds=new Set();for(const p of s.people){if(typeof p.id!=='string'||peopleIds.has(p.id)||typeof p.name!=='string'||!Number.isFinite(p.age)||p.age<0||p.age>10000||!p.attrs)throw new Error('Saved character data is invalid.');peopleIds.add(p.id);for(const name of ['leadership','martial','stewardship','diplomacy'])if(!Number.isFinite(p.attrs[name])||p.attrs[name]<0||p.attrs[name]>100)throw new Error('Saved character attributes are invalid.');normalizePerson(p);for(const field of ['resentment','stress','injury'])if(!Number.isFinite(p[field])||p[field]<0||p[field]>100)throw new Error('Saved character condition is invalid.');}
     for (const p of s.people) {
+      if(!validPoliticalThreat(p.politicalThreat,s.year,s.mapSize)||p.politicalThreat&&(!peopleIds.has(p.politicalThreat.sourceId)||p.politicalThreat.sourceId===p.id)||p.politicalThreat?.stage==='fatal'&&(p.role!=='Deceased'||p.deathCause!=='politics'||p.diedYear!==p.politicalThreat.changedYear)||p.deathCause==='politics'&&p.politicalThreat?.stage!=='fatal')throw new Error('Saved political threat is invalid.');
       if(!validIllness(p.illness,s.year)||p.illness?.stage==='fatal'&&(p.role!=='Deceased'||p.deathCause!=='illness')||p.deathCause==='illness'&&p.illness?.stage!=='fatal')throw new Error('Saved illness record is invalid.');
     }
     if(s.heir&&!peopleIds.has(s.heir))throw new Error('Saved heir is missing.');
     for(const p of s.people){
       if(p.deathLocation!==undefined&&(!p.deathLocation||!positions.has(key(p.deathLocation))||p.role!=='Deceased'))throw new Error('Saved death location is invalid.');
       if(p.diedYear!==undefined&&(p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death year is invalid.');
-      if(p.deathCause!==undefined&&(!['battle','expedition','wounds','age','illness'].includes(p.deathCause)||p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death record is invalid.');
+      if(p.deathCause!==undefined&&(!['battle','expedition','wounds','age','illness','politics'].includes(p.deathCause)||p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death record is invalid.');
     }
     if(s.campaign.defeated&&!s.campaign.ended)throw new Error('Saved defeat outcome is invalid.');
     validateAchievement(s);

@@ -7,9 +7,10 @@ Common infrastructure: PR #3 merged at `c5d36a37129101d4a351cf508353125170865410
 Governor: PR #4 merged at `db4f12bd47933ec1255d3cf8e7447eb31ba2dac8`.
 Exploration: PR #5 merged at `6c75ec1580930333b0e1f1a91faa9c5328c1dc12`.
 Military campaigning: PR #6 merged at `b522e6f8694aa5d98536ba0f0023c75acb9253da`.
-Current checkpoint 4 branch: `codex/dynasty-illness`.
+Illness: PR #7 merged at `6bc4c80daad53b755634b9381e60e7ff283ac8e7`.
+Current checkpoint 5 branch: `codex/dynasty-political-threats`.
 
-## Current technical status — 29 October 2026
+## Current technical status — 30 October 2026
 
 All four bounded role types and the common causal knowledge/lifecycle system are
 independently accepted and merged. Campaign PR #6 reviewed `b793d1a`, merged
@@ -17,9 +18,11 @@ independently accepted and merged. Campaign PR #6 reviewed `b793d1a`, merged
 Its 493 model / 79 syntax / 165 browser-journey coverage includes all prior roles.
 Two concurrent reviewer browser runs timed out and passed unchanged in isolation.
 The following first-slice tracker and decisions are historical; later checkpoint
-contracts and `DYNASTY_EXECUTION_PLAN.md` describe current scope. Illness is the
-current review candidate, not an independently accepted phase. F0.8/F0.10,
-political violence and later human/design gates remain open.
+contracts and `DYNASTY_EXECUTION_PLAN.md` describe current scope. Illness PR #7
+is independently accepted and merged: 566 model / 85 syntax / 179 browser
+journeys, readiness CI `40993149329` and post-merge CI `40994432598` green.
+Political threats is the current review candidate. F0.8/F0.10 and later
+human/design gates remain open.
 
 ## Historical first-slice delivery boundaries
 
@@ -464,3 +467,72 @@ and 17 browser suites /179 journeys, including 73 targeted checks and 14 illness
 journeys. The 192-combination matrix yields 152 admitted roundtrips and 40 atomic
 rejections; six dependency interleavings retain causal ordering. The new mobile
 check uses a declared partial-memory fixture. Independent acceptance remains open.
+
+
+## Checkpoint 5 political threat contract — 30 October 2026
+
+Base: verified main `6bc4c80`; implementation branch
+`codex/dynasty-political-threats`. See `QA-POLITICAL-THREATS.md` for full rules,
+numeric assumptions and reproduction paths. This slice completes the technical
+implementation of the second F0.9 danger, pending independent acceptance.
+
+| Requirement | Implemented contract and evidence |
+| --- | --- |
+| Concrete political cause | Nearby adult claimant, active claim, >=70 resentment, unresolved dated grievance; warning only targets current adult ruler |
+| Opportunity and counterplay | Fixed local opportunity in warning year+2; paid guard or local conciliation, actual travel escape; no immediate or generic peaceful death roll |
+| Costs and guards | Actual gold/court/AP, duplicate/insufficient/remote/appointed/expedition rejection, no borrowed appointment authority |
+| Deterministic resolution | One seeded due-year outcome, separate nonfatal injury, cooldown/new-grievance gate, reload and repeated-input invariants |
+| Mortality | Common atomic political death, physically present designated adult inheritance or permanent defeat; schedule halts before income/AP |
+| Truthful knowledge | Sealed dated personal/remote evidence, overdue outcome unconfirmed, no remote grief/illness/selection/prose leak; paired-world model/mobile checks |
+| Partial evidence and persistence | Strict actual records; dated older warning can coexist with later partial death cause; coherent accession subset, unknowns retained; malformed imports atomic |
+| Playable UI | Warning/person/annual views; nine desktop/mobile control journeys, protection/conciliation/outcome/reload, succession, remote receipt and import recovery |
+
+The independent review target and final test/CI totals are recorded in the frozen
+commit handoff. No independent PASS is claimed before that review. Human balance,
+physical-device and earned generational journeys remain uncompleted. Political
+threats do not implement F3 household goals, regency, calendar redesign or Chill.
+
+Initial candidate `d934ed8` local evidence: 610 model/integration checks, 90 module syntax
+checks, whitespace and base ancestry passed. All 18 browser suites / 188 journeys
+passed. The first complete browser run found three assertions in two older suites
+whose fixtures changed only live `selectedArmy`; four fixture assignments now use
+the public `selectArmy` action. Both affected suites passed in full afterward,
+with their guard/ownership assertions unchanged and no runtime change during
+rechecks. New coverage includes 44 political checks, 6,000 seeded pure outcomes,
+48 reload-equivalent snapshots across 12 bounded traces, eight partial-death
+accession/direction combinations and nine new browser journeys. Desktop/mobile
+screenshots were inspected. Actual CI and independent review are separate gates.
+
+
+### Independent selection finding and replacement contract — 30 October 2026
+
+Independent review of `d934ed8` found that clicking a still-reported army after
+its unreceived death consulted the actual army list. The earlier preselected
+regression did not exercise this interaction. The replacement makes switcher and
+map-marker selection depend solely on received army records, including after
+reload. An unreported actual army cannot be discovered by selecting its ID.
+Local recruitment explicitly records its new selection as part of that action.
+
+Selection is not command authority. Movement, preparation, visits and expedition
+entry resolve the received selected ID against actual armies and commander
+eligibility. A missing selected army never redirects a command to a surviving
+banner, even if live death cleanup selected that survivor internally. Once a loss
+report arrives, received selection falls back normally and the lost ID rejects.
+No report, death, cost or lifecycle validation is relaxed.
+
+Four added model checks cover paired selection after reload, receipt, unknown
+armies, recruitment, absent-army commands and dead/rebel/exiled commanders. Two
+added browser journeys at 1440px and 320px exercise the switcher, reload, map
+marker activation and an unavailable actual command through its stale visible
+control. Prior assertions remain intact. Final replacement counts and exact CI
+are supplied with the frozen commit handoff; independent acceptance is pending.
+
+
+Replacement local verification: 614 model/integration checks, 90 module syntax
+checks, whitespace and unchanged-base ancestry passed. All 18 browser suites /
+190 journeys passed on the complete replacement run without retries. The four
+new model checks include explicit and default command targeting; desktop/mobile
+journeys attempt a stale troop-order control and confirm no actual state changes.
+Screenshots at 1440px and 320px were inspected. This closes the implementation
+finding but does not claim independent acceptance; the exact frozen SHA and CI
+result accompany the review handoff.

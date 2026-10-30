@@ -128,14 +128,15 @@ design choices. The research does not establish that Mount & Blade implements
 the same information delays or personality system.
 
 
-Execution status (29 October 2026): common F1/F2 infrastructure merged through
+Execution status (30 October 2026): common F1/F2 infrastructure merged through
 PR #3 at `c5d36a3`; governor checkpoint 2 merged through PR #4 at `db4f12bd`,
 both after independent verification and CI. Exploration checkpoint 3a merged
 through PR #5 at `6c75ec1` after independent acceptance and post-merge CI.
 Military campaigning checkpoint 3b merged through PR #6 at `b522e6f` after
 independent acceptance, fresh CI and successful post-merge CI. All four bounded
 roles and their shared infrastructure are accepted and merged. Checkpoint 4 illness
-is implemented for review; F0.9 is only partially implemented while political
-violence remains separate. F3–F6 and human/design gates remain scheduled in
+merged through PR #7 at `6bc4c80` after independent acceptance and successful
+post-merge CI. Checkpoint 5 political threats is implemented for separate review;
+F0.9 remains partial until that checkpoint is independently accepted. F3–F6 and human/design gates remain scheduled in
 `DYNASTY_EXECUTION_PLAN.md`. Phase checkboxes above intentionally
 remain open until their complete acceptance gates pass.
