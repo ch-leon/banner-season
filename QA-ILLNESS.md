@@ -72,7 +72,7 @@ fields, even when stale. Legitimate delayed or out-of-order evidence stays loada
 | Death/succession and old mortality | Prepared/unprepared/minor/absent heirs; remote death and cleanup; independent wound risk, battle-death identity and legacy nonfatal checks |
 | Save safety | Actual, memory, full-person, scalar/future patch corruption; browser import atomicity and Continue/reload |
 | Bounded simulations | 12 five-year declared mechanism traces, with every annual snapshot compared against a migrated copy |
-| Visible journey | Thirteen desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
+| Visible journey | Fourteen desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
 
 ```sh
 npm ci --ignore-scripts
@@ -162,3 +162,26 @@ coverage is 30 illness-domain plus 40 integration checks and 13 illness browser
 journeys; 60 reload-equivalent snapshots remain covered. The first full run found
 the obsolete common assertion described above; the corrected complete rerun
 passed. Exact-head CI and independent acceptance remain separate gates.
+
+Independent review at `1d763031` found an admitted partial-memory shape: known
+battle death cause with unknown death year. Accession copied the cause into a
+complete court record requiring a year, so reload failed. This was a declared
+partial-evidence import fixture; the reviewer did not establish that untouched
+play generated it, and its browser impact was unverified in that review.
+
+The replacement plans health/cause/date promotion as a causal group and keeps
+the largest representable coherent subset. Unsupported facts remain in original
+inherited memory, with the known cause and unknown date visible in Messages
+received. Fatal-health deductions use the health fact's original sequence, never
+a fresh sequence that overrides a newer court fact. Actual-state validation stays
+strict; no world lookup supplies a missing date. Table coverage includes all 192
+cause/date/location/health combinations: 152 admitted roundtrips and 40 rejected
+incompatible combinations, plus six newer/older dependency interleavings.
+
+Partial-lifecycle replacement local verification on 2026-10-30: all 566 model
+checks, 85 syntax checks and 17 browser suites / 179 journeys passed. Targeted
+coverage is 30 domain +43 integration checks and 14 illness browser journeys.
+The new mobile import-fixture journey confirms the unknown date remains visible
+as unconfirmed and succession/direction autosaves reload. This is implementation
+verification, not an independent or untouched-gameplay reproduction. Exact-head
+CI and independent re-review remain separate gates.

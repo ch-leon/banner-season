@@ -407,7 +407,7 @@ violence, regency, calendar redesign and later household goals are not included.
 | Persistence and corruption | Optional additive illness record; no live reconstruction; actual/memory/future malformed values rejected; nested health patches forbidden; atomic browser import preservation and reload at every stage |
 | Mortality and succession | Common atomic death, physically present adult inheritance or permanent defeat, no minor rescue; annual pause before income/AP refresh; no teleported replacement commander |
 | Existing rules | Legacy survival nonfatal; enemy difficulty independent; independent wound/battle/age/ruin rules remain; healthy peaceful people have no arbitrary annual death roll |
-| Visible evidence | Thirteen desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
+| Visible evidence | Fourteen desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
 
 Pure domain tests cover matched seeds, forecasts, validation, cooldown and retry
 invariants. Integration tests cover costs, all four roles, personal inheritance,
@@ -451,3 +451,16 @@ The accession replacement passes local 563 model/integration, 85 syntax and
 17 browser suites / 178 journeys, including the 13-journey illness suite. This is
 implementation evidence; exact-head CI and independent re-review are still
 required. Human balance, physical-device and generational gates remain open.
+
+The fourth independent illness review at `1d763031` found that an admitted
+cause-only partial memory could produce a complete death record without its
+required date. That head is superseded. The replacement gate requires closure
+across all admitted lifecycle field combinations and causal interleavings, while
+retaining unknown dates and original partial evidence. The independent finding
+was a declared import fixture; its UI impact was not independently verified.
+
+The partial-lifecycle replacement passes local 566 model checks, 85 syntax checks
+and 17 browser suites /179 journeys, including 73 targeted checks and 14 illness
+journeys. The 192-combination matrix yields 152 admitted roundtrips and 40 atomic
+rejections; six dependency interleavings retain causal ordering. The new mobile
+check uses a declared partial-memory fixture. Independent acceptance remains open.

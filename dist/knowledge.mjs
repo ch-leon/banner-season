@@ -578,7 +578,7 @@ export function inheritRulerKnowledge(s,heirId=s.ruler){
   const planned=clone(k);
   planned.memories={version:1,heirId,generation:s.generation,year:s.year,sequence,records:personal};
   const pending=planned.reports.filter(r=>!r.received),mapPositions=new Map(planned.state.map.map((t,i)=>[coordinate(t),String(i)]));
-  const merge=(memory,field,path,value,{terminal=false}={})=>{
+  const prepareMerge=(memory,field,path,value,{terminal=false}={})=>{
     const evidence=memoryFieldEvidence(memory,field);let seq=memory.rulerSeqs?.[field];
     if(seq===undefined){
       const known=planned.observed[`${path[0]}:${path[1]}`],year=known?.year??planned.state.year;
@@ -588,12 +588,24 @@ export function inheritRulerKnowledge(s,heirId=s.ruler){
       if(terminal?evidence.year<year:evidence.year<=year||pending.some(r=>r.patches.some(p=>evidence.year<=(p.observedYear??r.eventYear)&&mapScalarPatches(planned,p).some(p=>pathPrefix(p.path,path)||pathPrefix(path,p.path)))))return null;
       seq=++planned.sequence;
     }
+    if(planned.stamps.some(stamp=>stamp.seq>seq&&(pathPrefix(stamp.path,path)||pathPrefix(path,stamp.path))))return null;
+    return {memory,field,path,value,seq,evidence};
+  };
+  const commitMerge=proposal=>{
+    if(!proposal)return null;
+    const {memory,field,path,value,seq,evidence}=proposal;
     if(!applyAndMark(planned,{path,present:true,value},seq,evidence.year,evidence.source))return null;
     // Anchor the acknowledged copy, retaining its original field evidence.
     // Future accessions can compare this fact with later court observations.
-    (memory.rulerSeqs??={})[field]=seq;
-    return {seq,...evidence};
+    if(Object.hasOwn(memory.facts,field))(memory.rulerSeqs??={})[field]=seq;
+    return {...evidence,seq};
   };
+  const merge=(...args)=>commitMerge(prepareMerge(...args));
+  const coherentLifecycle=p=>validIllness(p.illness,s.year)
+    &&(p.diedYear===undefined||p.role==='Deceased'&&Number.isInteger(p.diedYear)&&p.diedYear>=1&&p.diedYear<=s.year)
+    &&(p.deathCause===undefined||p.role==='Deceased'&&['battle','expedition','wounds','age','illness'].includes(p.deathCause)&&Number.isInteger(p.diedYear))
+    &&(p.illness?.stage!=='fatal'||p.role==='Deceased'&&p.deathCause==='illness')
+    &&(p.deathCause!=='illness'||p.illness?.stage==='fatal');
   for(const [id,memory] of Object.entries(personal.terrain)){
     const index=mapPositions.get(id);if(index===undefined)continue;
     for(const field of ['terrain','road'])if(Object.hasOwn(memory.facts,field))merge(memory,field,['map',index,field],memory.facts[field]);
@@ -630,17 +642,35 @@ export function inheritRulerKnowledge(s,heirId=s.ruler){
     }
     if(known.role!==facts.role&&id!==heirId)continue;
     for(const field of ['name','age','injury','stress','exiled'])if(Object.hasOwn(facts,field))merge(memory,field,['people',id,field],facts[field]);
-    if(Object.hasOwn(facts,'illness')&&(facts.illness?.stage!=='fatal'||known.role==='Deceased'))merge(memory,'illness',['people',id,'illness'],facts.illness);
+    // Partial memories admit independently dated lifecycle facts. A complete
+    // simulation person has stricter coupled requirements: cause needs a death
+    // year, and fatal health needs an illness cause. Plan this group privately,
+    // retaining unsupported facts in memory instead of inventing dependencies.
+    const lifecycle=[];
+    for(const field of ['illness','diedYear','deathCause']){
+      if(!Object.hasOwn(facts,field)||field!=='illness'&&known.role!=='Deceased'||field==='illness'&&facts.illness?.stage==='fatal'&&known.role!=='Deceased')continue;
+      const proposal=prepareMerge(memory,field,['people',id,field],facts[field]);
+      if(proposal)lifecycle.push(proposal);
+    }
     if(known.role==='Deceased'){
-      for(const field of ['diedYear','deathLocation'])if(Object.hasOwn(facts,field))merge(memory,field,['people',id,field],facts[field]);
-      if(facts.deathCause!==undefined&&(facts.deathCause!=='illness'||known.illness?.stage==='fatal'))merge(memory,'deathCause',['people',id,'deathCause'],facts.deathCause);
-      // A recorded terminal illness itself entails its cause and resolution
-      // year. A legacy role-only death entails neither, and stays incomplete.
-      if(known.illness?.stage==='fatal'&&facts.illness?.stage==='fatal'){
-        const evidence=memoryFieldEvidence(memory,'illness'),seq=++planned.sequence;
-        for(const [field,value] of [['deathCause','illness'],['diedYear',facts.diedYear??facts.illness.changedYear]])applyAndMark(planned,{path:['people',id,field],present:true,value},seq,evidence.year,evidence.source);
+      if(Object.hasOwn(facts,'deathLocation'))merge(memory,'deathLocation',['people',id,'deathLocation'],facts.deathLocation);
+      // A sealed fatal episode entails its cause and resolution year, using
+      // that episode's existing causal sequence rather than a new observation
+      // that could overwrite a later court account. Explicit dated facts keep
+      // their own evidence; a refused explicit update is never inferred anew.
+      const fatal=lifecycle.find(p=>p.field==='illness'&&p.value?.stage==='fatal');
+      if(fatal)for(const [field,value] of [['deathCause','illness'],['diedYear',facts.illness.changedYear]])if(!Object.hasOwn(facts,field)){
+        const path=['people',id,field];
+        if(!planned.stamps.some(stamp=>stamp.seq>fatal.seq&&(pathPrefix(stamp.path,path)||pathPrefix(path,stamp.path))))lifecycle.push({...fatal,field,path,value});
       }
     }
+    let selected=[];
+    for(let mask=1;mask<2**lifecycle.length;mask++){
+      const subset=lifecycle.filter((_,i)=>mask&(1<<i));if(subset.length<=selected.length)continue;
+      const candidate={...known};for(const proposal of subset)candidate[proposal.field]=proposal.value;
+      if(coherentLifecycle(candidate))selected=subset;
+    }
+    for(const proposal of selected)commitMerge(proposal);
   }
   for(const [id,memory] of Object.entries(personal.places||{}))if(planned.state.pois[id])for(const field of PLACE_FACTS.filter(f=>f!=='id'))if(Object.hasOwn(memory.facts,field))merge(memory,field,['pois',id,field],memory.facts[field]);
   for(const [id,memory] of Object.entries(personal.politics))if(planned.state.rivals[id])for(const field of POLITICAL_FACTS.filter(f=>f!=='id'))if(Object.hasOwn(memory.facts,field))merge(memory,field,['rivals',id,field],memory.facts[field]);

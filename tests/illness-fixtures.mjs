@@ -64,7 +64,13 @@ export function successorDeathDirectionFixture({supportArmy=false,outcome='illne
  const army=s.armies.find(a=>a.leaderId==='aki');
  const walk=(x,y)=>{const path=E.pathTo(s,x,y,army.id);if(!path.length)throw Error(`No route to ${x},${y}`);for(const tile of path)if(!E.act(s,tile.x,tile.y,army.id))throw Error('Aki travel failed.');};
  walk(8,2);
+ if(outcome==='battle'){E.observe(s,()=>E.person(s,'ren').injury=2,{source:'ren',location:{x:9,y:2},report:false});if(!E.resolveDeath(s,'ren','battle'))throw Error('Witnessed battle death failed.');}
  if(outcome==='revolt')E.observe(s,()=>Object.assign(E.person(s,'ren'),{resentment:100,warned:true,warningYear:2}),{source:'ren',location:E.personLocation(s,'ren'),report:false});
  if(supportArmy)E.observe(s,()=>{E.person(s,'yui').age=18;if(!E.recruitArmy(s,'yui','willow-home'))throw Error('Yui recruitment failed.');const a=s.armies.find(a=>a.leaderId==='yui');for(const tile of E.pathTo(s,2,7,a.id))if(!E.act(s,tile.x,tile.y,a.id))throw Error('Yui travel failed.');},{remote:false});
- s.rng=outcome==='revolt'?614923:1;if(!E.endYear(s))throw Error('Illness transition failed.');resolveIllnessEvent(s);walk(2,8);return s;
+ s.rng=outcome==='illness'?1:614923;if(!E.endYear(s))throw Error('Illness transition failed.');resolveIllnessEvent(s);walk(2,8);return s;
+}
+
+export function partialDeathDirectionFixture(){
+ const s=successorDeathDirectionFixture({outcome:'battle'}),memory=s.characterKnowledge.records.aki.people.ren;
+ delete memory.facts.diedYear;if(memory.rulerSeqs)delete memory.rulerSeqs.diedYear;if(memory.fieldEvidence)delete memory.fieldEvidence.diedYear;return s;
 }

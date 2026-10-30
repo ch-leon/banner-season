@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../dist/engine.mjs';
-import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair,reconciledRestFixture,mourningIllnessFixture,successorDeathDirectionFixture} from './illness-fixtures.mjs';
+import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair,reconciledRestFixture,mourningIllnessFixture,successorDeathDirectionFixture,partialDeathDirectionFixture} from './illness-fixtures.mjs';
 const local=(s,f)=>E.observe(s,f,{remote:false});
 const h=(s,id='hana')=>E.person(s,id);
 const copy=s=>structuredClone(s);
@@ -240,4 +240,51 @@ test('prospective witnessed lifecycle metadata rejects impossible roles dates an
  const s=successorDeathDirectionFixture(),record=s.characterKnowledge.records.aki.people.ren;assert.equal(record.facts.deathCause,'illness');assert.equal(record.facts.diedYear,4);valid(s);
  const changes=[f=>f.role='Commander',f=>{f.role='Commander';delete f.diedYear;delete f.deathCause;delete f.deathLocation;},f=>f.illness.stage='recovered',f=>f.diedYear=0,f=>f.diedYear=5,f=>f.deathCause='unknown',f=>f.deathLocation={x:-1,y:2},f=>f.deathLocation={x:9,y:2,secret:true},f=>f.exiled='yes'];
  for(const change of changes){const bad=copy(s);change(bad.characterKnowledge.records.aki.people.ren.facts);const before=copy(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);}
+});
+
+test('accepted cause-only death evidence survives accession directions and reload without inventing its date',()=>{
+ const s=partialDeathDirectionFixture(),memory=copy(s.characterKnowledge.records.aki.people.ren);assert.equal(memory.facts.deathCause,'battle');assert.equal(memory.facts.diedYear,undefined);valid(s);assert.equal(local(s,()=>E.chooseHeir(s,'aki')),true);assert.equal(local(s,()=>E.succeed(s)),true);const view=E.knowledgeView(s),partial=view.knowledge.memories.people.find(p=>p.id==='ren');assert.equal(h(view,'ren').role,'Deceased');assert.equal(h(view,'ren').diedYear,undefined);assert.equal(h(view,'ren').deathCause,undefined);assert.equal(partial.deathCause,'battle');assert.equal(partial.diedYear,undefined);assert.deepEqual(s.characterKnowledge.records.aki.people.ren,memory);valid(s);assert.equal(E.issueGovernor(s,'hana','willow-home',{budget:0,urgent:true}),true);const loaded=E.migrate(s);assert.equal(h(E.knowledgeView(loaded),'ren').diedYear,undefined);assert.equal(E.knowledgeView(loaded).knowledge.memories.people.find(p=>p.id==='ren').deathCause,'battle');valid(loaded);
+});
+
+test('every admitted partial death-field combination remains coherent through accession direction and roundtrip',()=>{
+ const base=successorDeathDirectionFixture({outcome:'battle'}),stages=[undefined,
+  {stage:'exposed',onsetYear:1,changedYear:1,resolveYear:3,plan:'none'},
+  {stage:'exposed',onsetYear:1,changedYear:1,resolveYear:3,plan:'rest'},
+  {stage:'ill',onsetYear:1,changedYear:2,resolveYear:3,plan:'none'},
+  {stage:'ill',onsetYear:1,changedYear:2,resolveYear:3,plan:'rest'},
+  {stage:'treated',onsetYear:1,changedYear:2,resolveYear:3,plan:'care'},
+  {stage:'recovered',onsetYear:1,changedYear:3,resolveYear:3,plan:'none'},
+  {stage:'fatal',onsetYear:1,changedYear:3,resolveYear:3,plan:'none'}];let accepted=0,rejected=0;
+ for(const deathCause of [undefined,'battle','expedition','wounds','age','illness'])for(const dated of [false,true])for(const located of [false,true])for(const illness of stages){
+  const label=JSON.stringify({deathCause,dated,located,stage:illness?.stage,plan:illness?.plan}),s=copy(base),memory=s.characterKnowledge.records.aki.people.ren;
+  for(const [field,value] of Object.entries({deathCause,diedYear:dated?3:undefined,deathLocation:located?{x:9,y:2}:undefined,illness})){
+   if(value===undefined){delete memory.facts[field];if(memory.rulerSeqs)delete memory.rulerSeqs[field];if(memory.fieldEvidence)delete memory.fieldEvidence[field];}else memory.facts[field]=copy(value);
+  }
+  const admitted=!(illness?.stage==='fatal'&&deathCause!==undefined&&deathCause!=='illness'||deathCause==='illness'&&illness!==undefined&&illness.stage!=='fatal');
+  if(!admitted){const before=copy(s);assert.throws(()=>E.migrate(s),label);assert.deepEqual(s,before);rejected++;continue;}
+  const source=copy(memory),loaded=E.migrate(s);assert.equal(local(loaded,()=>E.chooseHeir(loaded,'aki')),true,label);assert.equal(local(loaded,()=>E.succeed(loaded)),true,label);const view=E.knowledgeView(loaded),known=h(view,'ren'),partial=view.knowledge.memories.people.find(p=>p.id==='ren');assert.equal(known.role,'Deceased',label);assert.equal(partial.deathCause,deathCause,label);assert.equal(partial.diedYear,dated?3:undefined,label);assert.deepEqual(loaded.characterKnowledge.records.aki.people.ren,source,label);
+  if(!dated&&illness?.stage!=='fatal')assert.equal(known.diedYear,undefined,label);if(dated)assert.equal(known.diedYear,3,label);if(!dated&&illness?.stage!=='fatal')assert.equal(known.deathCause,undefined,label);if(deathCause==='illness'&&illness===undefined)assert.notEqual(known.deathCause,'illness',label);if(!located)assert.equal(known.deathLocation,undefined,label);
+  assert.doesNotThrow(()=>E.migrate(loaded),label);assert.equal(E.issueGovernor(loaded,'hana','willow-home',{budget:0,urgent:true}),true,label);assert.doesNotThrow(()=>E.migrate(loaded),label);accepted++;
+ }
+ assert.equal(accepted+rejected,192);assert.ok(accepted>100);assert.ok(rejected>0);console.log(`Partial lifecycle matrix: ${accepted} admitted roundtrips, ${rejected} rejected combinations.`);
+});
+
+test('partial lifecycle promotion respects newer court dependencies and commits coherent health groups only',()=>{
+ const base=successorDeathDirectionFixture({outcome:'battle'}),fatal={stage:'fatal',onsetYear:1,changedYear:3,resolveYear:3,plan:'none'},ill=copy(h(E.knowledgeView(base),'ren').illness);
+ const rows=[
+  {known:'illness',protect:'illness',cause:'battle',health:undefined,expected:'illness',stage:'fatal'},
+  {known:'illness',protect:'illness',cause:'battle',health:ill,expected:'illness',stage:'fatal'},
+  {known:'battle',protect:'deathCause',cause:undefined,health:fatal,expected:'battle',stage:ill.stage},
+  {known:'battle',protect:null,cause:undefined,health:fatal,expected:'illness',stage:'fatal'},
+  {known:'illness',protect:null,cause:'battle',health:ill,expected:'battle',stage:ill.stage},
+  {known:'battle',protect:null,cause:'battle',health:undefined,expected:'battle',stage:ill.stage},
+ ];
+ for(const row of rows){const s=copy(base),k=s.knowledge,known=k.state.people.ren,memory=s.characterKnowledge.records.aki.people.ren,clock=k.sequence+10;k.sequence=clock+1;
+  // Declared coherent court records and causal counters isolate independent
+  // field ordering. No actual distant lifecycle is changed or consulted.
+  Object.assign(known,{role:'Deceased',deathCause:row.known,diedYear:3,illness:copy(row.known==='illness'?fatal:ill)});for(const [id,a] of Object.entries(k.state.armies))if(a.leaderId==='ren')delete k.state.armies[id];
+  const fields=['role','deathCause','diedYear','deathLocation','illness'];k.stamps=k.stamps.filter(st=>!(st.path[0]==='people'&&st.path[1]==='ren'&&(st.path.length===2||fields.includes(st.path[2]))));for(const field of fields)k.stamps.push({path:['people','ren',field],seq:field===row.protect?clock+1:clock-1});k.observed['people:ren']={year:4,source:'hana',seq:clock+1};
+  for(const [field,value] of Object.entries({deathCause:row.cause,diedYear:undefined,illness:row.health})){if(value===undefined){delete memory.facts[field];delete memory.rulerSeqs?.[field];delete memory.fieldEvidence?.[field];}else memory.facts[field]=copy(value);}for(const field of fields)if(Object.hasOwn(memory.facts,field))memory.rulerSeqs[field]=clock;
+  const source=copy(memory);valid(s);assert.equal(local(s,()=>E.chooseHeir(s,'aki')),true);assert.equal(local(s,()=>E.succeed(s)),true);const view=E.knowledgeView(s);assert.equal(h(view,'ren').deathCause,row.expected,JSON.stringify(row));assert.equal(h(view,'ren').illness.stage,row.stage,JSON.stringify(row));assert.equal(h(view,'ren').diedYear,3);assert.deepEqual(s.characterKnowledge.records.aki.people.ren,source);valid(s);assert.equal(E.issueGovernor(s,'hana','willow-home',{budget:0,urgent:true}),true);valid(s);
+ }
 });
