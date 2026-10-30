@@ -1,3 +1,6 @@
+import {mentoringStep,mentoringHaveTime} from './mentoring.mjs';
+export {mentoringInfo,appointMentor,endMentoring,mentoringView} from './mentoring.mjs';
+export {activeTutor,receivedTutoring} from './personal-activity.mjs';
 import {checkpointRoleTime,bindRoleTime,validateRoleTime,beginRoleYear} from './action-time.mjs';
 import {initializeAdultInitiatives,refreshAdultInitiatives,adultInitiativeStep,adultInitiativesHaveTime,validateAdultInitiatives,stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
 export {initiativeView,manageInitiative} from './adult-initiative.mjs';
@@ -354,7 +357,7 @@ function endYearInternal(s) {
   initializeAdultInitiatives(s);
   const noticeBefore=structuredClone(s),startingYear=s.year;
   const startingRuler=s.ruler,startingGeneration=s.generation;
-  for(let i=0;i<24&&(adultInitiativesHaveTime(s)||s.enemies.some(e=>e.ap>0)||s.appointments?.items.some(a=>a.status!=='ended'&&appointmentActor(s,a)?.ap>0));i++){scheduleStep(s,{wait:false});if(s.ruler!==startingRuler||s.generation!==startingGeneration)break;}
+  for(let i=0;i<24&&(adultInitiativesHaveTime(s)||mentoringHaveTime(s)||s.enemies.some(e=>e.ap>0)||s.appointments?.items.some(a=>a.status!=='ended'&&appointmentActor(s,a)?.ap>0));i++){scheduleStep(s,{wait:false});if(s.ruler!==startingRuler||s.generation!==startingGeneration)break;}
   if(s.ruler!==startingRuler||s.generation!==startingGeneration){recordNotices(s,noticeBefore);return true;}
   if(!canPlay(s)){recordNotices(s,noticeBefore);s.yearReport=s.log.filter(e=>e.year===s.year).slice(0,24).map(e=>e.text);return true;}
   s.year++;s.lastBattle=null;s.court=3;
@@ -568,6 +571,8 @@ export function scheduleStep(s,{wait=true}={}){
       governDefend:(s,a,e)=>governDefend(s,a,e),
       reinforce:(s,a)=>{if(a.ap<2||a.hp>=100||!nearHome(s,a))return false;a.ap-=2;a.hp=Math.min(100,a.hp+35);return true;}
     });
+    if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;
+    mentoringStep(s);
     if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;
     adultInitiativeStep(s);
     if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;

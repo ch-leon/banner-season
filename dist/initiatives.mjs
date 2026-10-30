@@ -26,7 +26,8 @@ export function createInitiative(year,location,{attribute='leadership'}={}) {
 /** Schema only. Identity membership is optional for legacy isolated callers. */
 export function validInitiative(r,year,{mapSize=17,peopleIds,townIds,personId}={}) {
   if(r===undefined)return true;
-  if(!integer(year,1,10000)||!integer(mapSize,1,1000)||!fields(r,FIELDS)||r.version!==1
+  const keys=[...FIELDS,...(r?.tutoring===undefined?[]:['tutoring']),...(r&&Object.hasOwn(r,'tutorId')?['tutorId']:[])];
+  if(!integer(year,1,10000)||!integer(mapSize,1,1000)||!fields(r,keys)||r.version!==1
     || !['active','paused','ended'].includes(r.status)||!fields(r.actor,['x','y','ap','year'])
     || !position(r.actor,mapSize)||!integer(r.actor.ap,0,4)||!integer(r.actor.year,1,year)
     || !exactPosition(r.home,mapSize)||!['study','visit','return'].includes(r.activity)
@@ -36,6 +37,8 @@ export function validInitiative(r,year,{mapSize=17,peopleIds,townIds,personId}={
     || ![r.budget,r.spent,r.funds].every(n=>integer(n,0,maxMoney))||r.budget!==r.spent+r.funds||r.status==='ended'&&r.funds!==0
     || !(r.lastVisitYear===null||integer(r.lastVisitYear,1,r.actor.year))
     || !Array.isArray(r.history)||r.history.length>20)return false;
+  if(r.tutoring!==undefined&&(!fields(r.tutoring,['pupilId','priority','startedYear','status'])||!text(r.tutoring.pupilId)||r.tutoring.pupilId===personId||!identity(peopleIds,r.tutoring.pupilId)||!['lessons','bonds'].includes(r.tutoring.priority)||!integer(r.tutoring.startedYear,1,r.actor.year)||!['active','ended'].includes(r.tutoring.status)))return false;
+  if(Object.hasOwn(r,'tutorId')&&r.tutorId!==null&&(!text(r.tutorId)||r.tutorId===personId||!identity(peopleIds,r.tutorId)))return false;
   if(r.proposal!==null&&(!fields(r.proposal,['kind','year','townId','status'])||r.proposal.kind!=='govern'
     || !integer(r.proposal.year,1,r.actor.year)||!text(r.proposal.townId)||!identity(townIds,r.proposal.townId)
     || !['pending','declined','accepted'].includes(r.proposal.status)))return false;

@@ -6,7 +6,7 @@ import {clamp, distance, person} from './core.mjs';
 import {ensureGrief} from './grief.mjs';
 
 const COLLECTIONS=new Set(['people','armies','enemies','cities','heirlooms','rivals','pois','quests']);
-const OMIT=new Set(['knowledge','characterKnowledge','grief','actionTime','rng','nextId','_observation']);
+const OMIT=new Set(['knowledge','characterKnowledge','grief','actionTime','mentoringNotices','rng','nextId','_observation']);
 const LIMIT=240;
 const TOWN_FACTS=['owner','guard','specialty','governorId'];
 const ARMY_FACTS=['id','leaderId','x','y','hp','ap','troops','veteran','retreatAt','restedYear'];
@@ -391,7 +391,7 @@ export function syncCharacterMessages(s,{dispatch=false}={}){
     const politics=Object.fromEntries(Object.entries(rulerRecord.politics).filter(([key,m])=>!equal(d.records[p.id]?.politics[key]?.facts,m.facts)));
     const deaths=Object.fromEntries(Object.entries(knownDeaths(s,s.ruler)).filter(([id])=>!Object.hasOwn(s.grief?.notices?.[p.id]||{},id)));
     if(!Object.keys(politics).length&&!Object.keys(deaths).length)continue;
-    const seq=characterSequence(s),delay=delayAt(s,location,p.id);
+    const seq=characterSequence(s),delay=ordinaryReportDelay(s,location,p.id);
     d.messages.push({id:`intelligence-${seq}`,recipient:p.id,source:s.ruler,eventYear:s.year,dispatchYear:s.year,arrivalYear:s.year+delay,payload:{version:1,source:s.ruler,dispatchYear:s.year,terrain:{},towns:{},politics:clone(politics),deaths}});
   }
   if(dispatch)d.lastDispatchYear=s.year;
@@ -704,7 +704,7 @@ function mark(k,p,year,source,seq,receipt={}){
   if(p.path[0]==='appointments'&&p.path[1]==='items'&&p.path.length>=3){const id=`appointments:${p.path[2]}`,old=k.observed[id];if(!old||old.seq<=seq)k.observed[id]={year,source,seq,...receipt};}
   if((COLLECTIONS.has(p.path[0])||p.path[0]==='map')&&p.path.length>1){const id=`${p.path[0]}:${p.path[1]}`,old=k.observed[id];if(!old||old.seq<=seq)k.observed[id]={year,source,seq,...receipt};}
 }
-function delayAt(s,location,source){
+export function ordinaryReportDelay(s,location,source){
   // Severe wounds or a lost post disrupt the ordinary courier for one extra year.
   const p=person(s,source),post=location&&s.cities.find(c=>c.x===location.x&&c.y===location.y);
   return p?.injury>=2||post&&post.owner!=='you'&&post.owner!=='neutral'?2:1;
@@ -712,7 +712,7 @@ function delayAt(s,location,source){
 function queueReport(s,patches,entries,source,text,location,{urgent=false,force=false}={}){
   const k=s.knowledge;if(!patches.length&&!entries.length&&!force)return;
   if(k.reports.length>=LIMIT){const i=k.reports.findIndex(r=>r.received);if(i>=0)k.reports.splice(i,1);else throw new Error('Too many undelivered reports. Advance the year to receive the dispatches.');}
-  const seq=++k.sequence,delay=urgent?0:delayAt(s,location,source);
+  const seq=++k.sequence,delay=urgent?0:ordinaryReportDelay(s,location,source);
   k.reports.push({id:`report-${seq}`,seq,eventYear:s.year,dispatchYear:s.year,arrivalYear:s.year+delay,source,text:String(text||'Routine account of local conditions.').slice(0,1000),patches,entries,received:false});
 }
 // Paid accounts can repeat a commander's dated observations, not inspect a distant
@@ -955,7 +955,7 @@ function safeJSON(x,depth=0){
   if(Array.isArray(x))return x.length<=5000&&x.every(y=>safeJSON(y,depth+1));
   return obj(x)&&Object.keys(x).length<=5000&&Object.entries(x).every(([k,v])=>!['__proto__','constructor','prototype'].includes(k)&&safeJSON(v,depth+1));
 }
-const containsPrivateActionTime=x=>x!==null&&typeof x==='object'&&(Object.hasOwn(x,'actionTime')||Object.values(x).some(containsPrivateActionTime));
+const containsPrivateActionTime=x=>x!==null&&typeof x==='object'&&(Object.hasOwn(x,'actionTime')||Object.hasOwn(x,'mentoringNotices')||Object.values(x).some(containsPrivateActionTime));
 export function ensureKnowledge(s,{validate=false}={}){
   if(s.knowledge===undefined)return;
   if(obj(s.knowledge?.memories?.records)&&s.knowledge.memories.records.places===undefined)s.knowledge.memories.records.places={};
