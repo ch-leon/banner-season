@@ -125,3 +125,47 @@ test('partial older warnings are historical evidence while same-date contradicti
   const bad=copy(s);p(bad).deathCause=record.facts.deathCause;p(bad)[field]=copy(record.facts[field]);assert.throws(()=>E.migrate(bad));
  }
 });
+
+
+test('selecting received remote armies after hidden outcomes and reload is paired-world invariant',()=>{
+ const base=remotePoliticalFixture(),id=army(base).id;E.selectArmy(base,army(base,'aki').id);
+ const views=[];
+ for(const seed of [1,614923]){
+  let s=copy(base);s.rng=seed;advancePoliticalYear(s);s=E.migrate(s);
+  assert.equal(E.selectArmy(s,id),true);assert.equal(E.knowledgeView(s).selectedArmy,id);
+  s=E.migrate(s);assert.equal(E.knowledgeView(s).selectedArmy,id);
+  const before=copy(s);assert.equal(E.selectArmy(s,'unreported-army'),false);assert.deepEqual(s,before);
+  views.push(JSON.parse(JSON.stringify(E.knowledgeView(s),(key,value)=>['rng','nextId','seq'].includes(key)?undefined:value)));
+  if(seed===1){advancePoliticalYear(s);assert.equal(E.knowledgeView(s).armies.some(a=>a.id===id),false);const received=copy(s);assert.equal(E.selectArmy(s,id),false);assert.deepEqual(s,received);assert.equal(E.knowledgeView(E.migrate(s)).selectedArmy,army(s,'aki').id);}
+ }
+ assert.deepEqual(views[0],views[1]);
+});
+test('received selection never authorizes an absent army or redirects commands to another banner',()=>{
+ const s=remotePoliticalFixture(),id=army(s).id;E.selectArmy(s,army(s,'aki').id);s.rng=1;advancePoliticalYear(s);resolvePoliticalEvent(s);assert.equal(E.selectArmy(s,id),true);
+ // Put an unfinished landmark beside the surviving army: a fallback would spend its AP.
+ const survivor=army(s,'aki');s.pois.push({id:'fallback-landmark',name:'Fallback trap',type:'shrine',x:survivor.x,y:survivor.y,done:false});s.pois.push({id:'fallback-ruin',name:'Fallback ruin',type:'ruin',x:survivor.x,y:survivor.y,done:false});
+ for(const selected of [id,survivor.id]){
+  // Live cleanup may select a survivor; the user's recorded selection stays remote.
+  s.selectedArmy=selected;const before=copy(s);
+  for(const explicit of [undefined,id]){
+   assert.equal(E.act(s,survivor.x+1,survivor.y,explicit),false);
+   assert.equal(E.reinforce(s,explicit),false);assert.equal(E.scout(s,explicit),false);assert.equal(E.restArmy(s,explicit),false);
+   assert.equal(E.setTroops(s,explicit,'bow'),false);assert.equal(E.setRetreat(s,explicit,40),false);
+   assert.equal(E.visit(s,'fallback-landmark',explicit),false);assert.equal(E.startExpedition(s,'fallback-ruin',['aki'],explicit),false);
+   assert.deepEqual(s,before);
+  }
+ }
+ assert.doesNotThrow(()=>E.migrate(s));
+});
+test('selection cannot discover an actual unreported army and local recruitment records its explicit selection',()=>{
+ const s=E.fresh({fog:false});E.startKnowledge(s);const original=s.selectedArmy;
+ E.observe(s,()=>{const a=copy(s.armies[0]);a.id='unreported-army';a.x=9;a.y=2;s.armies.push(a);},{source:'distant watch',location:{x:9,y:2},report:false});
+ assert.equal(E.selectArmy(s,'unreported-army'),false);assert.equal(E.knowledgeView(s).selectedArmy,original);
+ s.armies=s.armies.filter(a=>a.id!=='unreported-army');assert.equal(local(s,()=>E.recruitArmy(s,'ren','willow-home')),true);assert.equal(E.knowledgeView(s).selectedArmy,army(s,'ren').id);
+});
+test('dead or rebel actual commanders cannot execute army or landmark commands through remembered selection',()=>{
+ for(const role of ['Deceased','Rebel','Exiled']){
+  const s=E.fresh({fog:false});E.startKnowledge(s);p(s).role=role;s.pois.push({id:'blocked-landmark',name:'Blocked landmark',type:'shrine',x:s.armies[0].x,y:s.armies[0].y,done:false});
+  const before=copy(s);assert.equal(E.reinforce(s),false);assert.equal(E.restArmy(s),false);assert.equal(E.setTroops(s,s.selectedArmy,'bow'),false);assert.equal(E.visit(s,'blocked-landmark'),false);assert.deepEqual(s,before);
+ }
+});

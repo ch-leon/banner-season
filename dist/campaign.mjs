@@ -5,11 +5,11 @@ import {recordPersonalExpedition} from './personal-goals.mjs';
 import {resolveDeath} from './family.mjs';
 import {expeditionDeathRisk,woundDeathRisk,ruthless} from './mortality.mjs';
 import {cardModifiers, recordCardEvent} from './cards.mjs';
-import {clamp, rnd, uid, note, person, ruler, living, distance, activeArmy, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
+import {clamp, rnd, uid, note, person, ruler, living, distance, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
 const names = ['Toma', 'Kaede', 'Itsuki', 'Mina', 'Riku', 'Emi', 'Jun'];
 const available = (s, p) => p && !['Deceased', 'Rebel', 'Exiled'].includes(p.role) && !p.exiled && !(p.awayUntil >= s.year) && !remotePerson(s,p.id) && !appointmentForPerson(s,p.id);
-const armyFor = (s, id) => id ? s.armies.find(a => a.id === id) : activeArmy(s);
+const armyFor = (s, id = knowledgeView(s).selectedArmy) => s.armies.find(a => a.id === (id ?? knowledgeView(s).selectedArmy) && person(s,a.leaderId) && !['Deceased','Rebel','Exiled'].includes(person(s,a.leaderId).role));
 const nearby = (s, poi, army) => poi && army && army.hp > 0 && distance(poi, army) <= 1;
 const eventChoice = (id, label, detail) => ({id, label, detail});
 
@@ -98,7 +98,7 @@ export function diplomacy(s,rivalId,action='trade') {
   return true;
 }
 
-export function visit(s,poiId,armyId=s.selectedArmy) {
+export function visit(s,poiId,armyId=knowledgeView(s).selectedArmy) {
   const info=campaignActionInfo(s,'visit',{poiId,armyId});if(!info.allowed)return false;
   return applyLandmarkVisit(s,s.pois.find(p=>p.id===poiId),armyFor(s,armyId));
 }
@@ -119,7 +119,7 @@ function applyLandmarkVisit(s,p,a){
   return true;
 }
 
-export function startExpedition(s,poiId,partyIds,armyId=s.selectedArmy) {
+export function startExpedition(s,poiId,partyIds,armyId=knowledgeView(s).selectedArmy) {
   const info=campaignActionInfo(s,'expedition',{poiId,partyIds,armyId});if(!info.allowed)return false;
   const a=armyFor(s,armyId);a.ap-=2;
   s.expedition={poiId,armyId:a.id,party:[...partyIds],depth:0,loot:0,risk:10,findings:[]};

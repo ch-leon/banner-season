@@ -264,7 +264,7 @@ function detailAction(label, action, id, arg = '', description = '') {
   return `<div class="action-card"><div><strong>${esc(label)}</strong><p>${esc(description || info.reason)}</p><small>${esc(costText(info.cost))}</small></div>${familyButton(label, action, id, arg)}</div>`;
 }
 
-function currentArmy() { return E.activeArmy(s) || s.armies[0]; }
+function currentArmy() { return E.activeArmy(s); }
 function appointmentData() { return E.appointmentsView(s); }
 function appointmentForArmy(id) { return appointmentData().items.find(a=>a.armyId===id&&a.status!=='ended') || null; }
 function appointmentForPerson(id) { return appointmentData().items.find(a=>a.personId===id&&a.status!=='ended') || null; }
@@ -954,7 +954,7 @@ async function mutate(fn,{response=false,close=false,learning=null}={}){
 async function confirmJourney(){
   if(busy||!hasCampaign()||isEnded()||s.expedition||appointmentForArmy(currentArmy()?.id)||document.querySelector('dialog[open]'))return;
   const initial=withKnowledge(previewSelected);if(!initial)return;
-  const before=transactionSnapshot(),armyId=s.selectedArmy,commanderId=currentArmy()?.leaderId,route=initial.path?.length?initial.path:[{...selectedTile}];
+  const before=transactionSnapshot(),armyId=E.knowledgeView(s).selectedArmy,commanderId=withKnowledge(currentArmy)?.leaderId,route=initial.path?.length?initial.path:[{...selectedTile}];
   busy=true;stopJourney=false;lastFeedback='';render();
   try{
     for(let i=0;i<route.length;i++){
@@ -1123,7 +1123,7 @@ async function handleAction(action, id, rawArg) {
 
 function selectMapTile(x,y,metadata={}){
   if(busy||!hasCampaign()||document.querySelector('dialog[open]'))return;
-  if(metadata.armyId&&s.armies.some(a=>a.id===metadata.armyId)){E.selectArmy(s,metadata.armyId);selectedTile=null;}
+  if(metadata.armyId&&E.selectArmy(s,metadata.armyId)){selectedTile=null;}
   else selectedTile={x,y};lastFeedback='';render();
 }
 

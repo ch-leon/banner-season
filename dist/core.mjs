@@ -16,7 +16,8 @@ export const person = (s, id) => s.people?.find(p => p.id === id);
 export const ruler = s => person(s, s.ruler);
 export const living = s => (s.people || []).filter(p => p.role !== 'Deceased');
 export const distance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-export const activeArmy = s => s.armies?.find(a => a.id === s.selectedArmy) || s.armies?.[0];
+// A missing explicitly selected army must never redirect commands to another.
+export const activeArmy = s => s.selectedArmy == null ? s.armies?.[0] : s.armies?.find(a => a.id === s.selectedArmy);
 export const atCity = (s, x, y) => s.cities?.find(c => c.x === x && c.y === y);
 export const tile = (s, x, y) => s.map?.find(t => t.x === x && t.y === y);
 export function isBlocked(s, x, y) { const t = tile(s, x, y); return !t || ['water', 'mountain'].includes(t.terrain); }

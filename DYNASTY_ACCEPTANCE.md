@@ -492,7 +492,7 @@ commit handoff. No independent PASS is claimed before that review. Human balance
 physical-device and earned generational journeys remain uncompleted. Political
 threats do not implement F3 household goals, regency, calendar redesign or Chill.
 
-Final local checkpoint evidence: 610 model/integration checks, 90 module syntax
+Initial candidate `d934ed8` local evidence: 610 model/integration checks, 90 module syntax
 checks, whitespace and base ancestry passed. All 18 browser suites / 188 journeys
 passed. The first complete browser run found three assertions in two older suites
 whose fixtures changed only live `selectedArmy`; four fixture assignments now use
@@ -502,3 +502,37 @@ rechecks. New coverage includes 44 political checks, 6,000 seeded pure outcomes,
 48 reload-equivalent snapshots across 12 bounded traces, eight partial-death
 accession/direction combinations and nine new browser journeys. Desktop/mobile
 screenshots were inspected. Actual CI and independent review are separate gates.
+
+
+### Independent selection finding and replacement contract — 30 October 2026
+
+Independent review of `d934ed8` found that clicking a still-reported army after
+its unreceived death consulted the actual army list. The earlier preselected
+regression did not exercise this interaction. The replacement makes switcher and
+map-marker selection depend solely on received army records, including after
+reload. An unreported actual army cannot be discovered by selecting its ID.
+Local recruitment explicitly records its new selection as part of that action.
+
+Selection is not command authority. Movement, preparation, visits and expedition
+entry resolve the received selected ID against actual armies and commander
+eligibility. A missing selected army never redirects a command to a surviving
+banner, even if live death cleanup selected that survivor internally. Once a loss
+report arrives, received selection falls back normally and the lost ID rejects.
+No report, death, cost or lifecycle validation is relaxed.
+
+Four added model checks cover paired selection after reload, receipt, unknown
+armies, recruitment, absent-army commands and dead/rebel/exiled commanders. Two
+added browser journeys at 1440px and 320px exercise the switcher, reload, map
+marker activation and an unavailable actual command through its stale visible
+control. Prior assertions remain intact. Final replacement counts and exact CI
+are supplied with the frozen commit handoff; independent acceptance is pending.
+
+
+Replacement local verification: 614 model/integration checks, 90 module syntax
+checks, whitespace and unchanged-base ancestry passed. All 18 browser suites /
+190 journeys passed on the complete replacement run without retries. The four
+new model checks include explicit and default command targeting; desktop/mobile
+journeys attempt a stale troop-order control and confirm no actual state changes.
+Screenshots at 1440px and 320px were inspected. This closes the implementation
+finding but does not claim independent acceptance; the exact frozen SHA and CI
+result accompany the review handoff.

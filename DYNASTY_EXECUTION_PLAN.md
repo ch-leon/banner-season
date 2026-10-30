@@ -182,3 +182,11 @@ danger requirement, then reviewed with concrete playable evidence.
 The current runtime action is checkpoint 5 political threats. Common infrastructure, all four roles and signalled illness are merged and independently accepted. F0.9 remains incomplete until political threats also pass their gates; household initiative is the next separate checkpoint. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
 This plan keeps all later roadmap work scheduled; it does not replace execution
 or authorize crossing the explicitly pending human/design/review gates.
+
+
+30 October 2026 checkpoint-5 review update: PR #8's initial `d934ed8` candidate
+failed independent acceptance on selection after an unreceived remote death.
+The bounded replacement separates received selection from actual command
+authority, with paired desktop/mobile reload and negative command regressions.
+It remains unmerged pending fresh exact-head CI and independent review. See the
+replacement contract in `QA-POLITICAL-THREATS.md`; no later phase is bundled here.

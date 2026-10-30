@@ -51,6 +51,24 @@ try {
   for(const seed of [1,614923]){const s=structuredClone(base);s.rng=seed;await install(s);await advance();outcomes.push(await state());const k=await known();assert.equal(person(k).role,'Commander');assert.equal(person(k).politicalThreat.stage,'warned');await inspect();const text=await page.locator('#dialog-content').innerText();assert.match(text,/outcome awaits an updated account/);assert.equal(await page.locator('#dialog-content [data-action="respondPoliticalThreat"]').count(),0);await action('yearDialog');const annual=await page.locator('#dialog-content').innerText();views.push({text,annual,prose:await chronicle(),selection:k.selectedArmy});await reload();assert.equal(person(await known()).role,'Commander');await bounded();if(seed===1)await page.screenshot({path:'/tmp/banner-political-unreceived-mobile.png'});}
   assert.equal(person(outcomes[0]).role,'Deceased');assert.equal(person(outcomes[1]).politicalThreat.stage,'survived');assert.deepEqual(views[0],views[1]);await install(outcomes[0]);await advance();assert.equal(person(await known()).deathCause,'politics');await reload();await openPanel(page,'household');await action('treeDialog');await action('personDialog','hana');assert.match(await page.locator('#dialog-content').innerText(),/Historical political threat.*Fatal/s);await bounded();await page.screenshot({path:'/tmp/banner-political-received-mobile.png'});
  });
+ for(const width of [1440,320])await check(`selecting a reported army after hidden outcomes and reload stays identical at ${width}px`,async()=>{
+  await page.setViewportSize({width,height:900});const base=remotePoliticalFixture(),id=army(base).id,other=army(base,'aki').id;assert.equal(E.selectArmy(base,other),true);const views=[];
+  for(const seed of [1,614923]){
+   const s=structuredClone(base);s.rng=seed;advancePoliticalYear(s);await install(E.migrate(s));await reload();await closeCampaignDialogs(page);
+   const target=page.locator(`#army-switcher [data-action="selectArmy"][data-id="${id}"]`);assert.equal(await target.isEnabled(),true);await target.click();await idle();assert.equal((await known()).selectedArmy,id);assert.match(await target.getAttribute('class'),/active/);
+   await reload();assert.equal((await known()).selectedArmy,id);await closeCampaignDialogs(page);
+   await page.locator(`#army-switcher [data-id="${other}"]`).click();await idle();
+   // Keyboard activation uses the same visible map marker path as a pointer click.
+   const marker=page.locator(`#map [data-army="${id}"]`);await marker.focus();await page.keyboard.press('Enter');await idle();assert.equal((await known()).selectedArmy,id);
+   views.push({switcher:await page.locator('#army-switcher').innerText(),commander:await page.locator('#commander').innerText(),strength:await page.locator('#strength').innerText(),selection:(await known()).selectedArmy});
+   await bounded();await page.screenshot({path:`/tmp/banner-political-selection-${width}-${seed}.png`});
+   if(seed===1){
+    const before=await state();await action('armyDialog',id);assert.equal(await page.locator('[data-action="setTroops"][data-arg="bow"]').isEnabled(),true);
+    await action('setTroops',id,'bow');assert.deepEqual(await state(),before,'a remembered banner cannot spend resources or change a surviving army');await reload();assert.equal((await known()).selectedArmy,id);
+   }
+  }
+  assert.deepEqual(views[0],views[1]);
+ });
  await check('malformed political import and future report preserve the existing live campaign',async()=>{
   await install(politicalFixture());const before=await state(),actual=structuredClone(before);person(actual).politicalThreat.resolveYear+=99;const report=remotePoliticalFixture();advancePoliticalYear(report);const pending=report.knowledge.reports.find(r=>!r.received&&r.patches.some(p=>p.path[0]==='people'&&p.path[1]==='hana'));assert.ok(pending);pending.patches=[{path:['people','hana','politicalThreat'],present:true,value:null}];
   for(const bad of [actual,report]){await page.locator('#import-file').setInputFiles({name:'bad-political.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});await page.waitForFunction(()=>document.getElementById('dialog-title')?.textContent==='Could not import that save');assert.deepEqual(await state(),before);await closeCampaignDialogs(page);}await reload();assert.deepEqual(person(await state()).politicalThreat,person(before).politicalThreat);
