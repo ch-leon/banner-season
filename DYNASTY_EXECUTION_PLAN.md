@@ -213,3 +213,14 @@ The intermediate `7cd9fd4` replacement was withdrawn for an adjacent confirmed
 model-only command-handoff conflict: pending/holding governors must not receive
 a second live army responsibility. The final replacement includes that eligibility
 guard and separate regressions; independent acceptance is still pending.
+
+Checkpoint 6a cumulative-time review update: independent re-review rejected
+`5d597b4` despite its passing configured checks. Governor duty followed by study
+could regenerate AP at recruitment, reappointment or succession. The current
+replacement records cumulative annual expenditure through actor handoffs and
+keeps personal activity's four-action cap distinct from the shared annual limit.
+See `QA-ADULT-INITIATIVE.md` for migration, private knowledge, conservation and
+fixture contracts. Forty model cases plus four visible desktop/mobile journeys
+extend the preserved regressions. Publication is authorized, but merge stays
+blocked until the frozen replacement passes exact-head CI and independent review.
+Later appointed-role/child initiative and the remaining roadmap gates are unchanged.

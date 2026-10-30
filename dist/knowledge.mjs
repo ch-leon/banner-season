@@ -6,7 +6,7 @@ import {clamp, distance, person} from './core.mjs';
 import {ensureGrief} from './grief.mjs';
 
 const COLLECTIONS=new Set(['people','armies','enemies','cities','heirlooms','rivals','pois','quests']);
-const OMIT=new Set(['knowledge','characterKnowledge','grief','rng','nextId','_observation']);
+const OMIT=new Set(['knowledge','characterKnowledge','grief','actionTime','rng','nextId','_observation']);
 const LIMIT=240;
 const TOWN_FACTS=['owner','guard','specialty','governorId'];
 const ARMY_FACTS=['id','leaderId','x','y','hp','ap','troops','veteran','retreatAt','restedYear'];

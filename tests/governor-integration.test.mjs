@@ -80,7 +80,10 @@ test('lethal capture records governor actual death location without a court tele
 
 test('recruiting a returning former governor preserves their remaining annual actions',()=>{
  const s=governorFixture({budget:0}),a=item(s);assert.equal(E.removeDefence(s,a.id,true,{urgent:true}),true);step(s);assert.equal(a.status,'ended');const ap=a.actor.ap;
- assert.equal(E.recruitArmy(s,'ren','willow-home'),true);assert.equal(s.armies.find(b=>b.leaderId==='ren').ap,ap);E.migrate(s);
+ // The return pulse also permits two AP of personal study. The old expected
+ // governor snapshot alone reproduced the independently reported excess-time bug.
+ const personalSpent=ren(s).initiative.history.filter(r=>r.year===s.year).reduce((n,r)=>n+r.ap,0);assert.equal(personalSpent,2);
+ assert.equal(E.recruitArmy(s,'ren','willow-home'),true);assert.equal(s.armies.find(b=>b.leaderId==='ren').ap,ap-personalSpent);assert.equal(s.armies.find(b=>b.leaderId==='ren').ap,3);assert.equal(E.migrate(s).armies.find(b=>b.leaderId==='ren').ap,3);
 });
 
 test('unreceived legal peace prevents a stale governor attack without spending garrison strength',()=>{

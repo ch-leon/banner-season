@@ -190,3 +190,71 @@ case is model-verified; a visible fatal-combat reproduction is not claimed.
 The earlier full 692-check / 202-journey results belong to the intermediate
 candidate; the replacement is rerun separately and its exact evidence is in the
 handoff. No existing assertion is removed or weakened.
+
+## Cumulative duty-time correction after independent review of `5d597b4`
+
+That candidate closed the exhausted-heir exploit but failed a natural sequential
+handoff: with eight annual actions, governor travel/return spent two AP, personal
+study spent two more, and recruitment incorrectly granted six army AP. Twelve
+actions granted ten instead of eight. The former minimum of two remaining pools
+did not accumulate distinct work. The previous 695-model / 202-journey pass is
+historical evidence, not acceptance of that candidate.
+
+`action-time.mjs` now keeps a private, persisted account per person: calendar
+year, settled total expenditure, settled personal expenditure, and the identity
+and AP baseline of the currently tracked actor. A read adds only the decrease
+since that baseline. A handoff settles it before replacing the actor, then binds
+the new actor's already-capped allowance. Repeated reads, migration and repeated
+rejected commands cannot debit or credit time. A transferred ceiling is not a
+second expenditure. Personal activity still has its separate four-AP annual cap;
+it also cannot exceed the remaining common annual allowance. Army movement and
+combat retain their actual AP costs and existing army capacity.
+
+The same account spans recruitment, governor appointment/reappointment, personal
+start/resume, existing-army succession, voluntary/forced succession and ordinary
+replacement. Death, revolt, exile and retirement settle an outgoing actor before
+it disappears or changes owner. The calendar boundary grants the next allowance;
+terminal cleanup and annual fatal succession do not refill an old army.
+
+The optional ledger preserves old saves. Without it, authority reads use actual
+current-year costs retained in personal/governor histories, bounded by existing
+pool deficits; transferred ceilings are combined by maximum, not added as costs.
+This compatibility inference uses recorded execution evidence only and does not
+rewrite a save on read or migration. If an old save has already discarded its
+historical costs, they cannot be recovered exactly; retained AP ceilings remain
+bounds. New ledgers keep cumulative costs independently of narrative pruning.
+Malformed ledger shapes, dates, counters and pool types reject atomically.
+
+The ledger is excluded from all knowledge snapshots and report paths. Sealed
+reports, personal memories, their dates and arrival order remain unchanged;
+received AP stays dated evidence, not a live authority reconstruction.
+
+`cumulative-action-time.test.mjs` adds forty cases: 4/8/12-action recruitment,
+renewed governance, voluntary/forced accession, ordinary replacement, existing
+heir movement, reverse/multiple transitions, no double counting, annual refresh,
+old saves, narrative pruning, private-report exclusion and corruption rejection.
+The natural governor→recall→study→recruit path changes no fixture resources.
+Voluntary multi-duty cases explicitly add a court-decision allowance to isolate
+the AP invariant; replacement declares adult Aki, forced cases declare a death,
+and annual refresh uses a quiet-world fixture. Those are mechanism checks, not
+claims of naturally earned play.
+
+Four additional visible journeys cover desktop 1440px and mobile 320px at eight
+and twelve actions. Real appointment, wait, recall and recruitment controls grant
+exactly four/eight AP; reinforcement, scouting and travel exhaust that authority.
+Reload preserves both intermediate and exhausted balances, repeated blocked
+commands preserve state, and Hana retains only her own separate remaining time.
+All twelve previous initiative journeys and their assertions remain intact.
+The focused forty model cases and sixteen initiative browser journeys passed;
+the full configured local sweep and exact-head CI are recorded in the candidate
+handoff. Separate independent re-review remains mandatory. No merge, deployment,
+formal approval, human balance or physical-device acceptance is claimed.
+
+One existing assertion needs an explicit semantic correction: the former-governor
+recruitment case in `governor-integration.test.mjs` expected the saved governor
+balance (five AP) even though that same return pulse also performs two AP of
+personal study. The first full replacement run exposed it (734 pass, one fail).
+The case retains return, recruitment and reload checks, explicitly asserts the
+two study AP, and now requires three army AP before and after reload. Keeping
+five would retain the reviewed defect. No other pre-existing assertion is removed
+or weakened; independent review must assess this documented expectation change.

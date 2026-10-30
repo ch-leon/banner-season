@@ -47,3 +47,5 @@ import './tests/initiatives-integration.test.mjs';
 import './tests/initiatives-lifecycle.test.mjs';
 
 import './tests/initiative-succession-time.test.mjs';
+
+import './tests/cumulative-action-time.test.mjs';

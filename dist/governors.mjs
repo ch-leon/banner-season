@@ -1,3 +1,4 @@
+import {beginRoleYear,remainingRoleActions,bindRoleTime} from './action-time.mjs';
 import {activeIllness, planIllnessCare} from './illness.mjs';
 import {clamp, distance, person} from './core.mjs';
 import {BUILDINGS} from './realm.mjs';
@@ -5,12 +6,11 @@ import {characterKnowledgeView, observeCharacterKnowledge} from './knowledge.mjs
 
 const key=p=>`${p.x},${p.y}`;
 const NEIGHBOURS=[-1,0,1].flatMap(y=>[-1,0,1].map(x=>({x,y}))).filter(p=>p.x||p.y);
-const annualActions=s=>Number.isInteger(s.settings?.actions)&&s.settings.actions>=1&&s.settings.actions<=100?s.settings.actions:8;
 
 /** A calendar boundary is the only source of new personal action points. */
 export function refreshGovernorActions(s,a) {
   if(a?.kind!=='govern'||!a.actor||a.actor.year>=s.year)return false;
-  a.actor.ap=annualActions(s);a.actor.year=s.year;return true;
+  const p=person(s,a.personId);beginRoleYear(s,p);a.actor.ap=remainingRoleActions(s,p);a.actor.year=s.year;bindRoleTime(s,p,'governor',a.id,a.actor);return true;
 }
 
 export function clearGovernorOffice(s,a) {

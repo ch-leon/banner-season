@@ -1,3 +1,5 @@
+import {remainingRoleActions,remainingPersonalActions,checkpointRoleTime,bindRoleTime} from './action-time.mjs';
+export {remainingRoleActions} from './action-time.mjs';
 // Integration boundary: personal evidence chooses an action; actual authority
 // validates execution. This module never renders live remote information.
 import {person,distance,clamp,note,canPlay} from './core.mjs';
@@ -10,17 +12,11 @@ const assignment=(s,id)=>s.appointments?.items.find(a=>a.personId===id&&a.status
 export function adultInitiativeEligible(s,p){
   return Boolean(living(p)&&p.age>=18&&p.id!==s.ruler&&['Child','Commander'].includes(p.role)&&!(p.awayUntil>=s.year)&&!p.guestOf&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id)&&!assignment(s,p.id)&&!s.expedition?.party?.includes(p.id));
 }
-export function initiativeTimeSpent(s,p){return p?.initiative?.actor.year===s.year?4-p.initiative.actor.ap:0;}
-// A command handoff shares the character's current annual time across personal
-// activity and governor duty. Capture this before terminal cleanup changes dates.
-export function remainingRoleActions(s,p){
-  return Math.max(0,Math.min(s.settings.actions-initiativeTimeSpent(s,p),...(s.appointments?.items||[]).filter(a=>a.personId===p.id&&a.kind==='govern'&&a.actor.year===s.year).map(a=>a.actor.ap)));
-}
-function remainingPersonalTime(s,p){return Math.min(4,p.initiative?.actor.year===s.year?p.initiative.actor.ap:4,...(s.appointments?.items||[]).filter(a=>a.personId===p.id&&a.kind==='govern'&&a.actor.year===s.year).map(a=>a.actor.ap));}
+function remainingPersonalTime(s,p){return Math.min(p.initiative?.actor.year===s.year?p.initiative.actor.ap:4,remainingPersonalActions(s,p));}
 function start(s,p){
   if(p.initiative||!adultInitiativeEligible(s,p))return false;
   const location=personLocation(s,p.id);if(!location)return false;
-  p.initiative=createInitiative(s.year,location,{attribute:p.education||'leadership'});p.initiative.actor.ap=remainingPersonalTime(s,p);return true;
+  checkpointRoleTime(s,p);p.initiative=createInitiative(s.year,location,{attribute:p.education||'leadership'});p.initiative.actor.ap=remainingPersonalTime(s,p);bindRoleTime(s,p,'personal',p.id,p.initiative.actor);return true;
 }
 /** Called only at creation or BEFORE a real action, never during migration/read. */
 export function initializeAdultInitiatives(s){
@@ -31,7 +27,7 @@ export function initializeAdultInitiatives(s){
 export function refreshAdultInitiatives(s){
   for(const p of s.people)if(p.initiative&&p.initiative.status!=='ended'){
     const t=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});try{
-      if(resetInitiativeYear(p.initiative,s.year))p.initiative.actor.ap=remainingPersonalTime(s,p);
+      if(p.initiative.actor.year<s.year){checkpointRoleTime(s,p);resetInitiativeYear(p.initiative,s.year);p.initiative.actor.ap=remainingPersonalTime(s,p);if(adultInitiativeEligible(s,p))bindRoleTime(s,p,'personal',p.id,p.initiative.actor);}
     }finally{endObservation(s,t,'Annual personal activity time account.');}
   }
   initializeAdultInitiatives(s);
@@ -75,10 +71,10 @@ export function manageInitiative(s,id,action){
   const p=person(s,id),info=actionInfo(s,p,action);if(!info.allowed)return false;
   return observe(s,()=>{
     start(s,p);const r=p.initiative;
-    if(r.actor.year<s.year){resetInitiativeYear(r,s.year);r.actor.ap=remainingPersonalTime(s,p);}
+    if(r.actor.year<s.year){checkpointRoleTime(s,p);resetInitiativeYear(r,s.year);r.actor.ap=remainingPersonalTime(s,p);bindRoleTime(s,p,'personal',p.id,r.actor);}
     if(action.startsWith('fund')){if(!grantInitiativeFunds(r,info.cost.gold,s.year))return false;s.gold-=info.cost.gold;}
     if(action==='pause')stopAdultInitiative(s,p);
-    if(action==='resume'){r.actor.ap=remainingPersonalTime(s,p);if(!resumeInitiative(r,s.year))return false;}
+    if(action==='resume'){checkpointRoleTime(s,p);r.actor.ap=remainingPersonalTime(s,p);if(!resumeInitiative(r,s.year))return false;bindRoleTime(s,p,'personal',p.id,r.actor);}
     if(action==='decline'){
       r.proposal.status='declined';p.resentment=clamp(p.resentment+8);p.grievances.push({year:s.year,reason:`My request to govern ${s.cities.find(c=>c.id===r.proposal.townId)?.name||'the requested town'} was declined`,resolved:false});p.grievances=p.grievances.slice(-12);
     }

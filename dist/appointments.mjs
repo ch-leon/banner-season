@@ -1,3 +1,4 @@
+import {checkpointRoleTime,bindRoleTime} from './action-time.mjs';
 import {stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
 import {activeIllness} from './illness.mjs';
 import {distance, person, uid} from './core.mjs';
@@ -222,7 +223,7 @@ export function appointGovernor(s,personId,cityId,options={}) {
   if(!Number.isFinite(s.gold)||s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
   if(!old&&domain.items.length>=MAX_ITEMS||domain.orders.length>=MAX_ORDERS&&!domain.orders.some(o=>o.status!=='pending'))return false;
-  const remaining=remainingRoleActions(s,p);stopAdultInitiative(s,p);
+  const remaining=remainingRoleActions(s,p);checkpointRoleTime(s,p);stopAdultInitiative(s,p);
   const item=old||{id:uid(s,'appointment'),armyId:null,personId,kind:'govern',createdYear:s.year,history:[],actor:{x:start.x,y:start.y,ap:Number.isInteger(s.settings?.actions)&&s.settings.actions>=1&&s.settings.actions<=100?s.settings.actions:8,year:s.year}};
   if(old){refreshGovernorActions(s,item);item.actor.x=start.x;item.actor.y=start.y;}
   item.actor.ap=Math.min(item.actor.ap,remaining);
@@ -231,6 +232,7 @@ export function appointGovernor(s,personId,cityId,options={}) {
   const shared=known?known.terrain.map(key):s.settings?.fog===false?(s.map||[]).map(key):s.explored||[];
   Object.assign(item,{...d,funds:needed,spent:base.spent,status:'pending',updatedYear:s.year,known:[...new Set(shared)],towns:(known?known.towns:(s.cities||[]).filter(c=>c.owner==='you'||shared.includes(key(c)))).map(c=>({id:c.id,owner:c.owner}))});
   if(!old)domain.items.push(item);
+  bindRoleTime(s,p,'governor',item.id,item.actor);
   s.gold-=needed+info.courierCost;queue(s,item,'appoint',d,info);return true;
 }
 

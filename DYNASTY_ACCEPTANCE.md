@@ -581,3 +581,18 @@ commander's army and invalidate the save. Ordinary replacement now skips people
 with live responsibilities. Valid governor accession and returned-governor command
 remain covered, with current-year time preserved. This adjacent case is a declared
 adult fixture, not a claimed visible combat or naturally earned journey.
+
+Independent re-review of `5d597b4` found another P2: sequential governor and
+personal spending were compared as remaining pools instead of accumulated.
+The replacement uses a persisted private execution ledger with per-actor debit
+baselines, shared across appointment, recruitment, replacement and succession.
+Forty cumulative-time cases and four additional desktop/mobile journeys cover
+4/8/12-action transitions, exact conservation without double counting, annual
+refresh, old saves and corrupted ledgers. The natural eight/twelve-action
+recruitment reproduction is separate from declared death/court/adult fixtures.
+Previous assertions and report semantics are preserved. Full exact-head checks
+and independent re-review remain gates; PR #9 is not accepted or merged.
+The existing former-governor recruitment assertion is corrected from five AP to
+three: it had omitted two AP of study on the return pulse. Study cost, recruitment
+and both reload balances are now explicit assertions. This is a documented
+semantic correction for independent review, not removal of the regression.

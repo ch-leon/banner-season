@@ -1,3 +1,4 @@
+import {checkpointRoleTime,bindRoleTime} from './action-time.mjs';
 import {stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
 import {witnessKnowledge,witnessDeath,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
 import {ensureGrief} from './grief.mjs';
@@ -465,6 +466,7 @@ export function resolveClaim(s, id, choice = 'pardon') {
   if (choice !== 'pardon' || previousRole === 'Rebel') clearOffice(s, id);
   dismissRebellion(s, p, choice === 'exile');
   if (choice === 'exile') {
+    checkpointRoleTime(s,p);
     p.role = 'Rebel';
     p.exiled = true;
     if (p.claim) p.claim.stage = 'exiled';
@@ -605,7 +607,7 @@ export function succeed(s, forced = false) {
   if (!forced && !pay(s, 'succeed')) return false;
   const stewardshipBefore = stewardshipSuccessionSnapshot(s);
   const siblings = children(s, old.id);
-  const heirActionLimit=remainingRoleActions(s,heir);
+  const heirActionLimit=remainingRoleActions(s,heir);checkpointRoleTime(s,heir);checkpointRoleTime(s,old);
   clearOffice(s, heir.id);
   const inheritedArmy = (s.armies || []).find(a => a.leaderId === old.id);
   const heirArmy = (s.armies || []).find(a => a.leaderId === heir.id);
@@ -622,7 +624,7 @@ export function succeed(s, forced = false) {
   if(old.initiative&&oldLocation){old.initiative.actor.x=oldLocation.x;old.initiative.actor.y=oldLocation.y;}
   old.role = forced ? 'Deceased' : 'Mentor';
   if (forced) old.diedYear = s.year;
-  stopAdultInitiative(s,heir,{ended:true});
+  stopAdultInitiative(s,heir,{ended:true});if(successorArmy)bindRoleTime(s,heir,'army',successorArmy.id,successorArmy);
   heir.role = 'Ruler';
   heir.resentment = 0;
   settleGrievances(heir);
@@ -672,11 +674,11 @@ function removeDeadCommand(s, deceased) {
     && !leading(s, p.id) && !onExpedition(s, p.id) && !appointmentForPerson(s,p.id) && ['Child', 'Commander'].includes(p.role)
     && personLocation(s,p.id) && distance(personLocation(s,p.id),army)<=1);
   if (replacement) {
-    const remaining=remainingRoleActions(s,replacement);
+    const remaining=remainingRoleActions(s,replacement);checkpointRoleTime(s,replacement);
     stopAdultInitiative(s,replacement);
     army.ap=Math.min(army.ap,remaining);
     replacement.role = 'Commander';
-    army.leaderId = replacement.id;
+    army.leaderId = replacement.id;bindRoleTime(s,replacement,'army',army.id,army);
     note(s, `${replacement.name} takes command of ${deceased.name}’s surviving army.`, 'family');
   } else {
     s.armies = s.armies.filter(a => a.id !== army.id);
@@ -700,6 +702,7 @@ function resolveDeathInternal(s, id, cause) {
   if (!canPlay(s) || !p || p.role === 'Deceased' || !['battle', 'expedition', 'wounds', 'age', 'illness', 'politics'].includes(cause)) return false;
   if (cause === 'illness' && !activeIllness(p)) return false;
   if (cause === 'politics' && (!activePoliticalThreat(p) || s.year!==p.politicalThreat.resolveYear || p.politicalThreat.plan!=='none')) return false;
+  checkpointRoleTime(s,p);
   // A fatal expedition ends immediately; survivors return without its unbanked loot.
   if (s.expedition && (s.expedition.party?.includes(id) || s.expedition.armyId === leading(s, id)?.id)) {
     s.expedition = null;
@@ -745,6 +748,7 @@ function revolt(s, p) {
   candidates.sort((a, b) => distance(a, origin) - distance(b, origin));
   const tile = candidates[0];
   if (!tile) return;
+  checkpointRoleTime(s,p);
   p.role = 'Rebel';
   if (p.claim) p.claim.stage = 'revolt';
   p.rebelYear = s.year;
