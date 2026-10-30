@@ -125,3 +125,14 @@ and test-locator corrections are disclosed above; they do not count as runtime
 failures on the final candidate. The full existing browser sweep and exact-head
 remote CI are recorded in the PR/final handoff when terminal; neither is inferred
 from targeted passes. Independent review remains a separate merge gate.
+
+The completed local sweep passed all 19 browser suites / 200 journeys. One old
+illness browser fixture initially failed because it directly de-aged an active
+adult Aki to seventeen; migration correctly rejected that contradictory fixture.
+The replacement pauses his activity before the declared age override, exactly
+as the model boundary fixtures do, and retains every succession/age/reload
+assertion. All fourteen illness browser journeys then passed. This replacement
+changes tests and this evidence note only; runtime files are identical to the
+initial published `05cb416` candidate. The new ten-journey initiative suite and
+all other eighteen-suite assertions remain intact. Exact-head remote CI and
+independent acceptance are still separate gates.
