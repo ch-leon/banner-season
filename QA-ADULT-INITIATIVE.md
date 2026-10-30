@@ -159,7 +159,7 @@ must not be relabelled current-year spending by terminal cleanup. The establishe
 stop-before-annual-refresh behavior remains; succession does not refill the old
 army. Unused money is revoked once, independently of the time calculation.
 
-`initiative-succession-time.test.mjs` adds twenty-six regression cases covering
+`initiative-succession-time.test.mjs` adds twenty-nine regression cases covering
 fresh 4/8/12-action openings with zero/one/two waits, voluntary and declared forced
 battle death, old/existing/missing banners, governor accession, annual fatal
 illness, repeated requests, actual movement, visible projection and reload.
@@ -176,3 +176,17 @@ and mobile succession reproductions; both new screenshots were inspected. The
 full nineteen-suite browser sweep and exact-head CI run are tracked to terminal
 results in the handoff. No existing assertion was removed or weakened for this
 correction, and no further runtime expansion is included.
+
+
+A subsequent adjacent model audit withdrew intermediate `7cd9fd4`: ordinary
+replacement could give a deceased commander's army to an adult with a pending
+or holding governorship, producing conflicting authority and an unloadable save.
+The correction excludes any live responsibility from ordinary replacement;
+legitimate governor-to-ruler accession still ends that responsibility normally.
+Three additional cases cover pending, holding and physically returned governors,
+including preserved role AP and duplicate-death/reload behavior. The reproduction
+uses declared adult Aki and public recruitment/direction/death actions. This new
+case is model-verified; a visible fatal-combat reproduction is not claimed.
+The earlier full 692-check / 202-journey results belong to the intermediate
+candidate; the replacement is rerun separately and its exact evidence is in the
+handoff. No existing assertion is removed or weakened.

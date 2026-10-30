@@ -574,3 +574,10 @@ Voluntary/forced succession, existing heir armies, absent court, annual death,
 refunds, repeated inputs and reload are covered. Fresh desktop/mobile four-action
 journeys exercise the original reproduction through visible controls. Independent
 re-review of the replacement remains required; no human gate is claimed.
+
+Adjacent command-replacement audit: intermediate `7cd9fd4` was withdrawn after a
+model reproduction showed a pending/holding governor could also inherit a dead
+commander's army and invalidate the save. Ordinary replacement now skips people
+with live responsibilities. Valid governor accession and returned-governor command
+remain covered, with current-year time preserved. This adjacent case is a declared
+adult fixture, not a claimed visible combat or naturally earned journey.

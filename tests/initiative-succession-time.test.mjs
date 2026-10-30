@@ -47,3 +47,25 @@ test('annual fatal succession captures current-year authority before terminal cl
 test('succession revokes unused personal funds once without restoring the consumed time',()=>{
  const s=opening(8);assert.equal(E.manageInitiative(s,'ren','fund20'),true);assert.equal(E.scheduleStep(s),true);const gold=s.gold,refund=p(s).initiative.funds;inherit(s,false);roundtrip(s,6);assert.equal(s.gold,gold+refund);assert.equal(p(s).initiative.funds,0);assert.equal(p(s).initiative.spent,5);const before=copy(s);assert.equal(E.succeed(s),false);assert.deepEqual(s,before);
 });
+
+
+// Declared adult Aki isolates ordinary replacement from designated accession.
+// Recruitment, governor dispatch/removal/recall use their real public costs.
+for(const state of ['pending','holding','returned'])test(`ordinary replacement respects ${state} governor responsibility and remaining time`,()=>{
+ const s=E.fresh({actions:4,seed:614923});p(s,'aki').age=18;E.startKnowledge(s);
+ assert.equal(local(s,()=>E.recruitArmy(s,'ren','willow-home')),true);
+ assert.equal(E.issueGovernor(s,'aki','willow-home',{budget:0}),true);const task=s.appointments.items[0];
+ if(state!=='pending'){
+  assert.equal(E.scheduleStep(s,{wait:false}),true);assert.equal(task.status,'active');
+  assert.equal(E.removeDefence(s,task.id,state==='returned'),true);assert.equal(E.scheduleStep(s,{wait:false}),true);
+  assert.equal(task.status,state==='returned'?'ended':'holding');
+ }
+ assert.doesNotThrow(()=>E.migrate(s));const ap=task.actor.ap;
+ assert.equal(E.resolveDeath(s,'ren','battle'),true);assert.equal(s.ruler,'hana');assert.equal(s.campaign.ended,false);
+ if(state==='returned'){
+  assert.equal(p(s,'aki').role,'Commander');assert.equal(p(s,'aki').initiative.actor.ap,0);assert.equal(army(s,'aki').ap,0);assert.equal(task.actor.ap,ap);
+ }else{
+  assert.equal(army(s,'aki'),undefined);assert.equal(p(s,'aki').role,'Child');assert.equal(task.status,state);assert.equal(task.actor.ap,ap);
+ }
+ const loaded=E.migrate(s);assert.equal(Boolean(army(loaded,'aki')),state==='returned');const before=copy(loaded);assert.equal(E.resolveDeath(loaded,'ren','battle'),false);assert.deepEqual(loaded,before);
+});

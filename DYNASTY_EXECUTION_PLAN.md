@@ -208,3 +208,8 @@ replacement unifies remaining-time caps across role and succession handoffs and
 requires full configured checks plus independent re-review before merge. Paid
 study and the defect were reproduced from fresh play; travel remains a declared
 controlled fixture, not an earned-resource or human pacing claim.
+
+The intermediate `7cd9fd4` replacement was withdrawn for an adjacent confirmed
+model-only command-handoff conflict: pending/holding governors must not receive
+a second live army responsibility. The final replacement includes that eligibility
+guard and separate regressions; independent acceptance is still pending.

@@ -669,7 +669,7 @@ function removeDeadCommand(s, deceased) {
   if (!army) return;
   if(appointmentFor(s,army.id)){s.armies=s.armies.filter(a=>a.id!==army.id);if(s.selectedArmy===army.id)s.selectedArmy=s.armies.find(a=>a.leaderId===s.ruler)?.id||null;note(s,`${deceased.name}’s surviving soldiers disperse locally; no replacement commander is teleported to the post.`,'family');return;}
   const replacement = living(s).find(p => available(p) && p.age >= 18 && !away(s, p)
-    && !leading(s, p.id) && !onExpedition(s, p.id) && ['Child', 'Commander'].includes(p.role)
+    && !leading(s, p.id) && !onExpedition(s, p.id) && !appointmentForPerson(s,p.id) && ['Child', 'Commander'].includes(p.role)
     && personLocation(s,p.id) && distance(personLocation(s,p.id),army)<=1);
   if (replacement) {
     const remaining=remainingRoleActions(s,replacement);
