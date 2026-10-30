@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../dist/engine.mjs';
-import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair,reconciledRestFixture,mourningIllnessFixture} from './illness-fixtures.mjs';
+import {illnessFixture,advanceIllnessYear,resolveIllnessEvent,delayedIllnessOutcomePair,earlyCareOutcomePair,reconciledRestFixture,mourningIllnessFixture,successorDeathDirectionFixture} from './illness-fixtures.mjs';
 const local=(s,f)=>E.observe(s,f,{remote:false});
 const h=(s,id='hana')=>E.person(s,id);
 const copy=s=>structuredClone(s);
@@ -202,4 +202,42 @@ test('courier death evidence is sealed source knowledge and malformed pending no
 test('a distant bonded relative mourns only when their own immutable court courier arrives',()=>{
  const s=E.fresh({fog:false,seed:614923});s.enemies=[];for(const r of s.rivals)r.truceUntil=1000;h(s,'aki').age=18;assert.equal(E.recruitArmy(s,'aki','willow-home'),true);Object.assign(army(s,'aki'),{x:9,y:2});E.startKnowledge(s);local(s,()=>{h(s,'aki').bonds.ren=50;h(s,'aki').stress=10;});assert.equal(E.resolveDeath(s,'ren','battle'),true);assert.equal(h(s,'aki').stress,10);E.syncCharacterMessages(s,{dispatch:true});const courier=s.characterKnowledge.messages.find(m=>m.recipient==='aki'&&m.payload.deaths?.ren);assert.ok(courier);assert.equal(courier.arrivalYear,2);const sealed=copy(courier.payload);valid(s);
  const loaded=E.migrate(s);assert.equal(h(loaded,'aki').stress,10);assert.deepEqual(loaded.characterKnowledge.messages.find(m=>m.id===courier.id).payload,sealed);assert.equal(E.endYear(loaded),true);assert.equal(h(loaded,'aki').stress,19);assert.equal(loaded.grief.notices.aki.ren.year,1);assert.equal(loaded.grief.notices.aki.ren.receivedYear,2);const arrived=E.migrate(loaded);E.syncCharacterMessages(arrived);E.syncCharacterMessages(arrived);assert.equal(h(arrived,'aki').stress,19);valid(arrived);
+});
+
+test('returning successor promotes their witnessed death before issuing any role direction and remains loadable',()=>{
+ const base=successorDeathDirectionFixture({supportArmy:true});assert.equal(base.year,4);assert.equal(h(base,'ren').role,'Deceased');assert.equal(h(E.knowledgeView(base),'ren').role,'Commander');assert.equal(E.characterKnowledgeView(base,'aki').people.find(p=>p.id==='ren').role,'Deceased');const sealed=copy(base.knowledge.reports.filter(r=>!r.received));
+ for(const kind of ['govern','defend','explore','campaign']){const s=copy(base);assert.equal(local(s,()=>E.chooseHeir(s,'aki')),true);assert.equal(local(s,()=>E.succeed(s)),true);assert.equal(s.ruler,'aki');assert.equal(s.year,4);assert.equal(h(E.knowledgeView(s),'aki').role,'Ruler','the successor must not inherit their own older Commander role');const known=h(E.knowledgeView(s),'ren');assert.equal(known.role,'Deceased');assert.equal(known.deathCause,'illness');assert.equal(known.diedYear,4);assert.equal(known.illness.stage,'fatal');assert.ok(!E.knowledgeView(s).armies.some(a=>a.leaderId==='ren'));assert.deepEqual(s.knowledge.reports.filter(r=>!r.received),sealed);assert.deepEqual(E.captureCharacterDispatch(s,'aki').deaths.ren,{year:4});valid(s);
+  const ok=kind==='govern'?E.issueGovernor(s,'hana','willow-home',{budget:0,urgent:true}):kind==='defend'?E.issueDefence(s,'yui','willow-home',{budget:0,urgent:true}):kind==='explore'?E.issueExploration(s,'yui','willow-home',{objective:{x:0,y:9,radius:2},priority:'survey',risk:'balanced',budget:0,urgent:true}):E.issueCampaign(s,'yui','cedar-keep',{priority:'advance',risk:'balanced',budget:0,urgent:true});assert.equal(ok,true,kind);assert.deepEqual(s.appointments.orders.at(-1).intelligence.deaths.ren,{year:4});const loaded=E.migrate(s);assert.equal(h(E.knowledgeView(loaded),'ren').role,'Deceased');E.scheduleStep(loaded,{wait:false});valid(loaded);
+ }
+});
+
+test('legacy identity-only death evidence promotes no invented cause or date and later death reports remain valid',()=>{
+ const s=successorDeathDirectionFixture(),memory=s.characterKnowledge.records.aki.people.ren;
+ for(const field of ['diedYear','deathCause','deathLocation','illness']){delete memory.facts[field];if(memory.rulerSeqs)delete memory.rulerSeqs[field];if(memory.fieldEvidence)delete memory.fieldEvidence[field];}
+ valid(s);assert.equal(local(s,()=>E.chooseHeir(s,'aki')),true);assert.equal(local(s,()=>E.succeed(s)),true);const known=h(E.knowledgeView(s),'ren');assert.equal(known.role,'Deceased');assert.equal(Object.hasOwn(known,'deathCause'),false);assert.equal(Object.hasOwn(known,'diedYear'),false);assert.notEqual(known.illness?.stage,'fatal');assert.ok(!E.knowledgeView(s).armies.some(a=>a.leaderId==='ren'));assert.equal(E.issueGovernor(s,'hana','willow-home',{budget:0,urgent:true}),true);valid(s);const loaded=E.migrate(s);advanceIllnessYear(loaded);valid(loaded);assert.equal(h(E.knowledgeView(loaded),'ren').role,'Deceased');
+});
+
+test('successor witnessed rebellion promotes allegiance without inventing an army or moving the rebel to court',()=>{
+ const s=successorDeathDirectionFixture({outcome:'revolt'});assert.equal(h(s,'ren').role,'Rebel');assert.equal(h(E.knowledgeView(s),'ren').role,'Commander');assert.equal(E.characterKnowledgeView(s,'aki').people.find(p=>p.id==='ren').role,'Rebel');const personal=copy(s.characterKnowledge.records.aki.people.ren);assert.equal(local(s,()=>E.chooseHeir(s,'aki')),true);assert.equal(local(s,()=>E.succeed(s)),true);const view=E.knowledgeView(s);assert.equal(h(view,'ren').role,'Rebel');assert.ok(!view.armies.some(a=>a.leaderId==='ren'));assert.equal(E.remotePerson(view,'ren'),true);assert.notDeepEqual(E.personLocation(view,'ren'),E.personLocation(view,'aki'));assert.equal(view.knowledge.memories.people.find(p=>p.id==='ren').role,'Rebel');assert.deepEqual(s.characterKnowledge.records.aki.people.ren,personal);valid(s);assert.equal(E.issueGovernor(s,'hana','willow-home',{budget:0,urgent:true}),true);valid(s);advanceIllnessYear(s);valid(s);assert.equal(h(E.knowledgeView(s),'ren').role,'Rebel');
+});
+
+test('legacy stale projections accept valid outgoing death evidence while actual living identities remain invalid',()=>{
+ const s=successorDeathDirectionFixture(),oldPerson=copy(s.knowledge.state.people.ren),oldArmy=copy(Object.values(s.knowledge.state.armies).find(a=>a.leaderId==='ren'));assert.equal(local(s,()=>E.chooseHeir(s,'aki')),true);assert.equal(local(s,()=>E.succeed(s)),true);assert.equal(E.issueGovernor(s,'hana','willow-home',{budget:0,urgent:true}),true);
+ // Portable pre-correction projection fixture: the old code retained both the
+ // last-known Commander and his army while correctly sealing Aki's death notice.
+ s.knowledge.state.people.ren=oldPerson;s.knowledge.state.armies[oldArmy.id]=oldArmy;const before=copy(s.knowledge.state);const loaded=E.migrate(s);assert.deepEqual(loaded.knowledge.state,before,'migration must not rebuild distant truth');assert.equal(h(E.knowledgeView(loaded),'ren').role,'Commander');assert.deepEqual(loaded.appointments.orders.at(-1).intelligence.deaths.ren,{year:4});
+ const bad=copy(s);bad.appointments.orders.at(-1).intelligence.deaths.aki={year:4};assert.throws(()=>E.migrate(bad),'actual validation must still reject a death notice about a living person');
+});
+
+test('inherited Commander evidence without a known army preserves distant presence and hidden attributes',()=>{
+ const s=E.fresh({fog:false,seed:614923});s.enemies=[];s.gold=200;h(s,'aki').age=18;assert.equal(E.recruitArmy(s,'aki','willow-home'),true);assert.equal(E.chooseHeir(s,'aki'),true);assert.equal(E.endYear(s),true);resolveIllnessEvent(s);E.startKnowledge(s);
+ // Declared observation fixture isolates a newly encountered command that has
+ // not yet reached court records. It is not an earned-resource travel journey.
+ E.observe(s,()=>{assert.equal(E.recruitArmy(s,'ren','willow-home'),true);Object.assign(army(s,'ren'),{x:9,y:2});Object.assign(army(s,'aki'),{x:8,y:2});E.observeCharacterKnowledge(s,'aki');},{source:'aki',location:{x:8,y:2},report:false});E.observe(s,()=>Object.assign(army(s,'aki'),{x:2,y:8}),{source:'aki',location:{x:8,y:2},report:false});assert.equal(h(E.knowledgeView(s),'ren').role,'Child');const pair=[7,11].map(martial=>{const state=copy(s);h(state,'ren').attrs.martial=martial;assert.equal(local(state,()=>E.succeed(state)),true);const view=E.knowledgeView(state);assert.equal(h(view,'ren').role,'Commander');assert.ok(!view.armies.some(a=>a.leaderId==='ren'),'no synthetic army');assert.equal(E.remotePerson(view,'ren'),true);assert.notDeepEqual(E.personLocation(view,'ren'),E.personLocation(view,'aki'));assert.equal(h(view,'ren').attrs.martial,5);assert.equal(h(view,'aki').role,'Ruler');valid(state);return view;});assert.deepEqual(pair[0],pair[1]);
+});
+
+test('prospective witnessed lifecycle metadata rejects impossible roles dates and locations atomically',()=>{
+ const s=successorDeathDirectionFixture(),record=s.characterKnowledge.records.aki.people.ren;assert.equal(record.facts.deathCause,'illness');assert.equal(record.facts.diedYear,4);valid(s);
+ const changes=[f=>f.role='Commander',f=>{f.role='Commander';delete f.diedYear;delete f.deathCause;delete f.deathLocation;},f=>f.illness.stage='recovered',f=>f.diedYear=0,f=>f.diedYear=5,f=>f.deathCause='unknown',f=>f.deathLocation={x:-1,y:2},f=>f.deathLocation={x:9,y:2,secret:true},f=>f.exiled='yes'];
+ for(const change of changes){const bad=copy(s);change(bad.characterKnowledge.records.aki.people.ren.facts);const before=copy(bad);assert.throws(()=>E.migrate(bad));assert.deepEqual(bad,before);}
 });

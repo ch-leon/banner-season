@@ -225,14 +225,14 @@ export function observeCharacterKnowledge(s,id,{politics=false}={}){
   for(const group of ['people','enemies']){
     const actual=new Map(s[group].map(item=>[item.id,item]));
     for(const item of s[group]){
-      const at=group==='people'?characterPosition(s,item.id):item;
+      const at=group==='people'?personLocation(s,item.id):item;
       if(!at||distance(location,at)>2)continue;
-      const facts=group==='people'?{...pick(item,['id','name','age','role','injury','stress','illness']),x:at.x,y:at.y,present:true}:{...pick(item,['id','name','faction','x','y','hp']),present:true};
+      const facts=group==='people'?{...pick(item,['id','name','age','role','injury','stress','illness','exiled','diedYear','deathCause','deathLocation']),x:at.x,y:at.y,present:true}:{...pick(item,['id','name','faction','x','y','hp']),present:true};
       remember(group,item.id,facts);
     }
     for(const [identity,memory] of Object.entries(record[group])){
       if(memory.facts.present===false||distance(location,memory.facts)>2)continue;
-      const current=actual.get(identity),at=current&&(group==='people'?characterPosition(s,identity):current);
+      const current=actual.get(identity),at=current&&(group==='people'?personLocation(s,identity):current);
       if(!at||distance(location,at)>2){
         const rulerSeqs=rulerSeq===null?memory.rulerSeqs:{...memory.rulerSeqs,present:rulerSeq};
         const fieldEvidence=Object.fromEntries(Object.keys(memory.facts).map(field=>[field,memoryFieldEvidence(memory,field)]));
@@ -398,7 +398,7 @@ function validateCharacterFact(s,group,identity,memory,ceiling=s.year,{sequenceC
   if(!fields(memory,['facts','year','seq','source','receivedYear','rulerSeqs','fieldEvidence'],['facts','year','seq','source','receivedYear'])||!integer(memory.year,1,ceiling)||!Number.isSafeInteger(memory.seq)||memory.seq<0||sequenceCeiling!==undefined&&memory.seq>sequenceCeiling||!person(s,memory.source)||!integer(memory.receivedYear,memory.year,s.year)||!obj(memory.facts))fail();
   if(memory.rulerSeqs!==undefined){
     if(!obj(memory.rulerSeqs)||Object.keys(memory.rulerSeqs).length>Object.keys(memory.facts).length)fail();
-    for(const [field,seq] of Object.entries(memory.rulerSeqs))if(!Object.hasOwn(memory.facts,field)||memory.facts[field]!==null&&typeof memory.facts[field]==='object'&&!(group==='people'&&field==='illness'&&validIllness(memory.facts[field],ceiling))||!Number.isSafeInteger(seq)||seq<0||rulerCeiling!==undefined&&seq>rulerCeiling)fail();
+    for(const [field,seq] of Object.entries(memory.rulerSeqs))if(!Object.hasOwn(memory.facts,field)||memory.facts[field]!==null&&typeof memory.facts[field]==='object'&&!(group==='people'&&(field==='illness'&&validIllness(memory.facts[field],ceiling)||field==='deathLocation'))||!Number.isSafeInteger(seq)||seq<0||rulerCeiling!==undefined&&seq>rulerCeiling)fail();
   }
   if(memory.fieldEvidence!==undefined){
     if(!obj(memory.fieldEvidence)||Object.keys(memory.fieldEvidence).length>Object.keys(memory.facts).length)fail();
@@ -411,7 +411,9 @@ function validateCharacterFact(s,group,identity,memory,ceiling=s.year,{sequenceC
   }else if(group==='towns'){
     if(!fields(f,['id','name','x','y',...TOWN_FACTS],['id','owner'])||f.id!==identity||!s.cities.some(c=>c.id===identity)||!owner(f.owner)||f.name!==undefined&&!text(f.name)||(f.x!==undefined||f.y!==undefined)&&!position()||f.guard!==undefined&&(!Number.isFinite(f.guard)||f.guard<0||f.guard>1000000)||f.specialty!==undefined&&!['balanced','fortress','trade','training'].includes(f.specialty)||f.governorId!==undefined&&f.governorId!==null&&!person(s,f.governorId))fail();
   }else if(group==='people'){
-    if(!fields(f,['id','name','age','role','injury','stress','illness','x','y','present'],['id','name','age','role','x','y','present'])||f.id!==identity||!person(s,identity)||!text(f.name)||!text(f.role)||!integer(f.age,0,10000)||!position()||typeof f.present!=='boolean'||f.injury!==undefined&&!integer(f.injury,0,100)||f.stress!==undefined&&(!Number.isFinite(f.stress)||f.stress<0||f.stress>100)||!validIllness(f.illness,memory.fieldEvidence?.illness?.year??memory.year))fail();
+    if(!fields(f,['id','name','age','role','injury','stress','illness','exiled','diedYear','deathCause','deathLocation','x','y','present'],['id','name','age','role','x','y','present'])||f.id!==identity||!person(s,identity)||!text(f.name)||!text(f.role)||!integer(f.age,0,10000)||!position()||typeof f.present!=='boolean'||f.injury!==undefined&&!integer(f.injury,0,100)||f.stress!==undefined&&(!Number.isFinite(f.stress)||f.stress<0||f.stress>100)||!validIllness(f.illness,memory.fieldEvidence?.illness?.year??memory.year))fail();
+    if(f.exiled!==undefined&&typeof f.exiled!=='boolean'||f.diedYear!==undefined&&(f.role!=='Deceased'||!integer(f.diedYear,1,memory.fieldEvidence?.diedYear?.year??memory.year))||f.deathCause!==undefined&&(f.role!=='Deceased'||!['battle','expedition','wounds','age','illness'].includes(f.deathCause))||f.deathLocation!==undefined&&(f.role!=='Deceased'||!fields(f.deathLocation,['x','y'],['x','y'])||!integer(f.deathLocation.x,0,s.mapSize-1)||!integer(f.deathLocation.y,0,s.mapSize-1)))fail();
+    if(f.illness?.stage==='fatal'&&(f.role!=='Deceased'||f.deathCause!==undefined&&f.deathCause!=='illness')||f.deathCause==='illness'&&f.illness!==undefined&&f.illness.stage!=='fatal')fail();
   }else if(group==='enemies'){
     if(!fields(f,['id','name','faction','x','y','hp','present'],['id','x','y','hp','present'])||f.id!==identity||!text(identity)||!position()||typeof f.present!=='boolean'||!Number.isFinite(f.hp)||f.hp<0||f.hp>100||f.name!==undefined&&!text(f.name)||f.faction!==undefined&&!text(f.faction))fail();
   }else if(group==='places'){
@@ -426,12 +428,12 @@ function validateCharacterFact(s,group,identity,memory,ceiling=s.year,{sequenceC
     if(f.kind==='recall'?!fields(f.recallTarget,['x','y'],['x','y'])||!integer(f.recallTarget.x,0,s.mapSize-1)||!integer(f.recallTarget.y,0,s.mapSize-1):f.recallTarget!==undefined)fail();
   }else fail();
 }
-export function validateCharacterDispatch(s,payload){
+export function validateCharacterDispatch(s,payload,{knowledgeProjection=false}={}){
   const fail=()=>{throw new Error('Saved character knowledge or dispatch is invalid.');};
   if(!obj(payload)||Object.keys(payload).some(k=>!['version','source','dispatchYear','terrain','towns','politics','places','deaths'].includes(k))||payload.version!==1||!person(s,payload.source)||!Number.isInteger(payload.dispatchYear)||payload.dispatchYear<1||payload.dispatchYear>s.year||!safeJSON(payload))fail();
   if(payload.deaths!==undefined){
     if(!obj(payload.deaths)||Object.keys(payload.deaths).length>s.people.length)fail();
-    for(const [id,n] of Object.entries(payload.deaths))if(person(s,id)?.role!=='Deceased'||!obj(n)||Object.keys(n).length!==1||!Number.isInteger(n.year)||n.year<1||n.year>payload.dispatchYear)fail();
+    for(const [id,n] of Object.entries(payload.deaths))if(!person(s,id)||!knowledgeProjection&&person(s,id).role!=='Deceased'||!obj(n)||Object.keys(n).length!==1||!Number.isInteger(n.year)||n.year<1||n.year>payload.dispatchYear)fail();
   }
   for(const group of ['terrain','towns','politics','places']){
     if(group==='places'&&payload[group]===undefined)continue;
@@ -440,7 +442,7 @@ export function validateCharacterDispatch(s,payload){
   }
   return true;
 }
-export function ensureCharacterKnowledge(s,{validate=false}={}){
+export function ensureCharacterKnowledge(s,{validate=false,knowledgeProjection=false}={}){
   initializeCharacterKnowledge(s);if(!validate)return;
   const d=s.characterKnowledge,fail=()=>{throw new Error('Saved character knowledge or dispatch is invalid.');};
   if(!obj(d)||Object.keys(d).some(k=>!['version','sequence','records','messages','lastDispatchYear'].includes(k))||d.version!==1||!Number.isSafeInteger(d.sequence)||d.sequence<0||!obj(d.records)||Object.keys(d.records).length>s.people.length||!Array.isArray(d.messages)||d.messages.length>s.people.length||!Number.isInteger(d.lastDispatchYear)||d.lastDispatchYear<0||d.lastDispatchYear>s.year||!safeJSON(d))fail();
@@ -454,7 +456,7 @@ export function ensureCharacterKnowledge(s,{validate=false}={}){
   const recipients=new Set(),ids=new Set();
   for(const m of d.messages){
     if(!obj(m)||Object.keys(m).some(k=>!['id','recipient','source','eventYear','dispatchYear','arrivalYear','payload'].includes(k))||typeof m.id!=='string'||m.id.length>100||ids.has(m.id)||!person(s,m.recipient)||recipients.has(m.recipient)||!person(s,m.source)||!Number.isInteger(m.eventYear)||m.eventYear<1||!Number.isInteger(m.dispatchYear)||m.eventYear>m.dispatchYear||m.dispatchYear>s.year||!Number.isInteger(m.arrivalYear)||m.arrivalYear<m.dispatchYear||m.arrivalYear>m.dispatchYear+2||m.payload?.source!==m.source||m.payload?.dispatchYear!==m.dispatchYear)fail();
-    validateCharacterDispatch(s,m.payload);recipients.add(m.recipient);ids.add(m.id);
+    validateCharacterDispatch(s,m.payload,{knowledgeProjection});recipients.add(m.recipient);ids.add(m.id);
   }
 }
 
@@ -476,6 +478,10 @@ export function personLocation(s,id){
   const office=s.cities.find(c=>c.governorId===id);if(office)return office;
   const assignment=s.appointments?.items.find(a=>a.personId===id&&a.status!=='ended');
   if(assignment)return s.cities.find(c=>c.id===assignment.cityId);
+  // A returning ruler may remember a person whose army identity was never
+  // reported. Use that dated sighting in the received view, never create a unit
+  // or infer physical court presence merely from an unassigned role label.
+  if(!s.knowledge?.state&&s.knowledge?.rememberedLocations?.[id])return s.knowledge.rememberedLocations[id];
   return s.armies.find(a=>a.leaderId===s.ruler)||s.cities.find(c=>c.owner==='you');
 }
 export function locallyKnown(s,location){
@@ -499,10 +505,19 @@ export function knowledgeView(s){
   // Keep the complete dated base in court records for later causal updates.
   for(const group of ['armies','enemies'])out[group]=out[group].filter(unit=>!s.knowledge.absences?.some(a=>a.group===group&&a.id===unit.id&&a.x===unit.x&&a.y===unit.y&&a.seq>=Math.max(coveringSequence(s.knowledge,[group,unit.id,'x']),coveringSequence(s.knowledge,[group,unit.id,'y']))));
   const unlocatedPeople=[...new Set(['armies','enemies'].flatMap(group=>Object.values(s.knowledge.state[group]).filter(unit=>!out[group].some(visible=>visible.id===unit.id)).map(unit=>unit.leaderId)).filter(id=>typeof id==='string'))];
+  const rememberedLocations={};
+  for(const [id,memory] of Object.entries(s.knowledge.memories?.records?.people||{})){
+    const p=out.people.find(p=>p.id===id),f=memory.facts,seen=s.knowledge.observed[`people:${id}`];
+    if(!p||p.role!==f.role||['Deceased','Rebel','Exiled'].includes(p.role)||p.exiled||seen?.source==='Eyewitness'&&seen.seq>(memory.rulerSeqs?.role??-1))continue;
+    if(f.present===false){unlocatedPeople.push(id);continue;}
+    const x=memoryFieldEvidence(memory,'x'),y=memoryFieldEvidence(memory,'y'),role=memoryFieldEvidence(memory,'role');
+    if(x.year<role.year||y.year<role.year){unlocatedPeople.push(id);continue;}
+    rememberedLocations[id]={x:f.x,y:f.y,year:Math.min(x.year,y.year),source:x.source};
+  }
   for(const a of out.appointments?.items||[])if(a.kind==='govern'&&a.status!=='ended'&&s.knowledge.absences?.some(absence=>absence.group==='governors'&&absence.id===a.id&&absence.x===a.actor.x&&absence.y===a.actor.y&&absence.seq>=Math.max(coveringSequence(s.knowledge,['appointments','items',a.id,'actor','x']),coveringSequence(s.knowledge,['appointments','items',a.id,'actor','y']))))unlocatedPeople.push(a.personId);
   // Calendar, sent directions and selected UI context are the ruler's own information.
   out.year=s.year;out.court=s.court;out.selectedArmy=s.knowledge.selection??s.selectedArmy;if(!out.armies.some(a=>a.id===out.selectedArmy))out.selectedArmy=out.armies.find(a=>a.leaderId===out.ruler)?.id||null;out.rng=s.rng;out.nextId=s.nextId;
-  out.knowledge={version:1,observed:clone(s.knowledge.observed),reports:reportsView(s),...(unlocatedPeople.length?{unlocatedPeople}:{}),...(s.knowledge.fragments?.length?{partial:partialView(s.knowledge)}:{}),...(s.knowledge.absences?.length?{absences:clone(s.knowledge.absences)}:{}),...(s.knowledge.memories?{memories:memoriesView(s.knowledge.memories)}:{})};
+  out.knowledge={version:1,observed:clone(s.knowledge.observed),reports:reportsView(s),...(unlocatedPeople.length?{unlocatedPeople:[...new Set(unlocatedPeople)]}:{}),...(Object.keys(rememberedLocations).length?{rememberedLocations}:{}),...(s.knowledge.fragments?.length?{partial:partialView(s.knowledge)}:{}),...(s.knowledge.absences?.length?{absences:clone(s.knowledge.absences)}:{}),...(s.knowledge.memories?{memories:memoriesView(s.knowledge.memories)}:{})};
   // Notices are generated exclusively from this projection, never from world truth.
   out.notices=clone(s.notices||[]);out.lastBattle=null;out.lastNpc=[];
   return out;
@@ -563,14 +578,21 @@ export function inheritRulerKnowledge(s,heirId=s.ruler){
   const planned=clone(k);
   planned.memories={version:1,heirId,generation:s.generation,year:s.year,sequence,records:personal};
   const pending=planned.reports.filter(r=>!r.received),mapPositions=new Map(planned.state.map.map((t,i)=>[coordinate(t),String(i)]));
-  const merge=(memory,field,path,value)=>{
+  const merge=(memory,field,path,value,{terminal=false}={})=>{
     const evidence=memoryFieldEvidence(memory,field);let seq=memory.rulerSeqs?.[field];
     if(seq===undefined){
       const known=planned.observed[`${path[0]}:${path[1]}`],year=known?.year??planned.state.year;
-      if(evidence.year<=year||pending.some(r=>r.patches.some(p=>evidence.year<=(p.observedYear??r.eventYear)&&mapScalarPatches(planned,p).some(p=>pathPrefix(p.path,path)||pathPrefix(path,p.path)))))return;
+      // A legacy witnessed death is terminal evidence, even when an ordinary
+      // courier from that same year is still pending. Living same-year ties
+      // without a shared causal clock remain unknown instead of guessed.
+      if(terminal?evidence.year<year:evidence.year<=year||pending.some(r=>r.patches.some(p=>evidence.year<=(p.observedYear??r.eventYear)&&mapScalarPatches(planned,p).some(p=>pathPrefix(p.path,path)||pathPrefix(path,p.path)))))return null;
       seq=++planned.sequence;
     }
-    applyAndMark(planned,{path,present:true,value},seq,evidence.year,evidence.source);
+    if(!applyAndMark(planned,{path,present:true,value},seq,evidence.year,evidence.source))return null;
+    // Anchor the acknowledged copy, retaining its original field evidence.
+    // Future accessions can compare this fact with later court observations.
+    (memory.rulerSeqs??={})[field]=seq;
+    return {seq,...evidence};
   };
   for(const [id,memory] of Object.entries(personal.terrain)){
     const index=mapPositions.get(id);if(index===undefined)continue;
@@ -584,11 +606,46 @@ export function inheritRulerKnowledge(s,heirId=s.ruler){
     merge(memory,field,['cities',id,field],value);
   }
   for(const [id,memory] of Object.entries(personal.enemies))if(planned.state.enemies[id]&&memory.facts.present!==false)for(const field of ['name','faction','x','y','hp'])if(Object.hasOwn(memory.facts,field))merge(memory,field,['enemies',id,field],memory.facts[field]);
-  for(const [id,memory] of Object.entries(personal.people))if(planned.state.people[id]&&planned.state.people[id].role!=='Deceased'&&memory.facts.role!=='Deceased'&&memory.facts.present!==false)for(const field of ['name','age','injury','stress','illness'])if(Object.hasOwn(memory.facts,field))merge(memory,field,['people',id,field],memory.facts[field]);
+  for(const [id,memory] of Object.entries(personal.people)){
+    const known=planned.state.people[id],facts=memory.facts;
+    if(!known||known.role==='Deceased'&&facts.role!=='Deceased')continue;
+    // Accession itself establishes the new ruler's living role. Other people's
+    // observed lifecycle remains knowledge even after leaving the sighting site.
+    const role=id===heirId?null:merge(memory,'role',['people',id,'role'],facts.role,{terminal:facts.role==='Deceased'});
+    if(role&&(['Deceased','Rebel','Exiled'].includes(known.role)||facts.exiled===true)){
+      const seq=++planned.sequence,stamp=(path,value,present=true)=>applyAndMark(planned,{path,present,...(present?{value}:{})},seq,role.year,role.source);
+      const armyIds=new Set(Object.values(planned.state.armies).filter(army=>army.leaderId===id).map(army=>army.id));
+      for(const armyId of armyIds)stamp(['armies',armyId],undefined,false);
+      for(const city of Object.values(planned.state.cities))if(city.governorId===id)stamp(['cities',city.id,'governorId'],null);
+      for(const a of Object.values(planned.state.appointments?.items||{}))if(a.personId===id&&a.status!=='ended'){
+        stamp(['appointments','items',a.id,'status'],'ended');
+        if(a.expedition){stamp(['appointments','items',a.id,'expedition'],null);if(a.expeditionReturn!==undefined)stamp(['appointments','items',a.id,'expeditionReturn'],undefined,false);}
+      }
+      if(planned.state.expedition?.party?.includes(id)||planned.state.expedition&&armyIds.has(planned.state.expedition.armyId))stamp(['expedition'],null);
+      if(known.role==='Deceased'&&planned.state.heir===id)stamp(['heir'],null);
+    }
+    if(role&&(known.role!=='Rebel'||facts.exiled===true)){
+      const seq=++planned.sequence;
+      for(const enemy of Object.values(planned.state.enemies))if(enemy.leaderId===id||enemy.faction===`rebel-${id}`)applyAndMark(planned,{path:['enemies',enemy.id],present:false},seq,role.year,role.source);
+    }
+    if(known.role!==facts.role&&id!==heirId)continue;
+    for(const field of ['name','age','injury','stress','exiled'])if(Object.hasOwn(facts,field))merge(memory,field,['people',id,field],facts[field]);
+    if(Object.hasOwn(facts,'illness')&&(facts.illness?.stage!=='fatal'||known.role==='Deceased'))merge(memory,'illness',['people',id,'illness'],facts.illness);
+    if(known.role==='Deceased'){
+      for(const field of ['diedYear','deathLocation'])if(Object.hasOwn(facts,field))merge(memory,field,['people',id,field],facts[field]);
+      if(facts.deathCause!==undefined&&(facts.deathCause!=='illness'||known.illness?.stage==='fatal'))merge(memory,'deathCause',['people',id,'deathCause'],facts.deathCause);
+      // A recorded terminal illness itself entails its cause and resolution
+      // year. A legacy role-only death entails neither, and stays incomplete.
+      if(known.illness?.stage==='fatal'&&facts.illness?.stage==='fatal'){
+        const evidence=memoryFieldEvidence(memory,'illness'),seq=++planned.sequence;
+        for(const [field,value] of [['deathCause','illness'],['diedYear',facts.diedYear??facts.illness.changedYear]])applyAndMark(planned,{path:['people',id,field],present:true,value},seq,evidence.year,evidence.source);
+      }
+    }
+  }
   for(const [id,memory] of Object.entries(personal.places||{}))if(planned.state.pois[id])for(const field of PLACE_FACTS.filter(f=>f!=='id'))if(Object.hasOwn(memory.facts,field))merge(memory,field,['pois',id,field],memory.facts[field]);
   for(const [id,memory] of Object.entries(personal.politics))if(planned.state.rivals[id])for(const field of POLITICAL_FACTS.filter(f=>f!=='id'))if(Object.hasOwn(memory.facts,field))merge(memory,field,['rivals',id,field],memory.facts[field]);
-  // Every promoted field preserves an existing valid entity's required shape;
-  // no person lifecycle, command, office deletion or unknown army is invented.
+  // Lifecycle and dependent known-command cleanup commit together. Nothing is
+  // reconstructed from the actual distant person, army, office or settlement.
   ensureKnowledge({...s,knowledge:planned},{validate:true});
   Object.assign(k,planned);return true;
 }
@@ -950,7 +1007,7 @@ function validateReportValue(s,p,ceiling=s.year){
   const required={people:['id','name','age','role','trait','attrs','resentment','stress','injury','grievances','quirks','deeds','bonds'],armies:['id','leaderId','x','y','hp','ap','troops'],enemies:['id','x','y','hp','ap','troops'],cities:['id','x','y','name','owner','guard','history'],rivals:['id','name','ruler','heir','relation','truceUntil'],pois:['id','x','y'],quests:['id','title','description','reward'],heirlooms:['id','name','history','bonus']};
   const rootRequired=['version','year','generation','gold','court','ruler','nextId','lastBirth','rng','settings','mapSize','map','explored',...COLLECTIONS,'log','campaign','traditions','memorials','milestones','yearReport'];
   const structures={campaign:['won','ended','continued'],settings:['scenario','difficulty','ambition','actions','lifespan','fog','mapSize','mortality'],traditions:['valor','care','craft']};
-  const nullable=path=>path[0]==='appointments'&&path[1]==='items'&&path.length===4&&path[3]==='armyId'&&s.appointments?.items.find(a=>a.id===path[2])?.kind==='govern'||path[0]==='appointments'&&path[1]==='items'&&path.length===4&&path[3]==='expedition'||path.length===1&&['heir','event','expedition','selectedArmy','lastBattle'].includes(path[0])||path[0]==='people'&&path.length===3&&['parent','spouse','promise'].includes(path[2])||path[0]==='cities'&&path.length===3&&path[2]==='governorId'||path[0]==='realm'&&['edict','activeEdict','project'].includes(path.at(-1))||path[0]==='stories'&&path.at(-1)==='active';
+  const nullable=path=>path[0]==='appointments'&&path[1]==='items'&&path.length===4&&path[3]==='armyId'&&s.appointments?.items.find(a=>a.id===path[2])?.kind==='govern'||path[0]==='appointments'&&path[1]==='items'&&path.length===4&&path[3]==='expedition'||path.length===1&&['heir','event','expedition','selectedArmy','lastBattle'].includes(path[0])||path[0]==='people'&&path.length===3&&['parent','spouse','promise','warningYear'].includes(path[2])||path[0]==='cities'&&path.length===3&&path[2]==='governorId'||path[0]==='realm'&&['edict','activeEdict','project'].includes(path.at(-1))||path[0]==='stories'&&path.at(-1)==='active';
   const requiredAt=path=>{
     if(path[0]==='appointments'&&path[1]==='items'){
       if(path.length===3)return ['id','armyId','personId','kind','createdYear','history','priority','risk','budget','cityId','funds','spent','status','updatedYear','known','towns'];
@@ -1009,6 +1066,7 @@ function validateReportValue(s,p,ceiling=s.year){
     }
     if(path.length===1&&group==='gold'&&!number(0,1000000000))fail();
     if(path.length===3&&group==='people'&&(['age','resentment','stress','injury'].includes(field)&&!number(0,field==='age'?10000:100)||field==='diedYear'&&(!Number.isInteger(value)||value<1||value>s.year)))fail();
+    if(path.length===3&&group==='people'&&field==='warningYear'&&(!Number.isInteger(value)||!number(1,s.year)))fail();
     if(path.length===4&&group==='people'&&field==='attrs'&&(!['leadership','martial','stewardship','diplomacy'].includes(last)||!number(0,100)))fail();
     if(path.length===4&&group==='people'&&field==='bonds'&&!number(-100,100))fail();
     if(['armies','enemies'].includes(group)){

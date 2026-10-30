@@ -349,22 +349,22 @@ test('legacy whole-map reports merge independent tiles without overwriting newer
   assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
 });
 
-test('unknown contacts and witnessed deaths transfer as partial memories without fabricating military or lifecycle fields',()=>{
+test('unknown contacts remain partial while witnessed deaths promote only recorded lifecycle facts',()=>{
   const s=inheritanceFixture();s.court=2;
   E.observe(s,()=>{E.person(s,'aki').age=22;},{remote:false});
   assert.equal(E.observe(s,()=>E.recruitArmy(s,'aki','willow-home'),{remote:false}),true);
-  const akiArmy=s.armies.find(a=>a.leaderId==='aki'),knownArmy=copy(s.knowledge.state.armies[akiArmy.id]);
+  const akiArmy=s.armies.find(a=>a.leaderId==='aki');
   E.observe(s,()=>{akiArmy.x=9;akiArmy.y=2;},{source:'aki',location:{x:9,y:2},remote:true,report:false});
   s.enemies.push({id:'unknown-patrol',name:'Remote patrol',faction:'raiders',x:10,y:1,hp:44,ap:7,troops:{spear:0,bow:0,horse:100}});
   K.observeCharacterKnowledge(s,'ren');assert.equal(E.resolveDeath(s,'aki','battle'),true);K.observeCharacterKnowledge(s,'ren');
-  const last=copy(s.characterKnowledge.records.ren.people.aki);assert.equal(last.facts.role,'Deceased');
+  const last=copy(s.characterKnowledge.records.ren.people.aki);assert.equal(last.facts.role,'Deceased');assert.equal(last.facts.deathCause,'battle');assert.equal(last.facts.diedYear,s.year);
   returnHeir(s);assert.equal(E.succeed(s),true);
   const known=E.knowledgeView(s),memories=known.knowledge.memories;
   assert.ok(!known.enemies.some(e=>e.id==='unknown-patrol'));
   const contact=memories.enemies.find(e=>e.id==='unknown-patrol');assert.equal(contact.hp,44);assert.equal(contact.ap,undefined);assert.equal(contact.troops,undefined);
-  const dead=memories.people.find(p=>p.id==='aki');assert.equal(dead.role,'Deceased');assert.equal(dead.deathCause,undefined);assert.equal(dead.diedYear,undefined);
-  assert.equal(known.people.find(p=>p.id==='aki').role,'Commander');
-  assert.equal(known.armies.find(a=>a.id===akiArmy.id),undefined,'The returned ruler observes the old court position empty without learning the distant command’s fate.');
+  const dead=memories.people.find(p=>p.id==='aki');assert.equal(dead.role,'Deceased');assert.equal(dead.deathCause,last.facts.deathCause);assert.equal(dead.diedYear,last.facts.diedYear);
+  const acknowledged=known.people.find(p=>p.id==='aki');assert.equal(acknowledged.role,'Deceased');assert.equal(acknowledged.deathCause,last.facts.deathCause);assert.equal(acknowledged.diedYear,last.facts.diedYear);assert.deepEqual(s.characterKnowledge.records.ren.people.aki,last);
+  assert.equal(known.armies.find(a=>a.id===akiArmy.id),undefined,'The successor knows that this deceased relative can no longer command the old banner.');
   assert.deepEqual(E.migrate(copy(s)).knowledge,s.knowledge);
 });
 

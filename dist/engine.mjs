@@ -418,7 +418,7 @@ function migrateState(old,knowledgeProjection) {
       const parties=contexts.flatMap(ex=>ex.party||[]);
       if(new Set(contexts.map(ex=>ex.armyId)).size!==contexts.length||new Set(contexts.map(ex=>ex.poiId)).size!==contexts.length||new Set(parties).size!==parties.length)throw new Error('Saved expeditions share an army, party member or ruin.');
     }
-    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});ensureAppointments(s,{validate:true});if(!knowledgeProjection)ensureGrief(s);ensureKnowledge(s,{validate:true});ensureCharacterKnowledge(s,{validate:true});validateKnowledgeState(s,cached=>migrateState(cached,true));invalidateStewardship(s);
+    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});ensureAppointments(s,{validate:true,knowledgeProjection});if(!knowledgeProjection)ensureGrief(s);ensureKnowledge(s,{validate:true});ensureCharacterKnowledge(s,{validate:true,knowledgeProjection});validateKnowledgeState(s,cached=>migrateState(cached,true));invalidateStewardship(s);
     return s;
   }
   if(old.version!==1||!Array.isArray(old.people)||!old.army)throw new Error('Unsupported save version.');

@@ -72,7 +72,7 @@ fields, even when stale. Legitimate delayed or out-of-order evidence stays loada
 | Death/succession and old mortality | Prepared/unprepared/minor/absent heirs; remote death and cleanup; independent wound risk, battle-death identity and legacy nonfatal checks |
 | Save safety | Actual, memory, full-person, scalar/future patch corruption; browser import atomicity and Continue/reload |
 | Bounded simulations | 12 five-year declared mechanism traces, with every annual snapshot compared against a migrated copy |
-| Visible journey | Twelve desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
+| Visible journey | Thirteen desktop/mobile-emulation journeys; warning → paid care/rest → outcome → reload; screenshots and page-error checks |
 
 ```sh
 npm ci --ignore-scripts
@@ -134,3 +134,31 @@ or received knowledge, with no new RNG, resource reward or replay after pruning.
 Full-world campaigns without delayed knowledge retain their disclosed-world
 behavior. Invalid ledgers, notice dates or future courier identities reject an
 import atomically.
+
+Independent review at `446251e` found a further accession interaction: a returning
+successor had personally witnessed a death, but the court projection retained the
+old Commander. A legitimate governor direction carried the successor's death
+notice, which cached validation incorrectly checked against that stale role and
+made the autosave unloadable. The replacement gate covers causal promotion of
+recorded lifecycle evidence, strict actual versus stale-projection notice
+validation, all four responsibility directions, legacy minimal/unknown death
+fields, witnessed allegiance changes and the complete mobile succession →
+governor direction → autosave → reload journey. Migration must preserve a
+legitimate older projection rather than reconstruct distant world truth.
+
+The former common-knowledge assertion that deliberately retained Commander after
+a witnessed death is updated to require the recorded death facts. Its partial
+enemy-strength test still forbids fabricated AP/troops, and its personal source
+record must remain unchanged. Separate legacy tests require unknown cause/date
+to stay unknown when only death identity was recorded.
+
+An inherited Commander sighting can retain a dated position even when no army is
+known at court. This remains personal evidence for presentation and absence
+guards; it never creates an army, current attributes or fresh world observations.
+
+Replacement local verification on 2026-10-30: 563 model/integration checks, 85
+module syntax checks and all 17 browser suites / 178 journeys passed. Targeted
+coverage is 30 illness-domain plus 40 integration checks and 13 illness browser
+journeys; 60 reload-equivalent snapshots remain covered. The first full run found
+the obsolete common assertion described above; the corrected complete rerun
+passed. Exact-head CI and independent acceptance remain separate gates.

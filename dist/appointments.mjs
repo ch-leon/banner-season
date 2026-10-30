@@ -31,7 +31,7 @@ const fail = () => { throw new Error('Saved appointments or directions are inval
 const DIRECTIONS = [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => ({x,y}))).filter(p => p.x || p.y);
 
 /** Existing saves gain an empty domain; existing records are never repaired silently. */
-export function ensureAppointments(s, {validate = false} = {}) {
+export function ensureAppointments(s, {validate = false, knowledgeProjection = false} = {}) {
   if (s.appointments === undefined) s.appointments = {items: [], orders: []};
   const d = s.appointments;
   if (!object(d) || !Array.isArray(d.items) || d.items.length > MAX_ITEMS || !Array.isArray(d.orders) || d.orders.length > MAX_ORDERS) fail();
@@ -70,7 +70,7 @@ export function ensureAppointments(s, {validate = false} = {}) {
     if (o.urgent !== undefined && typeof o.urgent !== 'boolean' || o.courierCost !== undefined && o.courierCost !== (o.urgent ? 10 : 0) || o.urgent === true && (o.courierCost !== 10 || o.arrivalYear !== o.dispatchYear)) fail();
     if (o.receivedYear !== undefined && (o.status !== 'delivered' || !date(o.receivedYear) || o.receivedYear < o.arrivalYear)) fail();
     if (o.intelligence !== undefined) {
-      validateCharacterDispatch(s,o.intelligence);
+      validateCharacterDispatch(s,o.intelligence,{knowledgeProjection});
       if(o.intelligence.source !== o.source || o.intelligence.dispatchYear !== o.dispatchYear)fail();
     }
     if (o.budgetAtDispatch !== undefined && !money(o.budgetAtDispatch)) fail();

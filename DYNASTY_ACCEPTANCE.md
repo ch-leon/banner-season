@@ -407,7 +407,7 @@ violence, regency, calendar redesign and later household goals are not included.
 | Persistence and corruption | Optional additive illness record; no live reconstruction; actual/memory/future malformed values rejected; nested health patches forbidden; atomic browser import preservation and reload at every stage |
 | Mortality and succession | Common atomic death, physically present adult inheritance or permanent defeat, no minor rescue; annual pause before income/AP refresh; no teleported replacement commander |
 | Existing rules | Legacy survival nonfatal; enemy difficulty independent; independent wound/battle/age/ruin rules remain; healthy peaceful people have no arbitrary annual death roll |
-| Visible evidence | Twelve desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
+| Visible evidence | Thirteen desktop/mobile-emulation warning → care/rest → outcome → reload journeys; remote paired views and downloaded chronicle; page errors and bounded screenshots checked |
 
 Pure domain tests cover matched seeds, forecasts, validation, cooldown and retry
 invariants. Integration tests cover costs, all four roles, personal inheritance,
@@ -438,3 +438,16 @@ once-only application through duplicate/out-of-order accounts and reload, and
 paired-world ruler illness/action eligibility before receipt. Local witnesses
 still react immediately; late-year receipt must not rerun a completed illness
 phase. No independent PASS or merge is claimed for these replacement changes.
+
+The third independent illness review at `446251e` closed prior grief/forecast
+findings but found a successor-personal death versus court-projection mismatch.
+A valid outgoing governor direction then made the save unloadable. That head is
+superseded; the next gate includes causal lifecycle promotion on accession,
+strict actual/stale-projection validation separation, all-role direction/reload
+coverage and the mobile autosave journey. Minimal legacy evidence must preserve
+unknown dates/causes; no live distant cache reconstruction is allowed.
+
+The accession replacement passes local 563 model/integration, 85 syntax and
+17 browser suites / 178 journeys, including the 13-journey illness suite. This is
+implementation evidence; exact-head CI and independent re-review are still
+required. Human balance, physical-device and generational gates remain open.
