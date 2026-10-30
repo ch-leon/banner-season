@@ -43,6 +43,7 @@ function install(s,mentorId,pupilId,priority,budget){
   startPersonalActivity(s,mentor);startPersonalActivity(s,pupil);
   if(mentor.initiative?.status!=='active'||pupil.initiative?.status!=='active')return false;
   mentor.initiative.tutoring={pupilId,priority,startedYear:samePair?existing.startedYear:s.year,status:'active'};
+  pupil.initiative.tutorId=mentorId;
   if(budget&&!grantInitiativeFunds(pupil.initiative,budget,s.year))return false;
   s.gold-=budget;s.court--;return true;
 }
@@ -65,6 +66,7 @@ export function endMentoringInfo(s,mentorId){
   const mentor=person(s,mentorId),pupil=person(s,pair(mentor)?.pupilId),cost={court:1,gold:0};
   const deny=reason=>({allowed:false,reason,cost});
   if(!canPlay(s)||!active(mentor))return deny('There is no active mentoring arrangement.');
+  if(pupil?.initiative&&Object.hasOwn(pupil.initiative,'tutorId')&&pupil.initiative.tutorId!==mentorId)return deny('The pupil’s latest agreement no longer names this mentor.');
   if(!mentorEligible(s,mentor)||!pupilEligible(s,pupil))return deny('This arrangement is no longer available.');
   if(remotePerson(s,mentorId)||remotePerson(s,pupil.id))return deny('Both participants must return to court before changing their arrangement.');
   if(s.court<1)return deny('Requires 1 court decision.');

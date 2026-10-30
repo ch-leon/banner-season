@@ -12,7 +12,10 @@ export function adultInitiativeEligible(s,p){return freePersonalActor(s,p)&&p.ag
 export function assignedTutor(s,id){return s.people.find(p=>!s.mentoringNotices?.[p.id]&&p.initiative?.tutoring?.status==='active'&&p.initiative.tutoring.pupilId===id);}
 export function hasTutoringAuthority(s,mentor){
   const pupil=s.people.find(p=>p.id===mentor?.initiative?.tutoring?.pupilId);
-  return Boolean(mentorEligible(s,mentor)&&pupilEligible(s,pupil)&&mentor.initiative?.status==='active'&&mentor.initiative.tutoring?.status==='active'&&pupil.initiative?.status==='active'&&!s.mentoringNotices?.[mentor.id]&&!s.mentoringNotices?.[pupil.id]);
+  // The pupil's own dated agreement disambiguates a witnessed new appointment
+  // from an older mentor's still-unreceived intention. Legacy accounts without
+  // this evidence retain their existing pairing; loading never invents it.
+  return Boolean(mentorEligible(s,mentor)&&pupilEligible(s,pupil)&&mentor.initiative?.status==='active'&&mentor.initiative.tutoring?.status==='active'&&pupil.initiative?.status==='active'&&(!Object.hasOwn(pupil.initiative,'tutorId')||pupil.initiative.tutorId===mentor.id)&&!s.mentoringNotices?.[mentor.id]&&!s.mentoringNotices?.[pupil.id]);
 }
 export function activeTutor(s,id){return s.people.find(p=>p.initiative?.tutoring?.pupilId===id&&hasTutoringAuthority(s,p));}
 export function personalActivityEligible(s,p){return adultInitiativeEligible(s,p)||mentorEligible(s,p)||pupilEligible(s,p)&&Boolean(activeTutor(s,p.id));}

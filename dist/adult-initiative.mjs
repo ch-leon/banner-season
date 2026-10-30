@@ -71,6 +71,7 @@ function settlePairMember(s,member,closure){
     delete s.mentoringNotices?.[member.id];
     const r=member.initiative;if(!r)return;
     if(member.id===closure.mentorId&&r.tutoring?.pupilId===closure.pupilId)r.tutoring.status='ended';
+    if(member.id===closure.pupilId)r.tutorId=null;
     checkpointRoleTime(s,member);
     if(r.actor.year<s.year){resetInitiativeYear(r,s.year);r.actor.ap=Math.min(r.actor.ap,remainingPersonalActions(s,member));}
     stopAdultInitiative(s,member,{pair:false});
@@ -140,7 +141,21 @@ function validateMentoringNotices(s){
     if(!living(recipient)||recipient.id===s.ruler||recipient.initiative?.status!=='active'||!source.initiative)fail();
     if(id===n.mentorId){
       if(!mentorEligible(s,mentor)||mentor.initiative.tutoring?.status!=='active'||mentor.initiative.tutoring.pupilId!==n.pupilId||pupilEligible(s,pupil)&&pupil.initiative.status==='active'&&!activeTutor(s,pupil.id)&&!s.mentoringNotices?.[pupil.id])fail();
-    }else if(!pupilEligible(s,pupil)||!mentor.initiative.tutoring||activeTutor(s,id)||mentor.initiative.tutoring.status==='active'&&mentor.initiative.tutoring.pupilId===id)fail();
+    }else if(!pupilEligible(s,pupil)||!mentor.initiative.tutoring||activeTutor(s,id)||Object.hasOwn(pupil.initiative,'tutorId')&&pupil.initiative.tutorId!==mentor.id||mentor.initiative.tutoring.status==='active'&&mentor.initiative.tutoring.pupilId===id)fail();
+  }
+  // Every termination has an originating settled participant. An actor consumes
+  // their own notice before sending another, so recipient -> source chains can
+  // never cycle. Per-envelope checks alone let forged pairs justify each other.
+  const done=new Set();
+  for(const id of Object.keys(notices)){
+    const path=new Set();let cursor=id;
+    while(notices[cursor]&&!done.has(cursor)){
+      if(path.has(cursor))fail();path.add(cursor);
+      const n=notices[cursor],next=notices[n.sourceId];
+      if(next&&next.eventYear<n.eventYear)fail();
+      cursor=n.sourceId;
+    }
+    for(const visited of path)done.add(visited);
   }
 }
 /** Paid reconciliation or explicit recovery reopens the same record, never a new allowance.
@@ -167,6 +182,7 @@ export function validateAdultInitiatives(s,{knowledgeProjection=false}={}){
   for(const p of s.people){
     const r=p.initiative;
     if(!validInitiative(r,s.year,{mapSize:s.mapSize,peopleIds:s.people.map(p=>p.id),townIds:s.cities.map(c=>c.id),personId:p.id}))throw Error('Saved adult activity is invalid.');
+    if(!knowledgeProjection&&r?.tutorId!=null&&(r.status!=='active'||!pupilEligible(s,p)||!activeTutor(s,p.id)&&s.mentoringNotices?.[p.id]?.mentorId!==r.tutorId))throw Error('Saved mentoring authority is invalid.');
     if(!knowledgeProjection&&r?.tutoring?.status==='active'&&!s.mentoringNotices?.[p.id]){
       const pupil=person(s,r.tutoring.pupilId);
       if(!hasTutoringAuthority(s,p)||pupils.has(pupil.id))throw Error('Saved mentoring authority is invalid.');

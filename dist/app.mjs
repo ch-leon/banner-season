@@ -452,7 +452,7 @@ function householdMentoringMarkup() {
 }
 function mentoringMarkup(p) {
   const pair=p.initiative?.tutoring;
-  const teacher=s.people.find(m=>m.initiative?.tutoring?.pupilId===p.id&&m.initiative.tutoring.status==='active');
+  const teacher=E.activeTutor(s,p.id);
   if(p.role!=='Mentor'&&!pair&&!(p.age<18&&p.initiative))return '';
   const mentor=pair||p.role==='Mentor'?p:teacher,assignment=mentor?.initiative?.tutoring;
   const pupil=mentor?E.person(s,assignment?.pupilId):p;

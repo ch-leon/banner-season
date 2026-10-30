@@ -290,3 +290,62 @@ are recorded in the handoff. The initial fixture/setup and transport failures
 above remain disclosed; no existing substantive assertion was removed. Accepted-main hosting remains paused awaiting the owner's specific
 permission for a temporary Site-scoped source credential; no credential or
 publication operation has been attempted and this candidate must not be deployed.
+
+
+## Independent review remediation — received agreement and notice cycles
+
+Independent review rejected `846576d1bff6a38dd4473455b665b340263a27d5` for two
+P2 findings. After a witnessed Yui appointment, the received pupil card still
+selected Hana's stale intention and wrongly disabled Yui's revision. Separately,
+four fabricated private notices across two valid pairs formed a cancellation
+cycle accepted on import; ordinary annual processing ended both pairs and
+refunded their reserves. Neither finding is claimed as untouched gameplay.
+The original leakage and paid-pardon autosave failures remained closed. Review
+otherwise passed 993 models, 112 syntax, 20 browser suites / 233 journeys,
+667 additional mentoring save checks and CI 41072087014. The independent browser
+run required one unchanged campaign-suite rerun after a route-selection timeout;
+this differs from the prior implementation-side sweep, which needed no retries.
+
+The replacement preserves a pupil's own explicit agreement as optional
+`initiative.tutorId`, inside the already atomic, dated activity fact. Appointment
+sets it alongside the mentor's agreement. Only the pupil's own settlement clears
+it to null; the old mentor's unreceived intention is not rewritten. Thus received
+UI can identify the witnessed new mentor without consulting the private notice
+ledger. Absent is legacy unknown, null is explicit unassigned, and string identity
+must be valid and match actual executable or retained authority. Migration never
+invents an agreement from distant truth. Reports retain existing causal ordering.
+
+Notice validation now checks the whole recipient-to-source graph for cycles and
+backwards causal event years after checking each envelope. A real originator
+consumes their own pending notice first; a cycle cannot arise from these actions.
+Legitimate newer-pair chains, independent notices and reversed object/report
+ordering are preserved. The explicit public agreement does not replace private
+notice graph validation; legacy records without agreements get the same check.
+
+`tests/mentoring-received-fixtures.mjs` provides portable fixtures. Reassignment
+uses the prior separation/rebellion fixture, declared Yui age35, Aki return
+position and court decisions; pardon, ruler return, role appointment and mentor
+assignment use public actions. The two-pair graph fixture uses a public birth
+and appointments with declared funds/court/age thresholds. Only the four private
+notices are changed to create the corrupted import. These are controlled
+mechanism/validation cases, not naturally earned developmental play.
+
+`tests/mentoring-received.test.mjs` covers received revision, stale-source report
+arrival, paired unseen deaths, legacy no-mutation, malformed actual/projection/
+report/personal-memory agreements, and valid/invalid reordered notice graphs.
+Six additional desktop/mobile browser journeys cover witnessed new appointment,
+paid revision, reload, hidden-history/position noninterference and atomic actual
+file-import rejection. All prior assertions remain in place. Final local counts,
+exact frozen SHA/tree and CI run are supplied in the handoff. Independent review,
+human balance and physical-device gates remain open; hosting is still paused
+pending specific temporary-credential permission.
+
+At this replacement freeze, **1,013 model checks**, **114 module syntax
+checks** and whitespace passed, with zero model failures/skips. All **27 focused
+mentoring browser journeys** passed without retries or page errors, including
+the six new desktop/mobile cases; screenshots were inspected at 1440px and
+320px. A focused read-only implementation audit passed 85 checks and 180 saved
+snapshots across nine four-year traces; it is not independent acceptance.
+The full configured browser sweep and exact-head CI run against the unchanged
+frozen source; terminal totals and identities are recorded in the handoff and
+CI artifacts. No existing assertion was removed or weakened.

@@ -693,3 +693,21 @@ assignments and natural adulthood preserve history and cumulative time without
 reviving old authority. `tests/mentoring-authority.test.mjs` and the six added
 4/8/12 desktop/mobile journeys cover these transitions. Independent acceptance
 of the new exact head remains required; prior green CI is not reused as approval.
+
+
+Independent review of `846576d` closed the separated-evidence and minor-pardon
+findings, but rejected stale received mentor authority and cyclic private notice
+imports. The replacement adds an optional pupil `initiative.tutorId` agreement
+to the existing dated activity snapshot. A witnessed appointment writes it; the
+pupil's own settlement clears it to null. Unseen remote termination leaves the
+received agreement intact. Missing means legacy unknown and is not synthesized
+on load. Mentor UI and competing-authority checks use this received agreement,
+not hidden notices or world truth.
+
+Private termination envelopes must form an acyclic recipient-to-source graph.
+An originator consumes their own notice before sending another; legitimate
+chains, independent notices and insertion/report reordering remain loadable.
+A source's subsequent pending notice cannot predate the notice they originated.
+Malformed agreement fields and impossible notice graphs reject atomically,
+including sealed snapshots, personal memories and future report payloads.
+Tests and constructed-fixture qualifications are recorded in `QA-MENTORING.md`.
