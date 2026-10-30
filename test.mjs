@@ -50,3 +50,5 @@ import './tests/initiative-succession-time.test.mjs';
 
 import './tests/cumulative-action-time.test.mjs';
 import './tests/action-time-import.test.mjs';
+
+import './tests/terminal-responsibility.test.mjs';

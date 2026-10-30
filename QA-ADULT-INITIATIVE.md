@@ -323,3 +323,72 @@ failures/skips; all 101 module syntax checks and whitespace checks passed; all
 18 journeys with zero page errors and inspected desktop/mobile import evidence.
 Exact-head CI and independent re-review remain separate gates, recorded in the
 handoff after publication. No source assertion was weakened for import validation.
+
+## Terminal responsibility cleanup after review of `3539ad6`
+
+Independent review rejected `3539ad6`: an appointed governor could be exiled
+through enabled controls, leaving the responsibility live after its action-time
+binding was closed. The resulting autosave failed strict import validation.
+The desktop/mobile reproduction uses a declared resentment-80 threshold after
+ordinary appointment and two Waits; naturally earning that threshold was not
+demonstrated. It does not edit a ledger or inject a malformed save. Previous
+natural AP and corrupted-import findings remained closed in that review.
+
+Exile now ends the person's live responsibility in the same transition that
+removes their household authority. The same audit closes revolt responsibilities
+at the faction change and includes defenders in immediate death cleanup, alongside
+the already handled governors, explorers and campaigners. The shared unavailable
+command handler settles a still-bound governor actor before ending it. This does
+not relax any import or private-knowledge validation. Ordinary recall/return,
+reconciliation, succession eligibility and army replacement keep their established
+rules; no new automatic return or remote court action is introduced.
+
+Terminal cleanup retains physical actor coordinates and already spent AP. Carried
+appointment funds become spent/lost, exactly as in the existing unavailable-command
+policy; succession returns unused authority instead. Pending directions retain
+their dispatch snapshots and central reserves until delivery detects the ended
+command and cancels/refunds once. They cannot revive the responsibility. Local
+exile is observed at court; remote death/revolt remain in the existing observation
+and delayed-report pipeline. No current distant facts are copied to the ruler.
+
+`terminal-responsibility.test.mjs` adds 62 checks: governor pending, active, holding,
+recall-pending, recalling and completed-return states at 4/8/12 actions for exile
+and death; voluntary/fatal succession; central reserve settlement; all three army
+responsibilities on exile/death; all governor states on rebellion; and unseen
+governor death through sealed dated receipt and reload. Setup uses public direction
+and delivery transitions. Warning/resentment thresholds, direct annual-family
+invocation, isolated plain-road travel and fatal deaths are declared mechanism
+fixtures, not earned political play or human balance evidence. The first focused
+run caught test setup issues (unobserved recruitment and an invalid exploration
+radius); fixing those setups preserved the intended invariants. Completed-return
+rebellion uses the person's current position rather than the historical governor
+actor, and the distant-travel test starts with fog disabled. The final focused
+62-check run passes. No existing assertion was changed.
+
+Two additional browser journeys use real appointment, Wait and exile controls at
+1440px and 320px, with only the explicitly declared observed resentment threshold.
+They verify the enabled action, ended authority, cleared office, lost carried funds,
+settled ledger, exact live/autosave equality and Continue through two reloads. All
+20 initiative journeys pass with zero page errors; desktop/mobile screenshots were
+inspected. Full configured checks and exact-head CI are reported in the final
+candidate handoff. Separate independent acceptance is still required. PR #9 remains
+draft/unmerged, and the unclassified PR-description update is not retried.
+
+Full replacement model verification passed **835 checks, zero failures/skips**
+(`npm test`), with **102 module syntax checks** and whitespace validation passing.
+Nine additional local prior-study → governor → exile roundtrip probes passed at
+4/8/12 actions and zero/one/two study turns. They use the same declared resentment
+threshold and do not alter ledger data. No lint, typecheck or build script exists
+in this static-module repository; these are not claimed as completed checks.
+
+The complete local browser sweep passed **19 suites / 210 journeys**, including
+all 20 initiative journeys, without rerunning a failed suite. The final full
+model run likewise passed on its first completed run for this replacement.
+Commands: `npm test`; `git ls-files -z --cached --others --exclude-standard
+'*.mjs' | xargs -0 -n1 node --check`; `git diff --check`; and each of the 19
+`test:browser*` scripts listed in `.github/workflows/verify.yml`, using
+`CHROMIUM_PATH=/usr/bin/chromium` against the local static server on port 4173.
+Local evidence: `/tmp/banner-terminal-model.log`,
+`/tmp/banner-terminal-browser-all.json`, and per-suite
+`/tmp/banner-terminal-test-browser*.log`. Exact published SHA/tree and CI run
+are supplied in the handoff; independent acceptance remains pending.

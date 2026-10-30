@@ -613,3 +613,14 @@ report, presence, succession and reload assertions are unchanged; the correction
 keeps those fixtures valid under the new import contract rather than adding a
 validator exception. See QA evidence for the initial 770-pass/three-fixture-fail
 run and targeted confirmation before the full rerun.
+
+Independent review of `3539ad6` found a normal exile transition could leave an
+appointed governor's authority live after closing its time ledger. The reproduction
+uses a declared resentment threshold, not ledger corruption or naturally earned
+resentment. The replacement closes responsibilities immediately on exile/revolt
+and all commander deaths, settling a bound governor actor without weakening
+validation. Existing fund-loss, succession-refund, delayed reserve-cancellation and
+causal reporting policies remain explicit in `QA-ADULT-INITIATIVE.md`. The 62-case
+lifecycle matrix and two additional desktop/mobile autosave/reload journeys extend
+all preserved regressions. Exact-head full checks and independent re-review remain
+gates; this checkpoint is not accepted or merged.

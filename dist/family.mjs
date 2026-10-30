@@ -472,6 +472,8 @@ export function resolveClaim(s, id, choice = 'pardon') {
     if (p.claim) p.claim.stage = 'exiled';
     p.resentment = 100;
     s.armies = (s.armies || []).filter(a => a.leaderId !== id);
+    const responsibility=appointmentForPerson(s,id);
+    if(responsibility)endUnavailableCommand(s,responsibility);
     if (s.heir === id) s.heir = null;
     for (const rival of s.rivals || []) rival.relation = clamp(rival.relation - 20, -100, 100);
     const cedarArmy = (s.enemies || []).find(e => e.faction === 'cedar');
@@ -729,7 +731,7 @@ function resolveDeathInternal(s, id, cause) {
     return true;
   }
   removeDeadCommand(s, p);
-  if(['explore','campaign'].includes(responsibility?.kind))endUnavailableCommand(s,responsibility);
+  if(responsibility)endUnavailableCommand(s,responsibility);
   for (const item of s.heirlooms || []) if (item.holderId === id) moveHeirloom(s, item, ruler(s), `in memory of ${p.name}`);
   if (s.heir === id) { s.heir = null; note(s, 'Your designated successor has died. Name another before risking the ruler.', 'warning'); }
   return true;
@@ -765,6 +767,8 @@ function revolt(s, p) {
     city.history ||= [];
     city.history.push({year: s.year, text: `${p.name} raised a rebel banner here.`});
   }
+  const responsibility=appointmentForPerson(s,p.id);
+  if(responsibility)endUnavailableCommand(s,responsibility);
   if (s.heir === p.id) s.heir = null;
   if (p.claim) p.claim.supporters = p.supporters;
   invalidateStewardship(s);

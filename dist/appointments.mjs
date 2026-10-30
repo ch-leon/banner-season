@@ -270,6 +270,9 @@ export function endUnavailableCommand(s,a) {
   if(a.status==='ended')return false;
   const p=person(s,a.personId),army=appointmentActor(s,a);
   if(available(p) && (a.kind==='govern'?Boolean(army):army?.hp>0) && p.id!==s.ruler)return false;
+  // Close the bound personal actor before ending its authority. Army time is
+  // settled by the transition that removes or replaces that army.
+  if(a.kind==='govern' && s.actionTime?.[a.personId]?.pool?.kind==='governor' && s.actionTime[a.personId].pool.id===a.id)checkpointRoleTime(s,p);
   a.status='ended';if(a.kind==='explore'){a.expedition=null;delete a.expeditionReturn;}if(a.kind==='govern')clearGovernorOffice(s,a);const lost=a.funds;
   if(p?.id===s.ruler)refund(s,a);else{a.spent+=a.funds;a.funds=0;}
   record(s,a,'end','inability',!available(p)?'The commander is dead or no longer serves the household.':p.id===s.ruler?'The commander has inherited the banner.':'The appointed army no longer exists.',p?.id===s.ruler?'Unused authority returns to the ruler.':`${lost} gold of carried field funds is lost with the command.`);

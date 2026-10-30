@@ -235,3 +235,15 @@ pending exact-head CI and independent re-review. Its description update is not
 retried because the earlier write error could not be classified; committed QA
 and the exact candidate handoff carry current evidence. Later roadmap scope and
 human acceptance gates remain unchanged.
+
+Checkpoint 6a terminal-lifecycle update: independent review rejected `3539ad6` for
+governor exile leaving contradictory live authority and an unloadable autosave.
+The declared resentment-80 threshold is separate from the ordinary exile/autosave
+failure. The next replacement ends unavailable responsibilities immediately on
+exile, revolt and every commander death; it preserves physical positions, spent
+time, existing financial settlement and delayed report/reserve semantics. A
+62-case model lifecycle matrix and two desktop/mobile exile journeys cover this
+without weakening import validation or prior assertions. PR #9 remains draft for
+full exact-head checks and independent review. The earlier description-write
+failure remains unclassified and is not retried. Later roadmap and human gates
+remain unchanged.
