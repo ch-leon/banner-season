@@ -200,3 +200,11 @@ The bounded replacement separates received selection from actual command
 authority, with paired desktop/mobile reload and negative command regressions.
 It remains unmerged pending fresh exact-head CI and independent review. See the
 replacement contract in `QA-POLITICAL-THREATS.md`; no later phase is bundled here.
+
+Checkpoint 6a review update: `75b5b96` was blocked by a reproduced succession AP
+handoff defect. Its other 666 model / 97 syntax / 200 browser checks and 682
+independent save validations passed; these do not override that blocker. The
+replacement unifies remaining-time caps across role and succession handoffs and
+requires full configured checks plus independent re-review before merge. Paid
+study and the defect were reproduced from fresh play; travel remains a declared
+controlled fixture, not an earned-resource or human pacing claim.

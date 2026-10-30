@@ -561,3 +561,16 @@ Governors/diplomats/mentors receive no new autonomous initiative in this slice;
 children receive no new activity pool. Wider reputation and cross-generation
 ambition work remains scheduled. Numeric choices, balance, physical devices and
 earned founder-to-successor play need their separate human gates.
+
+Checkpoint 6a independent review of `75b5b9633c02ce4c1858becfa681ecfa6ca6f61a`
+found one P2 time-conservation defect: a successor who had exhausted personal
+activity could inherit unused army AP beyond their own annual authority. Merge
+was held. The bounded correction captures the heir's remaining role time before
+terminal cleanup, then caps the surviving command in the common succession path.
+Recruitment, governorship and ordinary replacement use the same calculation.
+It respects personal expenditure, current-year governor expenditure and the
+surviving army's own remaining AP; merging banners never replenishes time.
+Voluntary/forced succession, existing heir armies, absent court, annual death,
+refunds, repeated inputs and reload are covered. Fresh desktop/mobile four-action
+journeys exercise the original reproduction through visible controls. Independent
+re-review of the replacement remains required; no human gate is claimed.

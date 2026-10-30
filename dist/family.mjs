@@ -1,4 +1,4 @@
-import {stopAdultInitiative,initiativeTimeSpent} from './adult-initiative.mjs';
+import {stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
 import {witnessKnowledge,witnessDeath,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
 import {ensureGrief} from './grief.mjs';
 import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerson,appointmentFor} from './appointments.mjs';
@@ -605,6 +605,7 @@ export function succeed(s, forced = false) {
   if (!forced && !pay(s, 'succeed')) return false;
   const stewardshipBefore = stewardshipSuccessionSnapshot(s);
   const siblings = children(s, old.id);
+  const heirActionLimit=remainingRoleActions(s,heir);
   clearOffice(s, heir.id);
   const inheritedArmy = (s.armies || []).find(a => a.leaderId === old.id);
   const heirArmy = (s.armies || []).find(a => a.leaderId === heir.id);
@@ -613,6 +614,11 @@ export function succeed(s, forced = false) {
     s.armies = s.armies.filter(a => a.id !== inheritedArmy.id);
     if (s.selectedArmy === inheritedArmy.id) s.selectedArmy = heirArmy.id;
   } else if (inheritedArmy) inheritedArmy.leaderId = heir.id;
+  // Retain the surviving army's own spent time, then cap the new command by
+  // its leader's remaining authority. Both voluntary and forced succession use
+  // this path, including merging an existing heir banner and governor accession.
+  const successorArmy=heirArmy||inheritedArmy;
+  if(successorArmy)successorArmy.ap=Math.min(successorArmy.ap,heirActionLimit);
   if(old.initiative&&oldLocation){old.initiative.actor.x=oldLocation.x;old.initiative.actor.y=oldLocation.y;}
   old.role = forced ? 'Deceased' : 'Mentor';
   if (forced) old.diedYear = s.year;
@@ -666,8 +672,9 @@ function removeDeadCommand(s, deceased) {
     && !leading(s, p.id) && !onExpedition(s, p.id) && ['Child', 'Commander'].includes(p.role)
     && personLocation(s,p.id) && distance(personLocation(s,p.id),army)<=1);
   if (replacement) {
+    const remaining=remainingRoleActions(s,replacement);
     stopAdultInitiative(s,replacement);
-    army.ap=Math.max(0,Math.min(army.ap,s.settings.actions-initiativeTimeSpent(s,replacement)));
+    army.ap=Math.min(army.ap,remaining);
     replacement.role = 'Commander';
     army.leaderId = replacement.id;
     note(s, `${replacement.name} takes command of ${deceased.name}’s surviving army.`, 'family');

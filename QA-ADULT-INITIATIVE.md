@@ -115,7 +115,7 @@ This checkpoint is not full F3 completion. F3.2/F3.3 and wider reputation remain
 for the next bounded increment; F4–F6 remain in the execution plan. Human F0.8,
 F0.10 policy, physical-device checks, F4.7 pacing and F6.5/F6.6 remain open.
 
-## Candidate-local evidence
+## Initial candidate evidence — superseded by succession correction
 
 30 October 2026 implementation verification: `npm test` passed all 666 checks
 with zero failures/skips; all 97 tracked/new module syntax checks and changed-line
@@ -136,3 +136,43 @@ changes tests and this evidence note only; runtime files are identical to the
 initial published `05cb416` candidate. The new ten-journey initiative suite and
 all other eighteen-suite assertions remain intact. Exact-head remote CI and
 independent acceptance are still separate gates.
+
+
+## Independent succession finding and bounded replacement
+
+Independent review blocked `75b5b96`: choose four annual actions in a fresh
+campaign, designate Ren, wait twice, then pass the banner. Ren had spent all four
+personal AP, yet the inherited army retained two usable AP across reload. The
+same violation was reproduced with eight/twelve actions and at 1440px/320px.
+
+The correction captures `remainingRoleActions` before terminal cleanup or role
+changes. The common authority ceiling is configured annual AP minus already
+spent personal AP, further bounded by any current-year governor balance. The
+surviving army keeps the lesser of its own remaining AP and that ceiling. This
+applies to direct inheritance and merging the heir's existing banner, in both
+voluntary and forced succession. No army or time is fabricated when the existing
+physical-court rule makes succession unavailable. Recruitment, new governance
+and local replacement command share the same helper.
+
+Capturing first matters at an annual death: previous-year personal expenditure
+must not be relabelled current-year spending by terminal cleanup. The established
+stop-before-annual-refresh behavior remains; succession does not refill the old
+army. Unused money is revoked once, independently of the time calculation.
+
+`initiative-succession-time.test.mjs` adds twenty-six regression cases covering
+fresh 4/8/12-action openings with zero/one/two waits, voluntary and declared forced
+battle death, old/existing/missing banners, governor accession, annual fatal
+illness, repeated requests, actual movement, visible projection and reload.
+`initiatives-browser.mjs` adds desktop/mobile fresh-play reproductions using real
+heir, wait and succession controls and checks that no movement authority returns
+after reload. Existing assertions remain intact. Full configured checks and
+replacement exact-head CI must pass before independent re-review; this note
+records the contract, not an acceptance verdict.
+
+Replacement-local checks: `npm test` passed 692 checks with zero failures/skips;
+all 98 module syntax checks and whitespace checks passed. The complete initiative
+browser suite passed twelve journeys with no page errors, including fresh desktop
+and mobile succession reproductions; both new screenshots were inspected. The
+full nineteen-suite browser sweep and exact-head CI run are tracked to terminal
+results in the handoff. No existing assertion was removed or weakened for this
+correction, and no further runtime expansion is included.

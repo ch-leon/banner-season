@@ -67,5 +67,25 @@ try{
   await install(initiativeStudyFixture());await inspect();await action('manageInitiative','ren','fund20');const before=await state(),badActual=structuredClone(before);initiative(badActual).actor.ap=99;const badFuture=structuredClone(hiddenVisit),report=badFuture.knowledge.reports.find(r=>!r.received&&r.patches.some(p=>p.path[0]==='people'&&p.path[1]==='aki'&&p.path[2]==='initiative'));assert.ok(report);report.patches=[{path:['people','aki','initiative'],present:true,value:{...initiative(badFuture,'aki'),funds:1}}];
   for(const bad of [badActual,badFuture]){await page.locator('#import-file').setInputFiles({name:'bad-activity.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});await page.waitForFunction(()=>document.getElementById('dialog-title')?.textContent==='Could not import that save');assert.deepEqual(await state(),before);await closeCampaignDialogs(page);}await reload();assert.deepEqual(initiative(await state()),initiative(before));
  });
+ // Untouched normal openings: no fixture resources, ages, attributes, positions
+ // or NPC suppression. Only the ordinary opening knowledge cache is installed.
+ for(const [label,viewport] of [['desktop',{width:1440,height:900}],['mobile320',{width:320,height:844}]]){
+  await check(`${label} succession preserves the exhausted heir's personal AP through reload and disabled movement controls`,async()=>{
+   await page.setViewportSize(viewport);
+   const fresh=E.fresh({actions:4,seed:614923}),opening=structuredClone(fresh);E.startKnowledge(fresh);
+   assert.deepEqual(fresh.people,opening.people);assert.deepEqual(fresh.armies,opening.armies);assert.equal(fresh.gold,opening.gold);assert.equal(fresh.court,opening.court);
+   await install(fresh);await openPanel(page,'household');await action('chooseHeir','ren');assert.equal((await state()).heir,'ren');
+   await wait();await wait();let s=await state();assert.equal(s.ruler,'hana');assert.equal(initiative(s,'ren').actor.ap,0);assert.equal(rulerArmy(s).ap,2);assert.equal(s.year,1);
+   await openPanel(page,'household');await action('succeed');s=await state();assert.equal(s.ruler,'ren');assert.equal(s.generation,2);assert.equal(rulerArmy(s).ap,0);assert.equal(initiative(s,'ren').actor.ap,0);assert.equal(initiative(s,'ren').status,'ended');
+   // Choosing to play without cards dismisses the ordinary inheritance UI;
+   // no cards, modifiers or extra time are installed by the regression.
+   if(await page.locator('[data-action="skipCards"]').filter({visible:true}).count())await action('skipCards');
+   await reload();s=await state();assert.equal(s.ruler,'ren');assert.equal(rulerArmy(s).ap,0);assert.equal(initiative(s,'ren').actor.ap,0);
+   await closeCampaignDialogs(page);const frozen=await state(),waitButton=page.locator('[data-action="waitSchedule"]');assert.equal(await waitButton.isDisabled(),true);await waitButton.scrollIntoViewIfNeeded();const waitBox=await waitButton.boundingBox();assert.ok(waitBox);await page.mouse.click(waitBox.x+waitBox.width/2,waitBox.y+waitBox.height/2);await idle();
+   const army=rulerArmy(frozen),destination=frozen.map.find(t=>E.distance(t,army)===1&&['plain','forest'].includes(t.terrain)&&frozen.explored.includes(`${t.x},${t.y}`)&&!frozen.armies.some(a=>a.x===t.x&&a.y===t.y)&&!frozen.enemies.some(e=>e.x===t.x&&e.y===t.y)&&!frozen.cities.some(c=>c.x===t.x&&c.y===t.y&&c.owner!=='you'));assert.ok(destination);
+   await page.locator(`#map [data-x="${destination.x}"][data-y="${destination.y}"]`).first().press('Enter');await idle();assert.equal(await page.locator('#confirm-route').isDisabled(),true);assert.match(await page.locator('#route-info').innerText(),/No available route/);const confirm=page.locator('#confirm-route');await confirm.scrollIntoViewIfNeeded();const routeBox=await confirm.boundingBox();assert.ok(routeBox);await page.mouse.click(routeBox.x+routeBox.width/2,routeBox.y+routeBox.height/2);await idle();assert.deepEqual(await state(),frozen);await bounded();
+   await page.screenshot({path:`/tmp/banner-initiatives-succession-ap-${label}.png`});await reload();assert.equal(rulerArmy(await state()).ap,0);assert.equal(initiative(await state(),'ren').actor.ap,0);
+  });
+ }
  assert.deepEqual(errors,[]);assert.equal(results.filter(r=>!r.passed).length,0,JSON.stringify(results.filter(r=>!r.passed)));
 }finally{await browser.close();}

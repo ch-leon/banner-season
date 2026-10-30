@@ -1,4 +1,4 @@
-import {stopAdultInitiative,initiativeTimeSpent} from './adult-initiative.mjs';
+import {stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
 import {activeIllness} from './illness.mjs';
 import {distance, person, uid} from './core.mjs';
 import {captureCharacterDispatch, characterKnowledgeView, knowledgeView, issuerKnowledgeView, observeCharacterKnowledge, receiveCharacterDirection, validateCharacterDispatch, personLocation} from './knowledge.mjs';
@@ -222,10 +222,10 @@ export function appointGovernor(s,personId,cityId,options={}) {
   if(!Number.isFinite(s.gold)||s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
   if(!old&&domain.items.length>=MAX_ITEMS||domain.orders.length>=MAX_ORDERS&&!domain.orders.some(o=>o.status!=='pending'))return false;
-  const personalSpent=initiativeTimeSpent(s,p);stopAdultInitiative(s,p);
+  const remaining=remainingRoleActions(s,p);stopAdultInitiative(s,p);
   const item=old||{id:uid(s,'appointment'),armyId:null,personId,kind:'govern',createdYear:s.year,history:[],actor:{x:start.x,y:start.y,ap:Number.isInteger(s.settings?.actions)&&s.settings.actions>=1&&s.settings.actions<=100?s.settings.actions:8,year:s.year}};
   if(old){refreshGovernorActions(s,item);item.actor.x=start.x;item.actor.y=start.y;}
-  item.actor.ap=Math.min(item.actor.ap,s.settings.actions-personalSpent);
+  item.actor.ap=Math.min(item.actor.ap,remaining);
   if(p.initiative?.proposal?.status==='pending'&&p.initiative.proposal.townId===cityId)p.initiative.proposal.status='accepted';
   const known=s.characterKnowledge?characterKnowledgeView(s,personId):null;
   const shared=known?known.terrain.map(key):s.settings?.fog===false?(s.map||[]).map(key):s.explored||[];

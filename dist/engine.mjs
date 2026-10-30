@@ -1,4 +1,4 @@
-import {initializeAdultInitiatives,refreshAdultInitiatives,adultInitiativeStep,adultInitiativesHaveTime,validateAdultInitiatives,stopAdultInitiative,initiativeTimeSpent} from './adult-initiative.mjs';
+import {initializeAdultInitiatives,refreshAdultInitiatives,adultInitiativeStep,adultInitiativesHaveTime,validateAdultInitiatives,stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
 export {initiativeView,manageInitiative} from './adult-initiative.mjs';
 import {withExplorationTurn} from './exploration-authority.mjs';
 import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, appointExplorer, appointCampaign, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
@@ -310,7 +310,7 @@ export function recruitArmy(s,personId,cityId) {
   const p=person(s,personId),c=s.cities.find(c=>c.id===cityId);
   if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||remotePerson(s,p.id)||appointmentForPerson(s,p.id)||p.awayUntil>=s.year||s.expedition?.party?.includes(p.id)||!c||c.owner!=='you'||!personLocation(s,p.id)||distance(personLocation(s,p.id),c)>1||s.gold<25||s.court<1)return false;
   const spots=[{x:c.x,y:c.y},...NEIGHBOURS.map(d=>({x:c.x+d.x,y:c.y+d.y}))].filter(t=>safeTile(s,t));if(!spots.length)return false;
-  const personalSpent=initiativeTimeSpent(s,p);stopAdultInitiative(s,p);s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,Math.min(s.settings.actions-personalSpent,...(s.appointments?.items||[]).filter(old=>old.personId===p.id&&old.kind==='govern'&&old.actor.year===s.year).map(old=>old.actor.ap)));s.armies.push(a);rememberArmySelection(s,a.id);reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
+  const remaining=remainingRoleActions(s,p);stopAdultInitiative(s,p);s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,remaining);s.armies.push(a);rememberArmySelection(s,a.id);reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
 }
 export function reinforce(s,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);if(!acting(s,a)||!nearHome(s,a)||a.hp>=100||a.ap<2||s.gold<15||s.expedition?.armyId===a.id)return false;

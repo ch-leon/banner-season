@@ -45,3 +45,5 @@ import './tests/political-threat-integration.test.mjs';
 import './tests/initiatives-model.test.mjs';
 import './tests/initiatives-integration.test.mjs';
 import './tests/initiatives-lifecycle.test.mjs';
+
+import './tests/initiative-succession-time.test.mjs';

@@ -11,6 +11,11 @@ export function adultInitiativeEligible(s,p){
   return Boolean(living(p)&&p.age>=18&&p.id!==s.ruler&&['Child','Commander'].includes(p.role)&&!(p.awayUntil>=s.year)&&!p.guestOf&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id)&&!assignment(s,p.id)&&!s.expedition?.party?.includes(p.id));
 }
 export function initiativeTimeSpent(s,p){return p?.initiative?.actor.year===s.year?4-p.initiative.actor.ap:0;}
+// A command handoff shares the character's current annual time across personal
+// activity and governor duty. Capture this before terminal cleanup changes dates.
+export function remainingRoleActions(s,p){
+  return Math.max(0,Math.min(s.settings.actions-initiativeTimeSpent(s,p),...(s.appointments?.items||[]).filter(a=>a.personId===p.id&&a.kind==='govern'&&a.actor.year===s.year).map(a=>a.actor.ap)));
+}
 function remainingPersonalTime(s,p){return Math.min(4,p.initiative?.actor.year===s.year?p.initiative.actor.ap:4,...(s.appointments?.items||[]).filter(a=>a.personId===p.id&&a.kind==='govern'&&a.actor.year===s.year).map(a=>a.actor.ap));}
 function start(s,p){
   if(p.initiative||!adultInitiativeEligible(s,p))return false;
