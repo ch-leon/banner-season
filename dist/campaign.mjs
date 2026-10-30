@@ -1,3 +1,4 @@
+import {stopAdultInitiative} from './adult-initiative.mjs';
 import {isExplorationTurn} from './exploration-authority.mjs';
 import {appointmentFor,appointmentForPerson,explorationDepthLimit} from './appointments.mjs';
 import {remotePerson,locallyKnown,beginObservation,endObservation,personLocation,knowledgeView,characterKnowledgeView,observe} from './knowledge.mjs';
@@ -93,7 +94,7 @@ export function diplomacy(s,rivalId,action='trade') {
   if(action==='alliance'){s.gold-=40;spendCourt(s);r.allianceUntil=s.year+10;recordCardEvent(s,'alliance',{rivalId:r.id});r.truceUntil=Math.max(r.truceUntil,s.year+10);r.relation=clamp(r.relation+30,-100,100);note(s,`${r.name} swears a ten-year alliance. Peace, annual gifts and support on expeditions follow.`, 'diplomacy');}
   if(action==='hostage'){
     const p=living(s).find(p=>available(s,p)&&!s.expedition?.party?.includes(p.id)&&p.id!==s.ruler&&p.id!==s.heir&&p.age>=18&&['Child','Diplomat'].includes(p.role)&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id));
-    if(!p)return false;spendCourt(s);p.awayUntil=s.year+2;p.guestOf=r.id;r.relation=clamp(r.relation+25,-100,100);r.truceUntil=Math.max(r.truceUntil,s.year+3);note(s,`${p.name} joins ${r.name} as an honoured court ward for three years, guaranteeing peace while abroad.`, 'diplomacy');
+    if(!p)return false;stopAdultInitiative(s,p);spendCourt(s);p.awayUntil=s.year+2;p.guestOf=r.id;r.relation=clamp(r.relation+25,-100,100);r.truceUntil=Math.max(r.truceUntil,s.year+3);note(s,`${p.name} joins ${r.name} as an honoured court ward for three years, guaranteeing peace while abroad.`, 'diplomacy');
   }
   return true;
 }
@@ -122,6 +123,7 @@ function applyLandmarkVisit(s,p,a){
 export function startExpedition(s,poiId,partyIds,armyId=knowledgeView(s).selectedArmy) {
   const info=campaignActionInfo(s,'expedition',{poiId,partyIds,armyId});if(!info.allowed)return false;
   const a=armyFor(s,armyId);a.ap-=2;
+  for(const id of partyIds)stopAdultInitiative(s,person(s,id));
   s.expedition={poiId,armyId:a.id,party:[...partyIds],depth:0,loot:0,risk:10,findings:[]};
   note(s,`${partyIds.map(id=>person(s,id).name).join(', ')} enter ${s.pois.find(p=>p.id===poiId).name}. They may turn back whenever they choose.`, 'expedition');
   return true;

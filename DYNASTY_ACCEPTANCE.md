@@ -8,7 +8,8 @@ Governor: PR #4 merged at `db4f12bd47933ec1255d3cf8e7447eb31ba2dac8`.
 Exploration: PR #5 merged at `6c75ec1580930333b0e1f1a91faa9c5328c1dc12`.
 Military campaigning: PR #6 merged at `b522e6f8694aa5d98536ba0f0023c75acb9253da`.
 Illness: PR #7 merged at `6bc4c80daad53b755634b9381e60e7ff283ac8e7`.
-Current checkpoint 5 branch: `codex/dynasty-political-threats`.
+Political threats: PR #8 merged at `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`.
+Current checkpoint 6a branch: `codex/dynasty-adult-initiative`.
 
 ## Current technical status — 30 October 2026
 
@@ -21,7 +22,9 @@ The following first-slice tracker and decisions are historical; later checkpoint
 contracts and `DYNASTY_EXECUTION_PLAN.md` describe current scope. Illness PR #7
 is independently accepted and merged: 566 model / 85 syntax / 179 browser
 journeys, readiness CI `40993149329` and post-merge CI `40994432598` green.
-Political threats is the current review candidate. F0.8/F0.10 and later
+Political threats is independently accepted and merged: 614 model / 90 syntax /
+190 browser journeys, readiness CI `41005514389` and post-merge `41006412980`
+green. Adult initiative 6a is the current review candidate. F0.8/F0.10 and later
 human/design gates remain open.
 
 ## Historical first-slice delivery boundaries
@@ -536,3 +539,25 @@ journeys attempt a stale troop-order control and confirm no actual state changes
 Screenshots at 1440px and 320px were inspected. This closes the implementation
 finding but does not claim independent acceptance; the exact frozen SHA and CI
 result accompany the review handoff.
+
+
+## Checkpoint 6a adult initiative contract — 30 October 2026
+
+Base: verified main `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`.
+Scope: F3.1 and the unassigned adult portions of F3.4/F3.5. Independent review
+and exact-head CI are pending; this is not full F3 acceptance.
+
+| Requirement | Implementation and acceptance evidence |
+| --- | --- |
+| Independent purpose | Existing lifelong goals remain court-costed, immutable and once-rewarded. Trait/goal/local opportunity chooses study or a physical visit; useful experience can propose a known governorship. |
+| Bounded time and money | Four personal AP/year, shared schedule including quiet years; reserved gold only, default zero. No menu or repeated command grants time. Recruitment/governor handoff subtracts spent personal time; office/party/death handoffs close personal authority. |
+| Physical presence | Persisted actor location precedes legacy court fallback. Movement, observations, care, recruitment and succession use it. Recruitment also requires a nearby recruiting town. Unavailable remote actions reject atomically. |
+| Causal consequences | Earned skill changes actual later battle damage compared with removal of only that earned point. Visits require actual co-location and alter bonds; one-time rejected proposals create dated grievances. No claim that generic mentoring gains came from this feature. |
+| Truthful accounts | Per-person sealed activity record; no new global replacement array. Dated reports, self/local observations and causal accession preserve skills/bonds/activity without distant truth reconstruction. Unknown activity stays absent on migration. |
+| Authority boundaries | Pending/active responsibilities, armies, expedition parties, foreign wards, death and succession prevent concurrent activity. Proposals grant no office; existing governor direction pays real court/budget/courier costs. |
+| Review scope | Pure, integration, lifecycle, paired-world, delayed/out-of-order, corruption and browser tests are listed in `QA-ADULT-INITIATIVE.md`. All older regression assertions remain, with explicit physical-presence fixture corrections documented there. |
+
+Governors/diplomats/mentors receive no new autonomous initiative in this slice;
+children receive no new activity pool. Wider reputation and cross-generation
+ambition work remains scheduled. Numeric choices, balance, physical devices and
+earned founder-to-successor play need their separate human gates.

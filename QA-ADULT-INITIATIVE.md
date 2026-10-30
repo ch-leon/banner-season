@@ -1,0 +1,127 @@
+# Checkpoint 6a: unassigned adult initiative
+
+Implementation base: verified main `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`.
+Branch: `codex/dynasty-adult-initiative`. Exact-head CI and separate independent
+acceptance are required before merge. This file describes the review contract;
+it does not claim human balance, physical-device or generational acceptance.
+
+## Playable scope
+
+A living unassigned adult chooses useful study or a real visit using personal
+knowledge, their trait and any already chosen lifelong goal. The household and
+person dialogs show the motive, dated activity, physical position, remaining
+time, reserved money, practice and requests. The ruler can reserve money or
+pause/resume only when the adult is physically present. Ordinary activities and
+return journeys need no repeated approval. Remote developments arrive through
+the existing immutable dated report queue.
+
+An existing lifelong goal is never silently selected, replaced, reset or claimed.
+A governorship proposal is only a request. Reviewing it opens the existing
+objective/priorities/budget/risk form. Declining once costs a court decision and
+creates an eight-point resentment grievance. Later role and child activities,
+landless play, regency, calendar changes and Chill are out of scope.
+
+## Provisional mechanics
+
+- Four personal AP per year, consumed by the shared bounded schedule. End year
+  drains ordinary activity even without enemies or appointments. Reads, imports,
+  selection and funding do not advance time or initialize missing records.
+- A study session costs two AP. Free practice gives one practice; a five-gold
+  lesson gives two. Four practice earns one education-attribute point, at most
+  four initiative gains per life and attribute ceiling twelve. Existing mentoring
+  and court training remain separate sources; tests isolate initiative gains.
+- A visit follows known passable terrain: road/plain one AP, forest two. Known
+  hostile forces/towns are avoided. Actual obstruction spends the attempted time,
+  gives a bounded failure account and adapts toward home; no unseen route oracle.
+  Co-location earns reciprocal bond +5 once per year. Diplomacy-educated visitors
+  also earn one practice. Return uses actual movement toward the recorded home.
+- Default money is zero. Court grants reserve 10 or 20 real gold for one court
+  decision, capped at 40 unspent gold per adult. This is spending authority held
+  in the household accounts, not a simulated physical purse/courier economy.
+  Spent gold stays spent. Local pause or terminal/role handoff revokes only unused
+  authority once; remote revocation is reported through the normal knowledge path.
+- Pause and resume each cost one court decision and preserve remaining AP.
+  Recruitment and new governor authority receive at most configured annual AP
+  minus personal AP already spent. A return from governor duty also limits the
+  personal pool to the lesser remaining balance. No role loop refills money/time.
+- Two earned skill gains (or an Ambitious adult's existing governor goal) allow
+  one request to govern a personally known friendly unoccupied town. This consumes
+  one AP and grants no authority. Refusal is remembered; the request is not reissued.
+- Injury/active illness spends bounded recovery waits, never free care or new
+  mortality. Existing signalled dangers, witness-specific grief, death and
+  physically present designated-adult succession remain authoritative.
+
+## Persistence and evidence
+
+`person.initiative` is optional for old saves and is created only before a real
+simulation action or paid management. Its actor anchors physical presence before
+ruler movement. It is a sealed causal fact: actor/home/activity/practice/funds/
+proposal/history travel together. History is bounded to twenty rows, per-year
+personal AP to four, funds to `budget - spent`. Invalid actual, personal-memory,
+complete or partial future report payloads reject without mutating the input.
+
+Personal observations now include independently dated complete attribute/bond
+maps and the sealed activity, when physically observed. Successor promotion uses
+those persisted facts and causal ordering. It never fills missing remote values
+from the actual world. Ordinary court reports retain per-field effects, while
+activity reports remain sealed; older arriving activity cannot refund spending
+or erase newer experience. No global activity/proposal array can disclose other
+remote actors. Existing incomplete lifecycle/force evidence semantics remain.
+
+Office assignment, succession settlement, foreign ward, expedition party,
+recruitment, governor direction, replacement command, death and accession all
+stop the independent pool before taking new authority. A paused actor remains at
+its physical position. Local menus require presence; recruiting additionally
+requires the adult within one tile of the recruiting town. A former ruler's
+existing activity location is updated at retirement, without inventing travel.
+
+## Traceability and reproduction
+
+Run `npm test`, `node --check` for all tracked `.mjs`, `git diff --check`, and every
+package `test:browser`/`test:browser:*` script. The CI workflow uses Node 24 and
+locked Playwright Chromium; no lint, typecheck or build script is configured for
+this static ES-module application.
+
+- `initiatives-model.test.mjs`: finite planner, real route costs, partial local
+  evidence, funds, capped experience, once-only visits/proposals and corruption.
+- `initiatives-integration.test.mjs`: quiet years; simultaneous adults; repeated
+  funding/pause/resume; recruitment/governor time handoff; real visits/returns;
+  proposal/grievance; preserved lifelong goal and unclaimed reward; death and
+  accession; paired hidden worlds; atomic malformed actual/personal/report rejection.
+- Its consequence test spends ten actual gold on two lessons, earns martial +1,
+  recruits through the public action and fights a declared adjacent enemy.
+  Removing only that earned point lowers both forecast and actual battle damage.
+  Quiet terrain/enemy fixtures isolate mechanics; they are not human balance.
+- `initiatives-lifecycle.test.mjs`: remote menu and distant-town recruitment
+  rejection; foreign ward/expedition/settlement/death-command handoff; pending
+  direction and removal; sealed out-of-order receipt through repeated reload.
+- `initiatives-browser.mjs`: desktop/mobile visible household management and
+  physical visit, unseen development, reload, dated receipt and local authority.
+  The fixture file declares artificial layout/adult conditions; activity and
+  resource changes are exercised through ordinary game actions.
+
+Historical assertions are retained. Two fixture adjustments are intentional:
+illness/political minor-heir tests pause Aki's already-created adult activity before
+artificially setting his age back below eighteen. Remote political-death fixtures
+now give Ren a paid Diplomat office, or recruit his witness army before departure,
+because unassigned adults stay at their recorded court instead of implicitly
+following the ruler. This prevents a now-present eligible Ren replacing Hana's
+army in tests that specifically require no replacement. The partial-death matrix
+retains all unknown-date/cause, accession, direction and reload assertions.
+
+## Remaining gates
+
+This checkpoint is not full F3 completion. F3.2/F3.3 and wider reputation remain
+for the next bounded increment; F4–F6 remain in the execution plan. Human F0.8,
+F0.10 policy, physical-device checks, F4.7 pacing and F6.5/F6.6 remain open.
+
+## Candidate-local evidence
+
+30 October 2026 implementation verification: `npm test` passed all 666 checks
+with zero failures/skips; all 97 tracked/new module syntax checks and changed-line
+whitespace passed. The new initiative browser suite passed all ten journeys with
+no page errors. Five desktop/mobile screenshots were inspected. Earlier fixture
+and test-locator corrections are disclosed above; they do not count as runtime
+failures on the final candidate. The full existing browser sweep and exact-head
+remote CI are recorded in the PR/final handoff when terminal; neither is inferred
+from targeted passes. Independent review remains a separate merge gate.

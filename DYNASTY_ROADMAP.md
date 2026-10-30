@@ -25,7 +25,7 @@ simulation plus browser evidence. Task IDs are stable planning references.
 - [x] F0.6 Keep heirlooms, card transitions, settlements, surviving commands, notices and death history coherent through succession and reload.
 - [x] F0.7 Preserve old saves' survival rules, reject malformed mortality records, and prevent a previous victory from reviving a defeated dynasty.
 - [ ] F0.8 Human playtest early deaths, preparedness and recovery; tune the provisional rates against careful and reckless decisions. Passing automated tests does not establish enjoyable balance.
-- [ ] F0.9 Add illness and political violence as separate, signalled dangers with decisions and counterplay. These are not simulated by the foundation.
+- [x] F0.9 Add illness and political violence as separate, signalled dangers with decisions and counterplay. Accepted through PRs #7 and #8; human balance remains F0.8.
 - [ ] F0.10 Decide future minor-heir/regency rules. For now, a minor cannot rescue the campaign.
 
 Playable acceptance: suffer a real fatal attack; with an eligible named adult the
@@ -136,7 +136,9 @@ Military campaigning checkpoint 3b merged through PR #6 at `b522e6f` after
 independent acceptance, fresh CI and successful post-merge CI. All four bounded
 roles and their shared infrastructure are accepted and merged. Checkpoint 4 illness
 merged through PR #7 at `6bc4c80` after independent acceptance and successful
-post-merge CI. Checkpoint 5 political threats is implemented for separate review;
-F0.9 remains partial until that checkpoint is independently accepted. F3–F6 and human/design gates remain scheduled in
+post-merge CI. Checkpoint 5 political threats merged through PR #8 at `4ff2c857`
+after independent acceptance and successful post-merge CI, completing technical
+F0.9. Checkpoint 6a implements unassigned adult initiative for separate review;
+F3.1/F3.4/F3.5 remain open until their applicable acceptance gates pass. F3–F6 and human/design gates remain scheduled in
 `DYNASTY_EXECUTION_PLAN.md`. Phase checkboxes above intentionally
 remain open until their complete acceptance gates pass.

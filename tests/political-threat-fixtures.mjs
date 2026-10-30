@@ -17,11 +17,14 @@ export function politicalFixture({mortality='ruthless',adultHeir=true,seed=61492
 export function resolvePoliticalEvent(s){if(s.event)assert.equal(E.observe(s,()=>E.resolveEvent(s,s.event.choices[0].id),{remote:false}),true);}
 export function advancePoliticalYear(s){resolvePoliticalEvent(s);return E.endYear(s);}
 export function walkPoliticalArmy(s,id,x,y){const a=s.armies.find(a=>a.leaderId===id),path=E.pathTo(s,x,y,a.id);assert.ok(path.length);for(const t of path)assert.equal(E.act(s,t.x,t.y,a.id),true);}
-export function remotePoliticalFixture(){
+export function remotePoliticalFixture({witness=false}={}){
   const s=politicalFixture();resolvePoliticalEvent(s);
   E.observe(s,()=>{assert.equal(E.honor(s,'ren'),true);assert.equal(E.succeed(s),true);assert.equal(E.assignRole(s,'hana','Commander'),true);},{remote:false});
   assert.equal(advancePoliticalYear(s),true);resolvePoliticalEvent(s);
-  E.observe(s,()=>assert.equal(E.recruitArmy(s,'hana','willow-home'),true),{remote:false});
+  // Adult initiative now keeps unassigned Ren physically at the old court.
+  // Give him a non-command office so this isolated absent-army fixture still
+  // has no eligible replacement at Hana’s later death, using a paid action.
+  E.observe(s,()=>{assert.equal(witness?E.recruitArmy(s,'ren','willow-home'):E.assignRole(s,'ren','Diplomat'),true);assert.equal(E.recruitArmy(s,'hana','willow-home'),true);},{remote:false});
   walkPoliticalArmy(s,'aki',8,2);
   assert.equal(E.remotePerson(s,'hana'),true);assert.equal(s.year,3);
   return s;

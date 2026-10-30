@@ -48,7 +48,7 @@ test('fatal illness uses designated physically present adult and stops annual re
 });
 test('unprepared, minor and absent adult heirs cannot rescue fatal illness',()=>{
  for(const kind of ['none','minor','absent']){
-  const s=illnessFixture({stage:'ill'});if(kind==='minor'){local(s,()=>{h(s,'aki').age=16;E.chooseHeir(s,'aki');});}if(kind==='absent'){local(s,()=>{E.chooseHeir(s,'ren');E.recruitArmy(s,'ren','willow-home');Object.assign(army(s,'ren'),{x:9,y:2});});}s.rng=1;advanceIllnessYear(s);assert.equal(s.campaign.ended,true,kind);assert.equal(s.campaign.defeated,true);assert.equal(s.ruler,'hana');valid(s);assert.equal(E.endYear(s),false);
+  const s=illnessFixture({stage:'ill'});if(kind==='minor'){local(s,()=>{if(h(s,'aki').initiative?.status==='active')assert.equal(E.manageInitiative(s,'aki','pause'),true);h(s,'aki').age=16;E.chooseHeir(s,'aki');});}if(kind==='absent'){local(s,()=>{E.chooseHeir(s,'ren');E.recruitArmy(s,'ren','willow-home');Object.assign(army(s,'ren'),{x:9,y:2});});}s.rng=1;advanceIllnessYear(s);assert.equal(s.campaign.ended,true,kind);assert.equal(s.campaign.defeated,true);assert.equal(s.ruler,'hana');valid(s);assert.equal(E.endYear(s),false);
  }
 });
 test('remote illness death remains unreceived, cleans command and stays loadable through arrival',()=>{
@@ -136,7 +136,7 @@ test('an existing illness plan never blocks ordinary paid wound and stress recov
 
 test('illness and wound deaths use the same annual adult-heir boundary and retain coming-of-age changes',()=>{
  for(const cause of ['illness','wounds'])for(const beforeAge of [16,17]){
-  const s=cause==='illness'?illnessFixture({stage:'ill'}):E.fresh({fog:false});s.enemies=[];resolveIllnessEvent(s);local(s,()=>{h(s,'aki').age=beforeAge;E.chooseHeir(s,'aki');if(cause==='wounds')h(s).injury=3;});const skill=h(s,'aki').attrs[h(s,'aki').education];s.rng=1;assert.equal(E.endYear(s),true);assert.equal(h(s,'aki').age,beforeAge+1,`${cause}/${beforeAge}`);assert.equal(s.campaign.ended,beforeAge<17);assert.equal(s.ruler,beforeAge===17?'aki':'hana');if(beforeAge===17){assert.ok(h(s,'aki').quirks.includes('Coming of age'));assert.ok(h(s,'aki').attrs[h(s,'aki').education]>skill);}valid(s);
+  const s=cause==='illness'?illnessFixture({stage:'ill'}):E.fresh({fog:false});s.enemies=[];resolveIllnessEvent(s);local(s,()=>{if(h(s,'aki').initiative?.status==='active')assert.equal(E.manageInitiative(s,'aki','pause'),true);h(s,'aki').age=beforeAge;E.chooseHeir(s,'aki');if(cause==='wounds')h(s).injury=3;});const skill=h(s,'aki').attrs[h(s,'aki').education];s.rng=1;assert.equal(E.endYear(s),true);assert.equal(h(s,'aki').age,beforeAge+1,`${cause}/${beforeAge}`);assert.equal(s.campaign.ended,beforeAge<17);assert.equal(s.ruler,beforeAge===17?'aki':'hana');if(beforeAge===17){assert.ok(h(s,'aki').quirks.includes('Coming of age'));assert.ok(h(s,'aki').attrs[h(s,'aki').education]>skill);}valid(s);
  }
 });
 

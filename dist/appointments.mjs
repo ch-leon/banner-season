@@ -1,3 +1,4 @@
+import {stopAdultInitiative,initiativeTimeSpent} from './adult-initiative.mjs';
 import {activeIllness} from './illness.mjs';
 import {distance, person, uid} from './core.mjs';
 import {captureCharacterDispatch, characterKnowledgeView, knowledgeView, issuerKnowledgeView, observeCharacterKnowledge, receiveCharacterDirection, validateCharacterDispatch, personLocation} from './knowledge.mjs';
@@ -171,7 +172,7 @@ export function appointExplorer(s,personId,cityId,options={}) {
   const old=s.appointments?.items?.find(a=>a.armyId===army?.id);
   const base=old?{...old,kind:'explore',priority:old.kind==='explore'?old.priority:'survey'}:{kind:'explore',priority:'survey',risk:'balanced',budget:0,spent:0};
   const d=direction(base,{budget:old?old.budget:30,...options,cityId}),info=delivery(s,options);
-  if(!available(p)||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||!army||army.hp<=0||s.expedition?.armyId===army.id||!city||!d||!validExplorationObjective(s,d.objective)||!info||knownTownOwner(s,info.source,city)!=='you'||(s.appointments?.items||[]).some(a=>a.personId===personId&&live(a))||old&&(old.status!=='ended'||pendingFor(s,old.id)))return false;
+  if(!available(p)||p.initiative?.status==='active'&&distance(p.initiative.actor,personLocation(s,s.ruler)||{x:-100,y:-100})>2||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||!army||army.hp<=0||s.expedition?.armyId===army.id||!city||!d||!validExplorationObjective(s,d.objective)||!info||knownTownOwner(s,info.source,city)!=='you'||(s.appointments?.items||[]).some(a=>a.personId===personId&&live(a))||old&&(old.status!=='ended'||pendingFor(s,old.id)))return false;
   const needed=d.budget-base.spent;
   if(!Number.isFinite(s.gold)||s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
@@ -192,7 +193,7 @@ export function appointCampaign(s,personId,cityId,options={}) {
   const old=s.appointments?.items?.find(a=>a.armyId===army?.id);
   const base=old?{...old,kind:'campaign',priority:old.kind==='campaign'?old.priority:'advance'}:{kind:'campaign',priority:'advance',risk:'balanced',budget:0,spent:0};
   const d=direction(base,{budget:old?old.budget:30,...options,cityId}),info=delivery(s,options);
-  if(!available(p)||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||!army||army.hp<=0||s.expedition?.armyId===army.id||!city||!d||!info||!campaignTarget(s,info.source,cityId)||(s.appointments?.items||[]).some(a=>a.personId===personId&&live(a))||old&&(old.status!=='ended'||pendingFor(s,old.id)))return false;
+  if(!available(p)||p.initiative?.status==='active'&&distance(p.initiative.actor,personLocation(s,s.ruler)||{x:-100,y:-100})>2||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||!army||army.hp<=0||s.expedition?.armyId===army.id||!city||!d||!info||!campaignTarget(s,info.source,cityId)||(s.appointments?.items||[]).some(a=>a.personId===personId&&live(a))||old&&(old.status!=='ended'||pendingFor(s,old.id)))return false;
   const needed=d.budget-base.spent;
   if(!Number.isFinite(s.gold)||s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
@@ -213,7 +214,7 @@ export function appointGovernor(s,personId,cityId,options={}) {
   const old=s.appointments?.items?.find(a=>a.kind==='govern'&&a.personId===personId);
   const base=old||{priority:'town',risk:'balanced',budget:0,spent:0};
   const d=direction(base,{budget:old?old.budget:30,...options,cityId}),info=delivery(s,options);
-  if(!available(p)||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||(s.armies||[]).some(a=>a.leaderId===personId)||!city||!d||!info||knownTownOwner(s,info.source,city)!=='you'||knownTownAuthority(s,cityId,personId)||city.governorId&&city.governorId!==personId||(s.appointments?.items||[]).some(a=>live(a)&&(a.personId===personId||governorHasAuthority(a)&&a.cityId===cityId))||old&&pendingFor(s,old.id))return false;
+  if(!available(p)||p.initiative&&distance(personLocation(s,p.id)||{x:-100,y:-100},personLocation(s,s.ruler)||{x:100,y:100})>2||personId===s.ruler||p.awayUntil>=s.year||p.guestOf||s.expedition?.party?.includes(personId)||(s.armies||[]).some(a=>a.leaderId===personId)||!city||!d||!info||knownTownOwner(s,info.source,city)!=='you'||knownTownAuthority(s,cityId,personId)||city.governorId&&city.governorId!==personId||(s.appointments?.items||[]).some(a=>live(a)&&(a.personId===personId||governorHasAuthority(a)&&a.cityId===cityId))||old&&pendingFor(s,old.id))return false;
   // Resolve the person's actual start before inserting a target-bearing record.
   const start=personLocation(s,personId);
   if(!start||!(s.map||[]).some(t=>t.x===start.x&&t.y===start.y))return false;
@@ -221,8 +222,11 @@ export function appointGovernor(s,personId,cityId,options={}) {
   if(!Number.isFinite(s.gold)||s.gold<needed+info.courierCost)return false;
   const domain=ensureAppointments(s);
   if(!old&&domain.items.length>=MAX_ITEMS||domain.orders.length>=MAX_ORDERS&&!domain.orders.some(o=>o.status!=='pending'))return false;
+  const personalSpent=initiativeTimeSpent(s,p);stopAdultInitiative(s,p);
   const item=old||{id:uid(s,'appointment'),armyId:null,personId,kind:'govern',createdYear:s.year,history:[],actor:{x:start.x,y:start.y,ap:Number.isInteger(s.settings?.actions)&&s.settings.actions>=1&&s.settings.actions<=100?s.settings.actions:8,year:s.year}};
   if(old){refreshGovernorActions(s,item);item.actor.x=start.x;item.actor.y=start.y;}
+  item.actor.ap=Math.min(item.actor.ap,s.settings.actions-personalSpent);
+  if(p.initiative?.proposal?.status==='pending'&&p.initiative.proposal.townId===cityId)p.initiative.proposal.status='accepted';
   const known=s.characterKnowledge?characterKnowledgeView(s,personId):null;
   const shared=known?known.terrain.map(key):s.settings?.fog===false?(s.map||[]).map(key):s.explored||[];
   Object.assign(item,{...d,funds:needed,spent:base.spent,status:'pending',updatedYear:s.year,known:[...new Set(shared)],towns:(known?known.towns:(s.cities||[]).filter(c=>c.owner==='you'||shared.includes(key(c)))).map(c=>({id:c.id,owner:c.owner}))});

@@ -17,6 +17,7 @@ export function clearGovernorOffice(s,a) {
   for(const c of s.cities||[])if(c.governorId===a.personId)c.governorId=null;
   const p=person(s,a.personId);
   if(p?.role==='Governor')p.role='Child';
+  if(p?.initiative&&a.actor){const r=p.initiative;r.actor={x:a.actor.x,y:a.actor.y,year:s.year,ap:Math.min(r.actor.year===s.year?r.actor.ap:4,a.actor.ap,4)};}
 }
 
 function politicsAtPeace(s,e,known) {

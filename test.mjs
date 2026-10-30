@@ -41,3 +41,7 @@ import './tests/illness-integration.test.mjs';
 
 import './tests/political-threat-model.test.mjs';
 import './tests/political-threat-integration.test.mjs';
+
+import './tests/initiatives-model.test.mjs';
+import './tests/initiatives-integration.test.mjs';
+import './tests/initiatives-lifecycle.test.mjs';

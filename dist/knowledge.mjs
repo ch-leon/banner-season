@@ -1,3 +1,4 @@
+import {validInitiative} from './initiatives.mjs';
 import {validPoliticalThreat} from './political-threat.mjs';
 import {validIllness} from './illness.mjs';
 import {isExplorationTurn} from './exploration-authority.mjs';
@@ -16,6 +17,9 @@ const FACT_LIMITS={terrain:1600,towns:100,people:120,enemies:120,politics:100,di
 const stacks=new WeakMap();
 const clone=x=>structuredClone(x);
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const validAttributes=x=>obj(x)&&Object.keys(x).length===4&&['leadership','martial','stewardship','diplomacy'].every(k=>Number.isFinite(x[k])&&x[k]>=0&&x[k]<=100);
+const validBonds=(s,x)=>obj(x)&&Object.entries(x).every(([id,n])=>id.length>0&&id.length<=100&&!['__proto__','constructor','prototype'].includes(id)&&Number.isFinite(n)&&n>=-100&&n<=100);
+const validActivity=(s,x,year,id)=>validInitiative(x,year,{mapSize:s.mapSize,peopleIds:s.people.map(p=>p.id),townIds:s.cities.map(c=>c.id),personId:id});
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const key=p=>JSON.stringify(p);
 const pathPrefix=(a,b)=>a.length<=b.length&&a.every((v,i)=>v===b[i]);
@@ -30,7 +34,7 @@ function diff(a,b,path=[],out=[]){
   if(equal(a,b))return out;
   // A health episode is one causal fact. Never deliver an isolated new phase
   // with another observation's treatment plan or dates.
-  if(path.length===3&&path[0]==='people'&&['illness','politicalThreat'].includes(path[2])){out.push({path,present:b!==undefined,...(b!==undefined?{value:clone(b)}:{})});return out;}
+  if(path.length===3&&path[0]==='people'&&['illness','politicalThreat','initiative'].includes(path[2])){out.push({path,present:b!==undefined,...(b!==undefined?{value:clone(b)}:{})});return out;}
   if(path.length===1&&path[0]==='map'&&Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((t,i)=>coordinate(t)===coordinate(b[i])))for(let i=0;i<a.length;i++)diff(a[i],b[i],[...path,String(i)],out);
   else if(obj(a)&&obj(b))for(const k of new Set([...Object.keys(a),...Object.keys(b)]))diff(a[k],b[k],[...path,k],out);
   else out.push({path,present:b!==undefined,...(b!==undefined?{value:clone(b)}:{})});
@@ -228,7 +232,7 @@ export function observeCharacterKnowledge(s,id,{politics=false}={}){
     for(const item of s[group]){
       const at=group==='people'?personLocation(s,item.id):item;
       if(!at||distance(location,at)>2)continue;
-      const facts=group==='people'?{...pick(item,['id','name','age','role','injury','stress','illness','politicalThreat','exiled','diedYear','deathCause','deathLocation']),x:at.x,y:at.y,present:true}:{...pick(item,['id','name','faction','x','y','hp']),present:true};
+      const facts=group==='people'?{...pick(item,['id','name','age','role','injury','stress','illness','politicalThreat','initiative','attrs','bonds','exiled','diedYear','deathCause','deathLocation']),x:at.x,y:at.y,present:true}:{...pick(item,['id','name','faction','x','y','hp']),present:true};
       remember(group,item.id,facts);
     }
     for(const [identity,memory] of Object.entries(record[group])){
@@ -399,7 +403,7 @@ function validateCharacterFact(s,group,identity,memory,ceiling=s.year,{sequenceC
   if(!fields(memory,['facts','year','seq','source','receivedYear','rulerSeqs','fieldEvidence'],['facts','year','seq','source','receivedYear'])||!integer(memory.year,1,ceiling)||!Number.isSafeInteger(memory.seq)||memory.seq<0||sequenceCeiling!==undefined&&memory.seq>sequenceCeiling||!person(s,memory.source)||!integer(memory.receivedYear,memory.year,s.year)||!obj(memory.facts))fail();
   if(memory.rulerSeqs!==undefined){
     if(!obj(memory.rulerSeqs)||Object.keys(memory.rulerSeqs).length>Object.keys(memory.facts).length)fail();
-    for(const [field,seq] of Object.entries(memory.rulerSeqs))if(!Object.hasOwn(memory.facts,field)||memory.facts[field]!==null&&typeof memory.facts[field]==='object'&&!(group==='people'&&(field==='illness'&&validIllness(memory.facts[field],ceiling)||field==='politicalThreat'&&validPoliticalThreat(memory.facts[field],ceiling,s.mapSize)||field==='deathLocation'))||!Number.isSafeInteger(seq)||seq<0||rulerCeiling!==undefined&&seq>rulerCeiling)fail();
+    for(const [field,seq] of Object.entries(memory.rulerSeqs))if(!Object.hasOwn(memory.facts,field)||memory.facts[field]!==null&&typeof memory.facts[field]==='object'&&!(group==='people'&&(field==='illness'&&validIllness(memory.facts[field],ceiling)||field==='politicalThreat'&&validPoliticalThreat(memory.facts[field],ceiling,s.mapSize)||field==='deathLocation'||field==='initiative'&&validActivity(s,memory.facts[field],ceiling,identity)||field==='attrs'&&validAttributes(memory.facts[field])||field==='bonds'&&validBonds(s,memory.facts[field])))||!Number.isSafeInteger(seq)||seq<0||rulerCeiling!==undefined&&seq>rulerCeiling)fail();
   }
   if(memory.fieldEvidence!==undefined){
     if(!obj(memory.fieldEvidence)||Object.keys(memory.fieldEvidence).length>Object.keys(memory.facts).length)fail();
@@ -416,7 +420,8 @@ function validateCharacterFact(s,group,identity,memory,ceiling=s.year,{sequenceC
   }else if(group==='towns'){
     if(!fields(f,['id','name','x','y',...TOWN_FACTS],['id','owner'])||f.id!==identity||!s.cities.some(c=>c.id===identity)||!owner(f.owner)||f.name!==undefined&&!text(f.name)||(f.x!==undefined||f.y!==undefined)&&!position()||f.guard!==undefined&&(!Number.isFinite(f.guard)||f.guard<0||f.guard>1000000)||f.specialty!==undefined&&!['balanced','fortress','trade','training'].includes(f.specialty)||f.governorId!==undefined&&f.governorId!==null&&!person(s,f.governorId))fail();
   }else if(group==='people'){
-    if(!fields(f,['id','name','age','role','injury','stress','illness','politicalThreat','exiled','diedYear','deathCause','deathLocation','x','y','present'],['id','name','age','role','x','y','present'])||f.id!==identity||!person(s,identity)||!text(f.name)||!text(f.role)||!integer(f.age,0,10000)||!position()||typeof f.present!=='boolean'||f.injury!==undefined&&!integer(f.injury,0,100)||f.stress!==undefined&&(!Number.isFinite(f.stress)||f.stress<0||f.stress>100)||!validIllness(f.illness,memory.fieldEvidence?.illness?.year??memory.year))fail();
+    if(!fields(f,['id','name','age','role','injury','stress','illness','politicalThreat','initiative','attrs','bonds','exiled','diedYear','deathCause','deathLocation','x','y','present'],['id','name','age','role','x','y','present'])||f.id!==identity||!person(s,identity)||!text(f.name)||!text(f.role)||!integer(f.age,0,10000)||!position()||typeof f.present!=='boolean'||f.injury!==undefined&&!integer(f.injury,0,100)||f.stress!==undefined&&(!Number.isFinite(f.stress)||f.stress<0||f.stress>100)||!validIllness(f.illness,memory.fieldEvidence?.illness?.year??memory.year))fail();
+    if(!validActivity(s,f.initiative,memory.fieldEvidence?.initiative?.year??memory.year,identity)||f.attrs!==undefined&&!validAttributes(f.attrs)||f.bonds!==undefined&&!validBonds(s,f.bonds))fail();
     if(f.exiled!==undefined&&typeof f.exiled!=='boolean'||f.diedYear!==undefined&&(f.role!=='Deceased'||!integer(f.diedYear,1,memory.fieldEvidence?.diedYear?.year??memory.year))||f.deathCause!==undefined&&(f.role!=='Deceased'||!['battle','expedition','wounds','age','illness','politics'].includes(f.deathCause))||f.deathLocation!==undefined&&(f.role!=='Deceased'||!fields(f.deathLocation,['x','y'],['x','y'])||!integer(f.deathLocation.x,0,s.mapSize-1)||!integer(f.deathLocation.y,0,s.mapSize-1)))fail();
     if(!validPoliticalThreat(f.politicalThreat,memory.fieldEvidence?.politicalThreat?.year??memory.year,s.mapSize)||f.politicalThreat&&(!person(s,f.politicalThreat.sourceId)||f.politicalThreat.sourceId===identity)||f.politicalThreat?.stage==='fatal'&&(f.role!=='Deceased'||f.deathCause!==undefined&&f.deathCause!=='politics'||f.diedYear!==undefined&&f.diedYear!==f.politicalThreat.changedYear||f.illness?.stage==='fatal')||f.deathCause==='politics'&&f.politicalThreat!==undefined&&f.politicalThreat.stage!=='fatal'&&!olderEpisode('politicalThreat'))fail();
     if(f.illness?.stage==='fatal'&&(f.role!=='Deceased'||f.deathCause!==undefined&&f.deathCause!=='illness')||f.deathCause==='illness'&&f.illness!==undefined&&f.illness.stage!=='fatal'&&!olderEpisode('illness'))fail();
@@ -488,6 +493,7 @@ export function personLocation(s,id){
   // reported. Use that dated sighting in the received view, never create a unit
   // or infer physical court presence merely from an unassigned role label.
   if(!s.knowledge?.state&&s.knowledge?.rememberedLocations?.[id])return s.knowledge.rememberedLocations[id];
+  if(p.initiative?.actor)return p.initiative.actor;
   return s.armies.find(a=>a.leaderId===s.ruler)||s.cities.find(c=>c.owner==='you');
 }
 export function locallyKnown(s,location){
@@ -649,7 +655,7 @@ export function inheritRulerKnowledge(s,heirId=s.ruler){
       for(const enemy of Object.values(planned.state.enemies))if(enemy.leaderId===id||enemy.faction===`rebel-${id}`)applyAndMark(planned,{path:['enemies',enemy.id],present:false},seq,role.year,role.source);
     }
     if(known.role!==facts.role&&id!==heirId)continue;
-    for(const field of ['name','age','injury','stress','exiled'])if(Object.hasOwn(facts,field))merge(memory,field,['people',id,field],facts[field]);
+    for(const field of ['name','age','injury','stress','exiled','initiative','attrs','bonds'])if(Object.hasOwn(facts,field))merge(memory,field,['people',id,field],facts[field]);
     // Partial memories admit independently dated lifecycle facts. A complete
     // simulation person has stricter coupled requirements: cause needs a death
     // year, and fatal health needs an illness cause. Plan this group privately,
@@ -1055,7 +1061,7 @@ function validateReportValue(s,p,ceiling=s.year){
   };
   const fail=()=>{throw new Error('Invalid report value.');};
   if(p.path[0]==='appointments'&&p.path[1]==='items'&&(['expedition','objective'].includes(p.path[3])&&p.path.length>5||['surveyed','completedYear','expeditionReturn','known','towns','history'].includes(p.path[3])&&p.path.length>4))fail();
-  if(p.path[0]==='people'&&['illness','politicalThreat'].includes(p.path[2])&&p.path.length!==3)fail();
+  if(p.path[0]==='people'&&['illness','politicalThreat','initiative'].includes(p.path[2])&&p.path.length!==3)fail();
   if(['log','notices','grief','year','court','selectedArmy','lastBattle','lastNpc'].includes(p.path[0]))fail();
   let template=s.knowledge.state;
   for(let i=0;i<p.path.length;i++){
@@ -1072,7 +1078,7 @@ function validateReportValue(s,p,ceiling=s.year){
     if(model!==undefined&&model!==null){
       if(Array.isArray(model)!==Array.isArray(value)||typeof value!==typeof model)fail();
     }
-    if(path[0]==='people'&&path.length===3&&['illness','politicalThreat'].includes(path[2])){if(value===undefined||(path[2]==='illness'?!validIllness(value,ceiling):!validPoliticalThreat(value,ceiling,s.mapSize)||!person(s,value?.sourceId)||value?.sourceId===path[1]))fail();return;}
+    if(path[0]==='people'&&path.length===3&&['illness','politicalThreat','initiative'].includes(path[2])){if(value===undefined||(path[2]==='initiative'?!validActivity(s,value,ceiling,path[1]):path[2]==='illness'?!validIllness(value,ceiling):!validPoliticalThreat(value,ceiling,s.mapSize)||!person(s,value?.sourceId)||value?.sourceId===path[1]))fail();return;}
     const group=path[0],field=path[2],last=path.at(-1),number=(min,max)=>Number.isFinite(value)&&value>=min&&value<=max;
     if(group==='appointments'&&path[1]==='orders'&&path.length===4){
       if(path[3]==='status'&&!['pending','delivered','cancelled'].includes(value)||path[3]==='reserved'&&!authorityMoney(value)||path[3]==='receivedYear'&&(!Number.isInteger(value)||!number(1,s.year)))fail();

@@ -34,7 +34,7 @@ test('a fatal political attack immediately inherits through the designated physi
  const s=due(),gold=s.gold,ap=army(s).ap;s.rng=1;advancePoliticalYear(s);assert.equal(s.ruler,'aki');assert.equal(s.generation,2);assert.equal(p(s).deathCause,'politics');assert.equal(p(s).diedYear,4);assert.equal(p(s).politicalThreat.stage,'fatal');assert.equal(s.gold,gold);assert.equal(army(s,'aki').ap,ap);assert.doesNotThrow(()=>E.migrate(s));
 });
 test('no eligible adult and absent adult heirs end the dynasty permanently',()=>{
- for(const kind of ['missing','minor','absent']){const s=due();if(kind==='missing')s.heir=null;if(kind==='minor')p(s,'aki').age=16;if(kind==='absent'){assert.equal(E.recruitArmy(s,'aki','willow-home'),true);Object.assign(army(s,'aki'),{x:9,y:2});}s.rng=1;advancePoliticalYear(s);assert.equal(s.campaign.ended,true,kind);assert.equal(s.campaign.defeated,true);assert.equal(p(s).deathCause,'politics');const loaded=E.migrate(s),before=copy(loaded);assert.equal(E.endYear(loaded),false);assert.deepEqual(loaded,before);}
+ for(const kind of ['missing','minor','absent']){const s=due();if(kind==='missing')s.heir=null;if(kind==='minor'){if(p(s,'aki').initiative?.status==='active')assert.equal(E.manageInitiative(s,'aki','pause'),true);p(s,'aki').age=16;}if(kind==='absent'){assert.equal(E.recruitArmy(s,'aki','willow-home'),true);Object.assign(army(s,'aki'),{x:9,y:2});}s.rng=1;advancePoliticalYear(s);assert.equal(s.campaign.ended,true,kind);assert.equal(s.campaign.defeated,true);assert.equal(p(s).deathCause,'politics');const loaded=E.migrate(s),before=copy(loaded);assert.equal(E.endYear(loaded),false);assert.deepEqual(loaded,before);}
 });
 test('leaving the recorded local opportunity uses real travel and removes its attack',()=>{
  const s=due();walkPoliticalArmy(s,'hana',8,2);const rng=s.rng;s.rng=1;advancePoliticalYear(s);assert.equal(p(s).politicalThreat.stage,'escaped');assert.equal(p(s).role,'Ruler');assert.doesNotThrow(()=>E.migrate(s));assert.ok(rng>=0);
@@ -77,10 +77,11 @@ test('selected remote army stays selected in received knowledge until its loss r
  const old=copy(base);delete old.knowledge.selection;const expected=old.knowledge.state.selectedArmy;old.rng=1;advancePoliticalYear(old);assert.equal(E.knowledgeView(old).selectedArmy,expected);
 });
 test('admitted partial political death evidence remains loadable through accession and directions',()=>{
- const base=remotePoliticalFixture();base.rng=1;advancePoliticalYear(base);resolvePoliticalEvent(base);
+ const base=remotePoliticalFixture({witness:true});base.rng=1;advancePoliticalYear(base);resolvePoliticalEvent(base);
  // Declared witness-position fixture: Ren observes the real fatal outcome,
  // then physically returns to Aki before accession. Only evidence is reduced.
- assert.equal(E.recruitArmy(base,'ren','willow-home'),true);
+ // Ren’s witness army was paid for before the ruler departed, avoiding remote recruitment.
+ assert.ok(army(base,'ren'));
  E.observe(base,()=>{Object.assign(army(base,'ren'),p(base).deathLocation);E.observeCharacterKnowledge(base,'ren');const at=E.personLocation(base,'aki');Object.assign(army(base,'ren'),{x:at.x,y:at.y});},{source:'ren',location:p(base).deathLocation,report:false});
  assert.equal(base.characterKnowledge.records.ren.people.hana.facts.deathCause,'politics');
  for(let mask=0;mask<8;mask++){

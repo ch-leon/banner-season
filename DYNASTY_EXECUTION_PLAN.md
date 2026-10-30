@@ -55,13 +55,20 @@ fixtures remain qualified; natural generation was not established. Readiness CI
 `40993149329` and post-merge CI `40994432598` passed all four jobs on first
 attempt. Main's tree matched the reviewed tree; the branch was preserved.
 
-Checkpoint 5, fictional political threats (second half of F0.9), is implemented
-for review on `codex/dynasty-political-threats` from that main. See
-`QA-POLITICAL-THREATS.md` for the concrete claim/grievance trigger, local opportunity,
-paid counterplay, dated reports and provisional outcome rules. Each candidate
-still needs exact-head CI and separate independent acceptance before merge.
-F3–F6 and human/design gates remain scheduled. No deployment, formal approval
-or settings changes are authorized.
+Checkpoint 5, fictional political threats, merged through PR #8 into verified
+main `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`. Independent acceptance covered
+`86594c99c31c1c4aa708e514072cb7d0c14d16c4`, tree
+`b46088b47ba09c0d9bc9156550dbcf7e00e1fa8c`: 614 model checks, 90 syntax checks,
+18 browser suites / 190 journeys, 571 additional save checks and four independent
+desktop/mobile UI runs. Exact-head CI `41003115793`, readiness `41005514389`
+and post-merge `41006412980` passed. The merged tree matched the reviewed tree.
+F0.9's technical implementation is accepted; human balance remains open.
+
+Checkpoint 6a implements unassigned adult initiative on
+`codex/dynasty-adult-initiative` from that verified main. Its bounded scope is
+F3.1 and adult portions of F3.4/F3.5. `QA-ADULT-INITIATIVE.md` records the contract.
+Exact-head CI and independent acceptance remain required before merge. F3.2,
+F3.3, broader reputation and F4–F6 are not bundled in this checkpoint.
 
 ## Sequence and review gates
 
@@ -179,12 +186,15 @@ danger requirement, then reviewed with concrete playable evidence.
   Re-run impacted checks after fixes; do not apply earlier broad-suite results to
   changed runtime code. No remote CI is claimed without an actual remote run.
 
-The current runtime action is checkpoint 5 political threats. Common infrastructure, all four roles and signalled illness are merged and independently accepted. F0.9 remains incomplete until political threats also pass their gates; household initiative is the next separate checkpoint. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
+The current runtime action is checkpoint 6a, unassigned adult initiative. Common
+infrastructure, all four roles, illness and political threats are merged and
+independently accepted. The next increment after 6a review is appointed-role and
+age-appropriate child initiative, followed by the landless sequence above.
 This plan keeps all later roadmap work scheduled; it does not replace execution
 or authorize crossing the explicitly pending human/design/review gates.
 
 
-30 October 2026 checkpoint-5 review update: PR #8's initial `d934ed8` candidate
+Historical 30 October 2026 checkpoint-5 review update (closed by the accepted replacement above): PR #8's initial `d934ed8` candidate
 failed independent acceptance on selection after an unreceived remote death.
 The bounded replacement separates received selection from actual command
 authority, with paired desktop/mobile reload and negative command regressions.

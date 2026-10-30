@@ -1,3 +1,4 @@
+import {stopAdultInitiative,initiativeTimeSpent} from './adult-initiative.mjs';
 import {witnessKnowledge,witnessDeath,inheritRulerKnowledge,beginObservation,endObservation,remotePerson,personLocation,locallyKnown} from './knowledge.mjs';
 import {ensureGrief} from './grief.mjs';
 import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerson,appointmentFor} from './appointments.mjs';
@@ -388,6 +389,7 @@ export function educate(s, id, attribute) {
 export function assignRole(s, id, role, cityId = null) {
   if (!pay(s, 'assignRole', id, {role, cityId})) return false;
   const p = person(s, id);
+  stopAdultInitiative(s,p);
   clearOffice(s, id);
   p.role = role;
   if (role === 'Governor') {
@@ -458,6 +460,7 @@ export function resolveClaim(s, id, choice = 'pardon') {
   if (!pay(s, 'resolveClaim', id, choice)) return false;
   const p = person(s, id);
   const previousRole = p.role;
+  if(choice==='exile'||choice==='grant')stopAdultInitiative(s,p,{ended:choice==='exile'});
   const city = choice === 'grant' ? grantCity(s, p) : null;
   if (choice !== 'pardon' || previousRole === 'Rebel') clearOffice(s, id);
   dismissRebellion(s, p, choice === 'exile');
@@ -610,8 +613,10 @@ export function succeed(s, forced = false) {
     s.armies = s.armies.filter(a => a.id !== inheritedArmy.id);
     if (s.selectedArmy === inheritedArmy.id) s.selectedArmy = heirArmy.id;
   } else if (inheritedArmy) inheritedArmy.leaderId = heir.id;
+  if(old.initiative&&oldLocation){old.initiative.actor.x=oldLocation.x;old.initiative.actor.y=oldLocation.y;}
   old.role = forced ? 'Deceased' : 'Mentor';
   if (forced) old.diedYear = s.year;
+  stopAdultInitiative(s,heir,{ended:true});
   heir.role = 'Ruler';
   heir.resentment = 0;
   settleGrievances(heir);
@@ -661,6 +666,8 @@ function removeDeadCommand(s, deceased) {
     && !leading(s, p.id) && !onExpedition(s, p.id) && ['Child', 'Commander'].includes(p.role)
     && personLocation(s,p.id) && distance(personLocation(s,p.id),army)<=1);
   if (replacement) {
+    stopAdultInitiative(s,replacement);
+    army.ap=Math.max(0,Math.min(army.ap,s.settings.actions-initiativeTimeSpent(s,replacement)));
     replacement.role = 'Commander';
     army.leaderId = replacement.id;
     note(s, `${replacement.name} takes command of ${deceased.name}’s surviving army.`, 'family');
@@ -693,6 +700,7 @@ function resolveDeathInternal(s, id, cause) {
   }
   if (p.role === 'Rebel' && !p.exiled) dismissRebellion(s, p);
   const deathLocation=personLocation(s,id);if(deathLocation)p.deathLocation={x:deathLocation.x,y:deathLocation.y};
+  stopAdultInitiative(s,p,{ended:true});
   p.role = 'Deceased'; p.diedYear = s.year; p.deathCause = cause;
   if (cause === 'illness') p.illness = {...p.illness, stage:'fatal', changedYear:s.year};
   if (cause === 'politics') p.politicalThreat={...p.politicalThreat,stage:'fatal',changedYear:s.year};
@@ -718,6 +726,7 @@ function resolveDeathInternal(s, id, cause) {
 }
 
 function revolt(s, p) {
+  stopAdultInitiative(s,p,{ended:true});
   const faction = 'rebel-' + p.id;
   if ((s.enemies || []).some(e => e.faction === faction)) return;
   const oldArmy = leading(s, p.id);
@@ -974,6 +983,7 @@ export function offerSettlement(s, id, kind, targetId = null) {
   ensureSuccession(s); const p = person(s, id), h = person(s, s.heir);
   s.court -= info.cost.court; s.gold -= info.cost.gold;
   if (kind === 'office') {
+    stopAdultInitiative(s,p);
     p.role = 'Governor'; const city = s.cities.find(c => c.id === targetId); city.governorId = id;
     city.history.push({year: s.year, text: `${p.name} received this governorship in the succession settlement.`});
     recordCardEvent(s, 'governor', {personId: id}); fulfilPromise(s, p);
