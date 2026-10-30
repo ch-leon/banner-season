@@ -57,3 +57,5 @@ import './tests/initiative-reconciliation.test.mjs';
 
 import './tests/mentoring-model.mjs';
 import './tests/mentoring-lifecycle.test.mjs';
+
+import './tests/mentoring-cleanup.test.mjs';

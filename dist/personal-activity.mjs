@@ -8,4 +8,4 @@ export function mentorEligible(s,p){return freePersonalActor(s,p)&&p.age>=35&&p.
 export function pupilEligible(s,p){return freePersonalActor(s,p)&&p.age>=6&&p.age<18&&p.role==='Child';}
 export function adultInitiativeEligible(s,p){return freePersonalActor(s,p)&&p.age>=18&&['Child','Commander'].includes(p.role);}
 export function activeTutor(s,id){return s.people.find(p=>p.initiative?.tutoring?.status==='active'&&p.initiative.tutoring.pupilId===id);}
-export function personalActivityEligible(s,p){return adultInitiativeEligible(s,p)||mentorEligible(s,p)||pupilEligible(s,p)&&Boolean(activeTutor(s,p.id));}
+export function personalActivityEligible(s,p){return adultInitiativeEligible(s,p)||mentorEligible(s,p)||pupilEligible(s,p)&&Boolean(activeTutor(s,p.id)||s.mentoringNotices?.[p.id]);}

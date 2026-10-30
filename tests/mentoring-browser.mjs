@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import * as E from '../dist/engine.mjs';
+import {mentoringFixture} from './mentoring-fixtures.mjs';
 import {seedRegressionPreferences,resumeCampaign,closeCampaignDialogs,openPanel,revealAction} from './campaign-navigation.mjs';
 
 // Natural openings are explicitly separate from the quiet-road travel fixtures.
@@ -28,6 +29,28 @@ function fixture({quiet=false}={}){const s=E.fresh({fog:false,actions:12,seed:61
 async function retire(){await openPanel(page,'household');await action('chooseHeir','ren');await action('succeed');if(await page.locator('[data-action="skipCards"]').filter({visible:true}).count())await action('skipCards');const s=await state();assert.equal(s.ruler,'ren');assert.equal(person(s,'hana').role,'Mentor');}
 async function appoint(pupil='yui',priority='lessons',budget=20){await inspect();await page.locator('#mentoring-pupil').selectOption(pupil);await page.locator('#mentoring-priority').selectOption(priority);await page.locator('#mentoring-budget').selectOption(String(budget));assert.equal(await page.locator('[data-action="submitMentoring"]').isEnabled(),true);await action('submitMentoring','hana');}
 async function move(x,y){await closeCampaignDialogs(page);await page.locator(`#map [data-x="${x}"][data-y="${y}"]`).first().press('Enter');assert.equal(await page.locator('#confirm-route').isEnabled(),true);await page.locator('#confirm-route').click();await idle();const a=rulerArmy(await state());assert.deepEqual({x:a.x,y:a.y},{x,y});}
+// Constructed separation cases exercise supported persistent positions, not a
+// claim of naturally earned child travel. The minimal pupil case changes only
+// position. Paired history variants are separately declared evidence fixtures.
+function separatedCleanup({remoteId='aki',y=5,privateHistory=false}={}){
+ const s=mentoringFixture({appointed:true});
+ E.observe(s,()=>{Object.assign(activity(s,remoteId).actor,{x:0,y});if(privateHistory){activity(s,remoteId).history.at(-1).result='Private history must remain with its participant.';}},{source:remoteId,location:{x:0,y},report:false});
+ assert.doesNotThrow(()=>E.migrate(s));const before=structuredClone(E.knowledgeView(s)),surviving=structuredClone(s);
+ assert.equal(E.resolveDeath(s,remoteId,'battle'),true);assert.doesNotThrow(()=>E.migrate(s));
+ return {s,before,remoteId,surviving};
+}
+async function importCampaign(s){
+ assert.doesNotThrow(()=>E.migrate(s));await closeCampaignDialogs(page);
+ await page.locator('#import-file').setInputFiles({name:'separated-mentoring.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(s))});
+ await page.waitForFunction(()=>document.getElementById('dialog-title')?.textContent==='Continue another family story');
+ await page.locator('#confirm-import').click();await idle();await resumeCampaign(page);await reload();
+}
+async function cleanupPresentation(s){
+ await importCampaign(s);const people={},buttons={};
+ for(const id of ['hana','aki']){await inspect(id);people[id]=await page.locator('#dialog-content').innerText();buttons[id]=await page.locator('#dialog-content button').evaluateAll(bs=>bs.map(b=>({text:b.textContent,disabled:b.disabled})));}
+ await openPanel(page,'household');const household=await page.locator('#management-dialog').innerText();await action('reportsDialog');const reports=await page.locator('#dialog-content').innerText();await bounded();
+ return {people,buttons,household,reports,prose:await chronicle()};
+}
 let hidden;
 try{
  await page.goto(process.env.BANNER_QA_URL||'http://127.0.0.1:4173');await idle();
@@ -47,7 +70,7 @@ try{
   });
   await check(`${label} malformed pair and forged participant time imports reject atomically`,async()=>{
    await page.setViewportSize(viewport);await install(fixture({quiet:true}));await retire();await appoint('yui','lessons',10);const before=await state(),autosave=await page.evaluate(()=>localStorage.getItem('banner-season-dynasties-v2'));
-   for(const [kind,change] of [['self-pupil',bad=>{activity(bad,'hana').tutoring.pupilId='hana';}],['nonexistent-pupil',bad=>{activity(bad,'hana').tutoring.pupilId='missing';}],['forged-child-pool',bad=>{bad.actionTime.yui.pool={kind:'army',id:'willow',ap:4};}],['private-received-time',bad=>{bad.knowledge.state.actionTime=structuredClone(bad.actionTime);}]] ){
+   for(const [kind,change] of [['self-pupil',bad=>{activity(bad,'hana').tutoring.pupilId='hana';}],['nonexistent-pupil',bad=>{activity(bad,'hana').tutoring.pupilId='missing';}],['forged-child-pool',bad=>{bad.actionTime.yui.pool={kind:'army',id:'willow',ap:4};}],['private-received-time',bad=>{bad.knowledge.state.actionTime=structuredClone(bad.actionTime);}],['forged-live-pupil-closure',bad=>{bad.mentoringNotices={yui:{mentorId:'hana',pupilId:'yui',sourceId:'hana',eventYear:before.year,arrivalYear:before.year+1}};}],['private-received-mentoring-notices',bad=>{bad.knowledge.state.mentoringNotices={};}]] ){
     const bad=structuredClone(before);change(bad);await page.locator('#import-file').setInputFiles({name:`bad-mentoring-${kind}.json`,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});await page.waitForFunction(()=>document.getElementById('dialog-title')?.textContent==='Could not import that save');assert.match(await page.locator('#dialog-content').innerText(),/current campaign has not been changed/);assert.deepEqual(await state(),before,kind);assert.equal(await page.evaluate(()=>localStorage.getItem('banner-season-dynasties-v2')),autosave);await closeCampaignDialogs(page);await reload();assert.deepEqual(await state(),before);
    }
    await wait();await wait();assert.equal(activity(await state(),'yui').experience,1);await reload();await bounded();
@@ -60,5 +83,26 @@ try{
   assert.ok(hidden);const paired=structuredClone(hidden);E.observe(paired,()=>{person(paired,'yui').attrs.martial++;person(paired,'yui').bonds.hana+=7;},{source:'yui',location:E.personLocation(paired,'yui'),report:false});assert.doesNotThrow(()=>E.migrate(paired));
   const render=async s=>{await install(s);await inspect();const mentor=await page.locator('#dialog-content').innerText(),buttons=await page.locator('#dialog-content button').evaluateAll(bs=>bs.map(b=>({text:b.textContent,disabled:b.disabled})));await inspect('yui');const pupil=await page.locator('#dialog-content').innerText();await openPanel(page,'household');const household=await page.locator('#management-dialog').innerText();await action('reportsDialog');const reports=await page.locator('#dialog-content').innerText();return {mentor,pupil,household,reports,buttons,prose:await chronicle()};};for(const viewport of [{width:1440,height:900},{width:320,height:844}]){await page.setViewportSize(viewport);assert.deepEqual(await render(hidden),await render(paired));}
  });
+ for(const [label,viewport] of [['desktop',{width:1440,height:900}],['mobile320',{width:320,height:844}]]){
+  await check(`${label} unseen pupil death settles actual authority but preserves received activity and treasury until dated receipt`,async()=>{
+   await page.setViewportSize(viewport);const {s,before}=separatedCleanup();await importCampaign(s);
+   let actual=await state(),received=await known();assert.equal(person(actual,'aki').role,'Deceased');assert.equal(activity(actual,'aki').status,'ended');assert.equal(activity(actual,'aki').funds,0);assert.deepEqual(activity(actual,'hana'),activity(before,'hana'),'unaware mentor retains their plan until termination evidence arrives');assert.equal(actual.gold,before.gold+10);
+   assert.equal(person(received,'aki').role,'Child');assert.deepEqual(activity(received,'aki'),activity(before,'aki'),'remote pupil position, history, AP and funds remain the last received account');assert.equal(received.gold,before.gold,'remote settlement cannot credit reported treasury before receipt');
+   const report=actual.knowledge.reports.find(r=>!r.received&&r.source==='aki'&&r.patches.some(p=>p.path[0]==='people'&&p.path[1]==='aki'&&p.path[2]==='role'&&p.value==='Deceased'));assert.ok(report);assert.deepEqual([report.eventYear,report.dispatchYear,report.arrivalYear],[1,1,2]);
+   await inspect('aki');assert.match(await page.locator('[data-mentoring-person="aki"]').innerText(),/position 2, 9/);await bounded();await page.screenshot({path:`/tmp/banner-mentoring-unseen-death-${label}.png`});
+   const deadRecord=structuredClone(activity(actual,'aki')),mentorBefore=structuredClone(person(actual,'hana'));await wait();await reload();assert.deepEqual(activity(await state(),'aki'),deadRecord,'waiting cannot give a dead pupil another action');const mentorAfter=person(await state(),'hana');assert.deepEqual(mentorAfter.attrs,mentorBefore.attrs,'a broken pair grants no mentor skill');assert.deepEqual(mentorAfter.bonds,mentorBefore.bonds,'a broken pair grants no relationship reward');for(const field of ['practice','experience','spent','funds'])assert.equal(mentorAfter.initiative[field],mentorBefore.initiative[field],`broken pair cannot change mentor ${field}`);assert.deepEqual(activity(await known(),'aki'),activity(before,'aki'));assert.equal((await known()).gold,before.gold);
+   await advance();await resolveEvent();await reload();actual=await state();received=await known();assert.equal(actual.year,2);assert.equal(person(received,'aki').role,'Deceased');assert.equal(activity(received,'aki').status,'ended');assert.equal(activity(received,'aki').funds,0);assert.deepEqual({x:activity(received,'aki').actor.x,y:activity(received,'aki').actor.y},{x:0,y:5});assert.equal(received.gold,actual.gold);
+   assert.equal(actual.knowledge.reports.find(r=>r.id===report.id).received,true);await action('reportsDialog');assert.match(await page.locator('#dialog-content').innerText(),/Event year 1 · dispatched year 1 · arrived year 2/);assert.match(await chronicle(),/Aki.*killed in battle/);await bounded();await page.screenshot({path:`/tmp/banner-mentoring-death-received-${label}.png`});
+  });
+  await check(`${label} separated pupil cleanup cannot copy private positions or history into mentor reports, controls or prose`,async()=>{
+   await page.setViewportSize(viewport);const first=separatedCleanup(),second=separatedCleanup({y:4,privateHistory:true});
+   assert.notDeepEqual(activity(first.s,'aki'),activity(second.s,'aki'));const fatalPresentation=await cleanupPresentation(first.s);assert.deepEqual(fatalPresentation,await cleanupPresentation(second.s));assert.deepEqual(fatalPresentation,await cleanupPresentation(first.surviving),'local mentor controls and activity cannot reveal an unreceived pupil death');
+  });
+  await check(`${label} reciprocal remote mentor cleanup preserves unseen mentor evidence through import and reload`,async()=>{
+   await page.setViewportSize(viewport);const first=separatedCleanup({remoteId:'hana'}),second=separatedCleanup({remoteId:'hana',y:4,privateHistory:true});
+   await importCampaign(first.s);const received=await known();assert.equal(person(received,'hana').role,'Mentor');assert.deepEqual(activity(received,'hana'),activity(first.before,'hana'),'local pupil cleanup must not publish the remote mentor account');assert.equal(activity(await state(),'hana').status,'ended');
+   assert.deepEqual(await cleanupPresentation(first.s),await cleanupPresentation(second.s));
+  });
+ }
  assert.deepEqual(errors,[]);assert.equal(results.filter(r=>!r.passed).length,0,JSON.stringify(results.filter(r=>!r.passed)));
 }finally{await browser.close();}

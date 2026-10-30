@@ -660,8 +660,12 @@ CI and separate independent acceptance are required; no full F3 claim.
   each, at most once/year. No repeated command creates time or duplicates rewards.
 - Ending/revising a pair, role changes, absence, illness, adulthood, rebellion,
   reconciliation, exile, death and succession retain causal history and consumed
-  time. Ending returns only unspent funds. Terminal cleanup ends both authority
-  links; a surviving pupil is paused, not dead or erased.
+  time. Ending returns only unspent funds. Terminal cleanup immediately invalidates
+  paired execution. Each participant settles their own account from their own
+  location: a distant unaware survivor retains their plan and reserve until a
+  private dated notice arrives, then pauses. No partner position, private history
+  or refund is published through the other participant. Pending notices are
+  consumed by explicit role changes and cannot cancel a newly appointed pair.
 - Sealed per-person activity facts follow the existing observation and courier
   machinery. Migration creates no activity or rewards and never reconstructs
   current distant knowledge. Strict import validation rejects malformed pairs,
@@ -673,3 +677,9 @@ CI and separate independent acceptance are required; no full F3 claim.
 
 Governor/diplomat extensions, remaining reputation, physical-device tests,
 human balance and the earned founder-to-successor evaluation remain open.
+
+
+The first 6b.1 candidate `ea76f3f` failed independent review for separated-pupil
+cleanup disclosure. `QA-MENTORING.md` records the corrected causal contract,
+constructed-fixture qualification and replacement tests. PR #10 remains draft;
+replacement exact-head CI and independent acceptance are required before merge.

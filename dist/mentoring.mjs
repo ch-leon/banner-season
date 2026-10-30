@@ -2,7 +2,7 @@
 // as later adult initiative. No second time pool or remote court authority.
 import {person,distance,clamp,note,canPlay} from './core.mjs';
 import {mentorEligible,pupilEligible} from './personal-activity.mjs';
-import {startPersonalActivity,stopAdultInitiative} from './adult-initiative.mjs';
+import {startPersonalActivity,stopAdultInitiative,deliverMentoringNotices,receiveMentoringNotice} from './adult-initiative.mjs';
 import {applyInitiativeAction,grantInitiativeFunds} from './initiatives.mjs';
 import {personLocation,remotePerson,observe,beginObservation,endObservation,observeCharacterKnowledge,characterKnowledgeView} from './knowledge.mjs';
 import {activeIllness} from './illness.mjs';
@@ -39,6 +39,7 @@ function install(s,mentorId,pupilId,priority,budget){
   const mentor=person(s,mentorId),pupil=person(s,pupilId);
   const existing=pair(mentor),samePair=existing?.status==='active'&&existing.pupilId===pupilId;
   if(existing?.status==='active'&&!samePair)stopAdultInitiative(s,mentor);
+  receiveMentoringNotice(s,mentor);receiveMentoringNotice(s,pupil);
   startPersonalActivity(s,mentor);startPersonalActivity(s,pupil);
   if(mentor.initiative?.status!=='active'||pupil.initiative?.status!=='active')return false;
   mentor.initiative.tutoring={pupilId,priority,startedYear:samePair?existing.startedYear:s.year,status:'active'};
@@ -122,6 +123,7 @@ export function mentoringHaveTime(s){
 }
 
 export function mentoringStep(s){
+  deliverMentoringNotices(s);
   const rulerId=s.ruler,generation=s.generation;
   for(const mentor of [...s.people].sort((a,b)=>a.id.localeCompare(b.id))){
     if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)break;
@@ -133,14 +135,14 @@ export function mentoringStep(s){
       // refresh. Catch up the existing actors only at the next real step, once
       // for the current year; loading or inspecting never grants time.
       if(mentor.initiative.actor.year<s.year)startPersonalActivity(s,mentor);
-      if(pupilEligible(s,pupil)&&pupil.initiative?.status==='active'&&pupil.initiative.actor.year<s.year)startPersonalActivity(s,pupil);
+      if(pupilEligible(s,pupil)&&pupil.initiative?.status==='active'&&pupil.initiative.actor.year<s.year&&together(personLocation(s,mentor.id),personLocation(s,pupil.id)))startPersonalActivity(s,pupil);
       observeCharacterKnowledge(s,mentor.id);
       const known=characterKnowledgeView(s,mentor.id);known.self=copy(mentor);
       const action=mentoringDecision(mentor.initiative,{year:s.year,known});
       if(!action)continue;
       if(action.kind==='wait'){wait(mentor.initiative,s.year,action.reason);continue;}
       const at=personLocation(s,mentor.id),childAt=pupil&&personLocation(s,pupil.id);
-      if(!pupilEligible(s,pupil)||!together(at,childAt)||!friendlyTown(s.cities,at)||!well(mentor)||!well(pupil)){
+      if(s.mentoringNotices?.[mentor.id]||s.mentoringNotices?.[pupil?.id]||!pupilEligible(s,pupil)||!together(at,childAt)||!friendlyTown(s.cities,at)||!well(mentor)||!well(pupil)){
         wait(mentor.initiative,s.year,'The attempted supervised activity could not take place; no pupil time, money or reward was spent.');continue;
       }
       const result=applyMentoringPair(mentor.initiative,pupil.initiative,action,s.year);

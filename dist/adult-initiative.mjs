@@ -4,7 +4,7 @@ export {remainingRoleActions} from './action-time.mjs';
 // validates execution. This module never renders live remote information.
 import {person,distance,clamp,note,canPlay} from './core.mjs';
 import {createInitiative,validInitiative,initiativeAction,applyInitiativeAction,rejectInitiativeAction,resetInitiativeYear,grantInitiativeFunds,refundInitiativeFunds,pauseInitiative,resumeInitiative} from './initiatives.mjs';
-import {personLocation,remotePerson,observe,beginObservation,endObservation,observeCharacterKnowledge,characterKnowledgeView} from './knowledge.mjs';
+import {personLocation,remotePerson,observe,beginObservation,endObservation,observeCharacterKnowledge,characterKnowledgeView,ordinaryReportDelay} from './knowledge.mjs';
 import {activeIllness} from './illness.mjs';
 
 const living=p=>p&&!['Deceased','Rebel','Exiled'].includes(p.role)&&!p.exiled;
@@ -62,36 +62,85 @@ export function stopAdultInitiative(s,p,{ended=false,pair=true}={}){
   if(r.status==='active')pauseInitiative(r,s.year);
   const returned=refundInitiativeFunds(r,s.year);s.gold+=returned;if(ended)r.status='ended';return returned;
 }
-/** Ending a two-person duty settles both actors before any role is removed.
- * The partner pauses at their real position; no travel or replacement pool. */
-function endPersonalPair(s,p){
-  const mentor=p?.initiative?.tutoring?.status==='active'?p:activeTutor(s,p?.id);
-  if(!mentor)return;
-  const t=mentor.initiative.tutoring,pupil=person(s,t.pupilId);
-  const observation=beginObservation(s,{source:mentor.id,location:personLocation(s,mentor.id)});
+/** Execution closes immediately, but a distant partner retains their last-known
+ * intention and reserve until the termination message arrives. This private
+ * envelope is never part of a received person, report, or treasury projection. */
+function settlePairMember(s,member,closure){
+  const observation=beginObservation(s,{source:member.id,location:personLocation(s,member.id)});
   try{
-    t.status='ended';
-    for(const member of [mentor,pupil].filter(Boolean)){
-      checkpointRoleTime(s,member);
-      if(member.initiative?.actor.year<s.year){resetInitiativeYear(member.initiative,s.year);member.initiative.actor.ap=Math.min(member.initiative.actor.ap,remainingPersonalActions(s,member));}
-      stopAdultInitiative(s,member,{pair:false});
-      // A paused record still owns its settled baseline, until a later role
-      // explicitly takes it; validation never invents a second allowance.
-      if(member.initiative)bindRoleTime(s,member,'personal',member.id,member.initiative.actor);
-    }
-    note(s,`${mentor.name}’s mentoring arrangement ends; unused lesson funds return and both participants retain their time and history.`,'initiative');
-  }finally{endObservation(s,observation,'The mentoring arrangement ended; position, expenditure and earned development are retained.');}
+    delete s.mentoringNotices?.[member.id];
+    const r=member.initiative;if(!r)return;
+    if(member.id===closure.mentorId&&r.tutoring?.pupilId===closure.pupilId)r.tutoring.status='ended';
+    checkpointRoleTime(s,member);
+    if(r.actor.year<s.year){resetInitiativeYear(r,s.year);r.actor.ap=Math.min(r.actor.ap,remainingPersonalActions(s,member));}
+    stopAdultInitiative(s,member,{pair:false});
+    bindRoleTime(s,member,'personal',member.id,r.actor);
+    note(s,`${member.name} settles their own supervised activity account; unused personal funds return, with time, position and earned history retained.`,'initiative');
+  }finally{endObservation(s,observation,`${member.name}'s own supervised activity account closes after learning that the arrangement has ended.`);}
+}
+export function receiveMentoringNotice(s,p){
+  const pending=s.mentoringNotices?.[p?.id];if(!pending)return false;
+  settlePairMember(s,p,pending);return true;
+}
+export function deliverMentoringNotices(s){
+  for(const [id,notice] of Object.entries(s.mentoringNotices||{}))if(notice.arrivalYear<=s.year){
+    const p=person(s,id);if(p)receiveMentoringNotice(s,p);
+  }
+}
+function endPersonalPair(s,p){
+  // An explicit new duty or terminal transition settles this person's own old
+  // intention once, even if the earlier notice has not yet reached them.
+  receiveMentoringNotice(s,p);
+  const mentor=p?.initiative?.tutoring?.status==='active'?p:activeTutor(s,p?.id);
+  if(!mentor||s.mentoringNotices?.[mentor.id])return;
+  const pupil=person(s,mentor.initiative.tutoring.pupilId);
+  if(!pupil)return;
+  const closure={mentorId:mentor.id,pupilId:pupil.id,sourceId:p.id,eventYear:s.year,
+    arrivalYear:s.year+ordinaryReportDelay(s,personLocation(s,p.id),p.id)};
+  const sourceAt=personLocation(s,p.id);
+  for(const member of [mentor,pupil]){
+    const at=personLocation(s,member.id);
+    if(member.id===p.id||sourceAt&&at&&distance(sourceAt,at)<=2)settlePairMember(s,member,closure);
+    else {s.mentoringNotices??={};s.mentoringNotices[member.id]=closure;}
+  }
 }
 export function reconcileMentoring(s){
-  for(const mentor of s.people)if(mentor.initiative?.tutoring?.status==='active'){
+  deliverMentoringNotices(s);
+  for(const [id,notice] of Object.entries(s.mentoringNotices||{})){
+    const p=person(s,id);
+    if(notice.pupilId===id&&!pupilEligible(s,p)||notice.mentorId===id&&!mentorEligible(s,p)){
+      receiveMentoringNotice(s,p);
+      if(adultInitiativeEligible(s,p)){
+        const t=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});
+        try{startPersonalActivity(s,p);}finally{endObservation(s,t,'An adult retains their own account after leaving supervised childhood.');}
+      }
+    }
+  }
+  for(const mentor of s.people)if(mentor.initiative?.tutoring?.status==='active'&&!s.mentoringNotices?.[mentor.id]){
     const pupil=person(s,mentor.initiative.tutoring.pupilId);
     if(!mentorEligible(s,mentor)||!pupilEligible(s,pupil)){
-      endPersonalPair(s,mentor);
+      // The person whose circumstances changed is the originating witness.
+      endPersonalPair(s,!mentorEligible(s,mentor)?mentor:pupil);
       if(adultInitiativeEligible(s,pupil)&&pupil.initiative?.status==='paused'){
         const t=beginObservation(s,{source:pupil.id,location:personLocation(s,pupil.id)});
         try{startPersonalActivity(s,pupil);}finally{endObservation(s,t,'An adult continues with the same personal account and remaining time.');}
       }
     }
+  }
+}
+function validateMentoringNotices(s){
+  const notices=s.mentoringNotices;if(notices===undefined)return;
+  const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  const fail=()=>{throw Error('Saved mentoring termination notice is invalid.');};
+  if(!object(notices)||Object.keys(notices).length>s.people.length)fail();
+  for(const [id,n] of Object.entries(notices)){
+    if(!object(n)||Object.keys(n).length!==5||Object.keys(n).some(k=>!['mentorId','pupilId','sourceId','eventYear','arrivalYear'].includes(k)))fail();
+    const recipient=person(s,id),mentor=person(s,n.mentorId),pupil=person(s,n.pupilId),source=person(s,n.sourceId);
+    if(!recipient||!mentor||!pupil||!source||mentor===pupil||id===n.sourceId||![n.mentorId,n.pupilId].includes(id)||![n.mentorId,n.pupilId].includes(n.sourceId)||!Number.isInteger(n.eventYear)||n.eventYear<1||n.eventYear>s.year||!Number.isInteger(n.arrivalYear)||n.arrivalYear<n.eventYear+1||n.arrivalYear>n.eventYear+2)fail();
+    if(!living(recipient)||recipient.id===s.ruler||recipient.initiative?.status!=='active'||!source.initiative)fail();
+    if(id===n.mentorId){
+      if(!mentorEligible(s,mentor)||mentor.initiative.tutoring?.status!=='active'||mentor.initiative.tutoring.pupilId!==n.pupilId||pupilEligible(s,pupil)&&pupil.initiative.status==='active')fail();
+    }else if(!pupilEligible(s,pupil)||!mentor.initiative.tutoring||activeTutor(s,id))fail();
   }
 }
 /** Paid reconciliation or explicit recovery reopens the same record, never a new allowance.
@@ -113,13 +162,14 @@ export function restoreAdultInitiative(s,p,{formerBanner=null,activate=false}={}
   return true;
 }
 export function validateAdultInitiatives(s,{knowledgeProjection=false}={}){
+  if(!knowledgeProjection)validateMentoringNotices(s);
   const pupils=new Set();
   for(const p of s.people){
     const r=p.initiative;
     if(!validInitiative(r,s.year,{mapSize:s.mapSize,peopleIds:s.people.map(p=>p.id),townIds:s.cities.map(c=>c.id),personId:p.id}))throw Error('Saved adult activity is invalid.');
     if(!knowledgeProjection&&r?.tutoring?.status==='active'){
       const pupil=person(s,r.tutoring.pupilId);
-      if(!mentorEligible(s,p)||!pupilEligible(s,pupil)||r.status!=='active'||pupil.initiative?.status!=='active'||pupils.has(pupil.id))throw Error('Saved mentoring authority is invalid.');
+      if(!mentorEligible(s,p)||(!s.mentoringNotices?.[p.id]&&(!pupilEligible(s,pupil)||pupil.initiative?.status!=='active'))||r.status!=='active'||pupils.has(pupil.id))throw Error('Saved mentoring authority is invalid.');
       pupils.add(pupil.id);
     }
     if(!knowledgeProjection&&r&&((!living(p)||p.id===s.ruler)&&r.status!=='ended'||r.status==='active'&&!personalActivityEligible(s,p)))throw Error('Saved adult activity authority is invalid.');
