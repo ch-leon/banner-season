@@ -4,6 +4,7 @@ import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerso
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
 import {activeIllness, advanceIllness, planIllnessCare} from './illness.mjs';
+import {activePoliticalThreat, beginPoliticalThreat, advancePoliticalThreat, planPoliticalProtection} from './political-threat.mjs';
 import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
 import {
   clamp, rnd, uid, note, person, ruler, living, ownedCities,
@@ -114,6 +115,7 @@ export function familyActionInfo(s, action, id = null, arg = null) {
   if (!canPlay(s)) return deny('This campaign has ended. Continue the dynasty to act again.');
   if (!r || r.role === 'Deceased') return deny('The household has no living ruler.');
   if (action === 'resolveClaim') info.cost.gold = arg === 'pardon' ? 20 : arg === 'grant' ? 30 : 0;
+  if (action === 'respondPoliticalThreat') info.cost.gold = arg === 'guard' ? 12 : 20;
   if (action === 'recover') info.cost.gold = arg === 'festival' || arg === 'care' ? 12 : arg === 'training' ? 8 : 0;
 
   if (!['birth', 'succeed', 'transferHeirloom', 'memorial', 'resolveClaim'].includes(action)) {
@@ -244,6 +246,20 @@ export function familyActionInfo(s, action, id = null, arg = null) {
         : arg === 'training' ? '8 gold + 1 court decision. Improve the chosen attribute and gain confidence.'
         : '1 court decision. Reduce stress by 25 and injury recovery time by two years.';
       break;
+    case 'respondPoliticalThreat': {
+      info.label = arg === 'guard' ? 'Arrange protection' : 'Conciliate local faction';
+      if (!['guard','conciliate'].includes(arg)) return deny('Choose protection or local conciliation.');
+      if (!activePoliticalThreat(p) || s.year >= p.politicalThreat.resolveYear) return deny('No current political warning is available to answer; request an updated account for an elapsed deadline.');
+      if (arg === 'guard' && p.politicalThreat.plan !== 'none') return deny('Protection is already arranged for this threat.');
+      if (appointmentForPerson(s,p.id)) return deny('Recall the appointed relative before arranging personal political protection at court.');
+      const army=leading(s,p.id);
+      info.cost.ap=arg==='guard'&&army?2:0;
+      if (army && s.expedition?.armyId===army.id) return deny('Return the supporting army from its expedition first.');
+      if (info.cost.ap && army.ap<info.cost.ap) return deny('Protection requires 2 available army AP.');
+      info.reason=arg==='guard'?`12 gold + 1 court decision${army?' + 2 army AP':''}. Protection removes this plot’s fatal risk; a 20% chance of one nonfatal injury remains.`
+        :'20 gold + 1 court decision. Conciliate the local faction and end this threat. The claimant’s wider claim and distant grievances remain separate.';
+      break;
+    }
     case 'transferHeirloom': {
       info.label = 'Pass on heirloom';
       const item = (s.heirlooms || []).find(h => h.id === id);
@@ -279,6 +295,22 @@ function pay(s, action, id, arg) {
   s.court -= info.cost.court;
   s.gold -= info.cost.gold;
   return true;
+}
+
+export function respondPoliticalThreat(s,id,kind) {
+  const info=familyActionInfo(s,'respondPoliticalThreat',id,kind);
+  if(!info.allowed)return false;
+  const p=person(s,id);
+  if(!planPoliticalProtection(s,p,kind))return false;
+  s.gold-=info.cost.gold;s.court-=info.cost.court;
+  if(info.cost.ap)leading(s,id).ap-=info.cost.ap;
+  note(s,`${p.name} ${kind==='guard'?'arranges protection':'conciliates the local faction'} for ${info.cost.gold} gold and one court decision${info.cost.ap?' plus 2 army AP':''}. ${kind==='guard'?'Fatal risk from this plot is removed; nonfatal injury remains possible.':'This threat is averted; the original claimant’s wider dispute is separate.'}`,'politics');
+  return true;
+}
+
+function avertLocalPoliticalThreats(s,sourceId) {
+  for(const p of living(s))if(p.politicalThreat?.sourceId===sourceId&&!remotePerson(s,p.id)
+    &&planPoliticalProtection(s,p,'conciliate'))note(s,`${p.name}’s local political threat is averted by the settlement with its claimant.`,'politics');
 }
 
 export function chooseHeir(s, id) {
@@ -458,6 +490,7 @@ export function resolveClaim(s, id, choice = 'pardon') {
     note(s, `${p.name} accepts ${city ? `the governorship of ${city.name}` : 'reconciliation'}. Rebel forces stand down.`, 'politics');
   }
   invalidateStewardship(s);
+  avertLocalPoliticalThreats(s,id);
   return true;
 }
 
@@ -650,8 +683,9 @@ export function resolveDeath(s,id,cause){
 }
 function resolveDeathInternal(s, id, cause) {
   const p = person(s, id);
-  if (!canPlay(s) || !p || p.role === 'Deceased' || !['battle', 'expedition', 'wounds', 'age', 'illness'].includes(cause)) return false;
+  if (!canPlay(s) || !p || p.role === 'Deceased' || !['battle', 'expedition', 'wounds', 'age', 'illness', 'politics'].includes(cause)) return false;
   if (cause === 'illness' && !activeIllness(p)) return false;
+  if (cause === 'politics' && (!activePoliticalThreat(p) || s.year!==p.politicalThreat.resolveYear || p.politicalThreat.plan!=='none')) return false;
   // A fatal expedition ends immediately; survivors return without its unbanked loot.
   if (s.expedition && (s.expedition.party?.includes(id) || s.expedition.armyId === leading(s, id)?.id)) {
     s.expedition = null;
@@ -661,10 +695,11 @@ function resolveDeathInternal(s, id, cause) {
   const deathLocation=personLocation(s,id);if(deathLocation)p.deathLocation={x:deathLocation.x,y:deathLocation.y};
   p.role = 'Deceased'; p.diedYear = s.year; p.deathCause = cause;
   if (cause === 'illness') p.illness = {...p.illness, stage:'fatal', changedYear:s.year};
+  if (cause === 'politics') p.politicalThreat={...p.politicalThreat,stage:'fatal',changedYear:s.year};
   const responsibility=appointmentForPerson(s,id);
   if(responsibility?.kind==='govern')endUnavailableCommand(s,responsibility);
   if (s.event?.target === id) s.event = null;
-  const description = {battle:'is killed in battle',expedition:'dies in the ruins',wounds:'dies from untreated wounds',illness:'dies after the warned illness',age:`dies at age ${p.age}`}[cause];
+  const description = {battle:'is killed in battle',expedition:'dies in the ruins',wounds:'dies from untreated wounds',illness:'dies after the warned illness',politics:'is killed in the warned political attack',age:`dies at age ${p.age}`}[cause];
   note(s, `${p.name} ${description}. Death is permanent.`, 'death');
   if (id === s.ruler) {
     if (succeed(s, true)) return true;
@@ -848,7 +883,21 @@ export function yearFamily(s) {
   wounds.sort((a,b) => Number(a.id === oldRulerId) - Number(b.id === oldRulerId));
   for (const wound of wounds) {
     if (wound.risk && person(s, wound.id)?.role !== 'Deceased' && rnd(s) * 100 < wound.risk) resolveDeath(s, wound.id, 'wounds');
-    if (!canPlay(s)) return;
+    if (!canPlay(s) || s.ruler!==oldRulerId || s.generation!==initialGeneration) return;
+  }
+  for(const p of [...living(s)].sort((a,b)=>Number(a.id===oldRulerId)-Number(b.id===oldRulerId))) {
+    const location=personLocation(s,p.id),observation=beginObservation(s,{source:p.id,location});
+    try {
+      const prior=p.politicalThreat&&structuredClone(p.politicalThreat);
+      const outcome=advancePoliticalThreat(s,p,{location});
+      if(outcome.death){p.politicalThreat=prior;resolveDeath(s,p.id,'politics');}
+      else if(outcome.injury)p.injury=Math.min(100,p.injury+outcome.injury);
+      if(p.id===s.ruler&&!outcome.changed&&!activePoliticalThreat(p))for(const source of living(s)) {
+        const grievance=source.grievances?.filter(g=>g&&typeof g==='object'&&g.resolved===false).sort((a,b)=>b.year-a.year).find(g=>!p.politicalThreat||g.year>p.politicalThreat.onsetYear);
+        if(beginPoliticalThreat(s,p,{source,grievance,location,sourceLocation:personLocation(s,source.id)}))break;
+      }
+    } finally {endObservation(s,observation,'Dated political threat and local response account.');}
+    if(!canPlay(s)||s.ruler!==oldRulerId||s.generation!==initialGeneration)return;
   }
 }
 

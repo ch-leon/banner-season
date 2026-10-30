@@ -38,3 +38,6 @@ import './tests/campaigners-integration.test.mjs';
 
 import './tests/illness-model.test.mjs';
 import './tests/illness-integration.test.mjs';
+
+import './tests/political-threat-model.test.mjs';
+import './tests/political-threat-integration.test.mjs';

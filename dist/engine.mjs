@@ -12,6 +12,8 @@ import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family
 import {battleDeathRisk, ruthless} from './mortality.mjs';
 export * from './mortality.mjs';
 import {activeIllness, validIllness, planIllnessCare} from './illness.mjs';
+import {validPoliticalThreat} from './political-threat.mjs';
+export {activePoliticalThreat, politicalThreatOutlook, politicalThreatRisk} from './political-threat.mjs';
 import {ensureGrief} from './grief.mjs';
 export {activeIllness, illnessDeathRisk, illnessOutlook} from './illness.mjs';
 import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement, visitExplorationLandmark, enterExplorationRuin, explorationRuinChoice, explorationForecast } from './campaign.mjs';
@@ -300,7 +302,7 @@ export function recruitArmy(s,personId,cityId) {
   const p=person(s,personId),c=s.cities.find(c=>c.id===cityId);
   if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||appointmentForPerson(s,p.id)||p.awayUntil>=s.year||s.expedition?.party?.includes(p.id)||!c||c.owner!=='you'||s.gold<25||s.court<1)return false;
   const spots=[{x:c.x,y:c.y},...NEIGHBOURS.map(d=>({x:c.x+d.x,y:c.y+d.y}))].filter(t=>safeTile(s,t));if(!spots.length)return false;
-  s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,Math.min(s.settings.actions,...(s.appointments?.items||[]).filter(old=>old.personId===p.id&&old.kind==='govern'&&old.actor.year===s.year).map(old=>old.actor.ap)));s.armies.push(a);s.selectedArmy=a.id;reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
+  s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,Math.min(s.settings.actions,...(s.appointments?.items||[]).filter(old=>old.personId===p.id&&old.kind==='govern'&&old.actor.year===s.year).map(old=>old.actor.ap)));s.armies.push(a);selectArmy(s,a.id);reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
 }
 export function reinforce(s,armyId=s.selectedArmy) {
   const a=armyById(s,armyId);if(!acting(s,a)||!nearHome(s,a)||a.hp>=100||a.ap<2||s.gold<15||s.expedition?.armyId===a.id)return false;
@@ -389,13 +391,14 @@ function migrateState(old,knowledgeProjection) {
     if(s.explored.some(k=>!positions.has(k)))throw new Error('Saved exploration data is invalid.');
     const peopleIds=new Set();for(const p of s.people){if(typeof p.id!=='string'||peopleIds.has(p.id)||typeof p.name!=='string'||!Number.isFinite(p.age)||p.age<0||p.age>10000||!p.attrs)throw new Error('Saved character data is invalid.');peopleIds.add(p.id);for(const name of ['leadership','martial','stewardship','diplomacy'])if(!Number.isFinite(p.attrs[name])||p.attrs[name]<0||p.attrs[name]>100)throw new Error('Saved character attributes are invalid.');normalizePerson(p);for(const field of ['resentment','stress','injury'])if(!Number.isFinite(p[field])||p[field]<0||p[field]>100)throw new Error('Saved character condition is invalid.');}
     for (const p of s.people) {
+      if(!validPoliticalThreat(p.politicalThreat,s.year,s.mapSize)||p.politicalThreat&&(!peopleIds.has(p.politicalThreat.sourceId)||p.politicalThreat.sourceId===p.id)||p.politicalThreat?.stage==='fatal'&&(p.role!=='Deceased'||p.deathCause!=='politics'||p.diedYear!==p.politicalThreat.changedYear)||p.deathCause==='politics'&&p.politicalThreat?.stage!=='fatal')throw new Error('Saved political threat is invalid.');
       if(!validIllness(p.illness,s.year)||p.illness?.stage==='fatal'&&(p.role!=='Deceased'||p.deathCause!=='illness')||p.deathCause==='illness'&&p.illness?.stage!=='fatal')throw new Error('Saved illness record is invalid.');
     }
     if(s.heir&&!peopleIds.has(s.heir))throw new Error('Saved heir is missing.');
     for(const p of s.people){
       if(p.deathLocation!==undefined&&(!p.deathLocation||!positions.has(key(p.deathLocation))||p.role!=='Deceased'))throw new Error('Saved death location is invalid.');
       if(p.diedYear!==undefined&&(p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death year is invalid.');
-      if(p.deathCause!==undefined&&(!['battle','expedition','wounds','age','illness'].includes(p.deathCause)||p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death record is invalid.');
+      if(p.deathCause!==undefined&&(!['battle','expedition','wounds','age','illness','politics'].includes(p.deathCause)||p.role!=='Deceased'||!Number.isInteger(p.diedYear)||p.diedYear<1||p.diedYear>s.year))throw new Error('Saved death record is invalid.');
     }
     if(s.campaign.defeated&&!s.campaign.ended)throw new Error('Saved defeat outcome is invalid.');
     validateAchievement(s);

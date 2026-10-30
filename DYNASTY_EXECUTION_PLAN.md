@@ -5,7 +5,7 @@ Planning record, 29 October 2026. Read with `DYNASTY_ROADMAP.md` and
 text does not independently establish acceptance. Reviewed checkpoint `bb3b99f66d8b653575fb637f823330f564cc40a0`
 and its portable package remain immutable.
 
-## Current status — 29 October 2026
+## Current status — 30 October 2026
 
 Checkpoint 0 passed independent re-review at `6123d78587047fe42ead1e7b076bdccac8925615`
 and merged through PR #2 into main `c13a0961a495193dd65803c4f75e57bf589a4e0f`.
@@ -45,12 +45,23 @@ Main's tree exactly matched the reviewed tree; the feature branch was preserved.
 All four bounded responsibility types are independently accepted and merged.
 Remaining human, absent-successor policy and broader roadmap gates are separate.
 
-Checkpoint 4, signalled illness (first half of F0.9), is implemented for review on
-`codex/dynasty-illness` from that main. See `QA-ILLNESS.md` for the warning, care,
-progression, causal reporting and provisional numerical contract. Political
-violence remains the following separate checkpoint, then F3–F6. Push/draft PR are
-authorized; each candidate still needs exact-head CI and separate independent
-acceptance before merge. No deployment, formal approval or settings changes.
+Checkpoint 4, signalled illness, merged through PR #7 into verified main
+`6bc4c80daad53b755634b9381e60e7ff283ac8e7`. Independent acceptance covered
+`355cc7509592597d021b95755a27facdaefccc27`, tree
+`d3a51c2b5fd283136257087536d3e79076889c28`: 566 model checks, 85 syntax checks,
+17 browser suites / 179 journeys, plus 226 independent saved-state validations
+and five additional desktop/mobile journeys. Constructed partial death-memory
+fixtures remain qualified; natural generation was not established. Readiness CI
+`40993149329` and post-merge CI `40994432598` passed all four jobs on first
+attempt. Main's tree matched the reviewed tree; the branch was preserved.
+
+Checkpoint 5, fictional political threats (second half of F0.9), is implemented
+for review on `codex/dynasty-political-threats` from that main. See
+`QA-POLITICAL-THREATS.md` for the concrete claim/grievance trigger, local opportunity,
+paid counterplay, dated reports and provisional outcome rules. Each candidate
+still needs exact-head CI and separate independent acceptance before merge.
+F3–F6 and human/design gates remain scheduled. No deployment, formal approval
+or settings changes are authorized.
 
 ## Sequence and review gates
 
@@ -168,6 +179,6 @@ danger requirement, then reviewed with concrete playable evidence.
   Re-run impacted checks after fixes; do not apply earlier broad-suite results to
   changed runtime code. No remote CI is claimed without an actual remote run.
 
-The current runtime action is checkpoint 4 signalled illness. Common infrastructure, governance, exploration and military campaigning are merged and independently accepted. Political violence is next; F0.9 remains incomplete until both separate dangers pass their gates. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
+The current runtime action is checkpoint 5 political threats. Common infrastructure, all four roles and signalled illness are merged and independently accepted. F0.9 remains incomplete until political threats also pass their gates; household initiative is the next separate checkpoint. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
 This plan keeps all later roadmap work scheduled; it does not replace execution
 or authorize crossing the explicitly pending human/design/review gates.
