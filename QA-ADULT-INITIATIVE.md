@@ -258,3 +258,68 @@ The case retains return, recruitment and reload checks, explicitly asserts the
 two study AP, and now requires three army AP before and after reload. Keeping
 five would retain the reviewed defect. No other pre-existing assertion is removed
 or weakened; independent review must assess this documented expectation change.
+
+## Import integrity after independent review of `ef0bae5`
+
+Independent review confirmed both natural AP exploits closed at 4/8/12 actions,
+including the justified five-to-three governor-test correction. Acceptance still
+failed on deliberately corrupted imports: Ren's pending study expenditure could
+be erased by replacing his tracked pool with Hana's army, a nonexistent army or
+an impossible baseline. This was reproduced through file import/recruit/reload
+at desktop and mobile sizes. No new naturally generated failure was found.
+
+Ledger validation now requires every non-null pool to identify an existing actor
+owned by that person. Personal IDs must match the person, governor IDs must match
+their governorship and recorded year, and army IDs must identify their own banner.
+An active actor must remain bound to its matching pool, including when the ledger
+is forged with an older year or detached pool. A baseline cannot be below the
+actor's remaining AP or exceed its annual/personal allowance when combined with
+settled expenditure. Retained personal/governor cost histories are independent
+lower bounds: lowering a baseline cannot erase already recorded work. Pruned
+history is not reconstructed, and valid settled terminal records need no dead
+actor. Cross-year terminal cleanup settles a tracked personal actor before
+changing its date; it does not refill time or disturb another tracked role.
+
+Received knowledge rejects `actionTime` properties anywhere in its structured
+state, fragments, memories or report values. This is a representation-integrity
+rule: the corrupted file already contained those data, so the earlier acceptance
+was not a newly generated leak from hidden world truth. Private execution time
+continues to be excluded from normal snapshots and reports.
+
+`action-time-import.test.mjs` adds 38 model cases for every pool kind, foreign and
+missing IDs, active/detached mismatches, impossible/forged baselines and dates,
+private-field contamination, atomic rejection, terminal cleanup, valid old saves
+at 4/8/12 actions and unchanged delayed/partial knowledge. Two additional actual
+file-import browser journeys at 1440px and 320px reject all four reported forms,
+preserve the exact previous campaign/autosave through Continue/reload, and then
+recruit legitimately with four AP. All sixteen earlier initiative journeys and
+all prior assertions remain intact.
+
+The focused 114-case run passed. Preliminary full verification runs were stopped
+before candidate freeze after additional declared older-year corruption and legacy-overdraw probes;
+full verification restarted on the final validator. Exact candidate SHA, complete
+model/browser results and CI are recorded in the handoff. Separate independent
+re-review is still required. PR #9 remains draft; the earlier unclassified
+PR-description write failure is not retried. No merge, deployment, formal
+approval, human balance or physical-device acceptance is claimed.
+
+A declared ledgerless legacy-overdraw fixture is also covered: retained costs
+above the annual cap exhaust the current allowance, rather than creating an
+unloadable save after the next valid handoff. No past action is undone, no extra
+AP is granted, and natural generation of this constructed history is not claimed.
+
+The first completed full model run passed 770 checks and exposed three old
+constructed fixtures that removed an army directly without settling its new
+private ledger: stale entity reports, explicit absence/exile and the rebel-away
+presence row. Each fixture now calls the same `checkpointRoleTime` cleanup used
+by actual death/revolt paths before its declared army removal. Every existing
+assertion is preserved: delayed reports, non-recreation, physical presence,
+succession eligibility and reload still have their original expectations. These
+are fixture setup corrections; no runtime validator exception was added.
+
+Final replacement-local verification: all 773 model checks passed with zero
+failures/skips; all 101 module syntax checks and whitespace checks passed; all
+19 configured browser suites passed 208 journeys. The initiative suite includes
+18 journeys with zero page errors and inspected desktop/mobile import evidence.
+Exact-head CI and independent re-review remain separate gates, recorded in the
+handoff after publication. No source assertion was weakened for import validation.

@@ -1,3 +1,4 @@
+import {checkpointRoleTime} from '../dist/action-time.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../dist/engine.mjs';
@@ -86,7 +87,8 @@ test('reconciliation witnessed locally removes the old distant rebel identity wi
 test('absent and exiled people without a located banner never fall back to a nearby faction or court',()=>{
   for(const condition of [{role:'Rebel',exiled:true},{role:'Exiled'},{role:'Commander',awayUntil:4,guestOf:'cedar'},{role:'Rebel'}]){
     const s=fixture();E.observe(s,()=>{
-      Object.assign(ren(s),condition);s.armies=s.armies.filter(a=>a.leaderId!=='ren');
+      // Declared absence fixture settles the removed actor, as real exile/revolt does.
+      checkpointRoleTime(s,ren(s));Object.assign(ren(s),condition);s.armies=s.armies.filter(a=>a.leaderId!=='ren');
       s.enemies.push({id:'cedar-neighbour',faction:'cedar',name:'Cedar',x:2,y:8,hp:50,ap:0,troops:{spear:34,bow:33,horse:33}});
     },{source:'ren',location:{x:9,y:2},remote:true,report:false});
     assert.equal(E.personLocation(s,'ren'),null);assert.equal(E.remotePerson(s,'ren'),true);

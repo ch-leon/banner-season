@@ -955,13 +955,14 @@ function safeJSON(x,depth=0){
   if(Array.isArray(x))return x.length<=5000&&x.every(y=>safeJSON(y,depth+1));
   return obj(x)&&Object.keys(x).length<=5000&&Object.entries(x).every(([k,v])=>!['__proto__','constructor','prototype'].includes(k)&&safeJSON(v,depth+1));
 }
+const containsPrivateActionTime=x=>x!==null&&typeof x==='object'&&(Object.hasOwn(x,'actionTime')||Object.values(x).some(containsPrivateActionTime));
 export function ensureKnowledge(s,{validate=false}={}){
   if(s.knowledge===undefined)return;
   if(obj(s.knowledge?.memories?.records)&&s.knowledge.memories.records.places===undefined)s.knowledge.memories.records.places={};
   const k=s.knowledge,fail=()=>{throw new Error('Saved reports or ruler knowledge are invalid.');};
   if(!obj(k)||k.version!==1||!Number.isSafeInteger(k.sequence)||k.sequence<0||!obj(k.state)||!Array.isArray(k.reports)||k.reports.length>LIMIT||!Array.isArray(k.stamps)||k.stamps.length>20000||!Array.isArray(k.requests)||k.requests.length>100||!obj(k.observed)||!safeJSON(k))fail();
   if(!validate)return;
-  if(k.state.knowledge||Object.hasOwn(k.state,'grief')||!obj(k.state.people)||!k.state.people[s.ruler]||!Array.isArray(k.state.log)||!Number.isFinite(k.state.gold)||k.state.gold<0)fail();
+  if(containsPrivateActionTime(k)||k.state.knowledge||Object.hasOwn(k.state,'grief')||!obj(k.state.people)||!k.state.people[s.ruler]||!Array.isArray(k.state.log)||!Number.isFinite(k.state.gold)||k.state.gold<0)fail();
   for(const group of COLLECTIONS)if(!obj(k.state[group]))fail();
   if(k.memories!==undefined){
     const m=k.memories;

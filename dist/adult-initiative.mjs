@@ -35,7 +35,7 @@ export function refreshAdultInitiatives(s){
 /** Local handoff/terminal cleanup preserves position and never refills time. */
 export function stopAdultInitiative(s,p,{ended=false}={}){
   const r=p?.initiative;if(!r||r.status==='ended')return 0;
-  if(r.actor.year<s.year)r.actor.year=s.year;
+  if(r.actor.year<s.year){if(s.actionTime?.[p.id]?.pool?.kind==='personal')checkpointRoleTime(s,p);r.actor.year=s.year;}
   if(r.status==='active')pauseInitiative(r,s.year);
   const returned=refundInitiativeFunds(r,s.year);s.gold+=returned;if(ended)r.status='ended';return returned;
 }

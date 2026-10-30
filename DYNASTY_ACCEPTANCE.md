@@ -596,3 +596,20 @@ The existing former-governor recruitment assertion is corrected from five AP to
 three: it had omitted two AP of study on the return pulse. Study cost, recruitment
 and both reload balances are now explicit assertions. This is a documented
 semantic correction for independent review, not removal of the regression.
+
+Independent review of `ef0bae5` accepted the natural cumulative-time fix and the
+five-to-three governor assertion correction, but found corrupted-import ledger
+references could discard unsettled work. The replacement validates ownership,
+existence, active binding, recorded years, AP baselines and retained cost-history
+bounds for all pool types, and rejects private `actionTime` fields inside received
+knowledge. Thirty-eight model cases and two desktop/mobile atomic-import journeys
+cover the declared corruptions and valid save/knowledge cases. Prior assertions
+remain intact. These findings concern deliberately edited imports, not a new
+natural-play failure; the knowledge-field concern is representation integrity.
+Exact-head full checks and independent re-review remain mandatory before merge.
+Three pre-existing manual army-removal fixtures now settle the private ledger
+before removing their actor, matching normal terminal cleanup. All prior stale
+report, presence, succession and reload assertions are unchanged; the correction
+keeps those fixtures valid under the new import contract rather than adding a
+validator exception. See QA evidence for the initial 770-pass/three-fixture-fail
+run and targeted confirmation before the full rerun.

@@ -224,3 +224,14 @@ fixture contracts. Forty model cases plus four visible desktop/mobile journeys
 extend the preserved regressions. Publication is authorized, but merge stays
 blocked until the frozen replacement passes exact-head CI and independent review.
 Later appointed-role/child initiative and the remaining roadmap gates are unchanged.
+
+Checkpoint 6a import-integrity update: `ef0bae5` closed both natural time exploits
+but remains rejected for deliberately corrupted ledger pool references and
+private-ledger contamination of received knowledge. The next replacement adds
+strict actor/baseline validation and private-field rejection, preserving valid
+old saves and causal reports. The new 38-case model matrix and two visible import
+journeys distinguish corrupted fixtures from natural play. PR #9 remains draft
+pending exact-head CI and independent re-review. Its description update is not
+retried because the earlier write error could not be classified; committed QA
+and the exact candidate handoff carry current evidence. Later roadmap scope and
+human acceptance gates remain unchanged.

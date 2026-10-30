@@ -3,10 +3,10 @@
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const integer=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max;
 const historySpent=(rows,year)=>(rows||[]).filter(r=>r.year===year).reduce((n,r)=>n+(r.ap||0),0);
-function actor(s,p,pool){
+function actor(s,p,pool,year=s.year){
   if(!pool)return null;
-  if(pool.kind==='personal')return p.initiative?.actor.year===s.year?p.initiative.actor:null;
-  if(pool.kind==='governor')return s.appointments?.items.find(a=>a.id===pool.id&&a.personId===p.id&&a.actor?.year===s.year)?.actor;
+  if(pool.kind==='personal')return pool.id===p.id&&p.initiative?.actor.year===year?p.initiative.actor:null;
+  if(pool.kind==='governor')return s.appointments?.items.find(a=>a.id===pool.id&&a.kind==='govern'&&a.personId===p.id&&a.actor?.year===year)?.actor;
   return s.armies.find(a=>a.id===pool.id&&a.leaderId===p.id);
 }
 function legacy(s,p){
@@ -44,8 +44,34 @@ export function beginRoleYear(s,p){
 }
 export function validateRoleTime(s){
   if(s.actionTime===undefined)return;
-  if(!object(s.actionTime)||Object.keys(s.actionTime).length>s.people.length)throw Error('Saved action time is invalid.');
+  const fail=()=>{throw Error('Saved action time is invalid.');};
+  if(!object(s.actionTime)||Object.keys(s.actionTime).length>s.people.length)fail();
   for(const [id,r] of Object.entries(s.actionTime)){
-    if(!s.people.some(p=>p.id===id)||!object(r)||Object.keys(r).some(k=>!['year','spent','personalSpent','pool'].includes(k))||!integer(r.year,s.year)||r.year<1||!integer(r.spent,s.settings.actions)||!integer(r.personalSpent,4)||r.personalSpent>r.spent||r.pool!==null&&(!object(r.pool)||Object.keys(r.pool).length!==3||!['personal','governor','army'].includes(r.pool.kind)||typeof r.pool.id!=='string'||!r.pool.id||!integer(r.pool.ap,r.pool.kind==='personal'?4:s.settings.actions)))throw Error('Saved action time is invalid.');
+    const p=s.people.find(p=>p.id===id),cap=s.settings.actions;
+    if(!p||!object(r)||Object.keys(r).length!==4||Object.keys(r).some(k=>!['year','spent','personalSpent','pool'].includes(k))||!integer(r.year,s.year)||r.year<1||!integer(r.spent,cap)||!integer(r.personalSpent,4)||r.personalSpent>r.spent)fail();
+    {
+      const army=s.armies.find(a=>a.leaderId===id);
+      const governor=(s.appointments?.items||[]).find(a=>a.personId===id&&a.kind==='govern'&&a.status!=='ended');
+      const expected=army?{kind:'army',id:army.id}:governor?{kind:'governor',id:governor.id}:p.initiative?.status==='active'?{kind:'personal',id}:null;
+      if(expected&&(!r.pool||r.pool.kind!==expected.kind||r.pool.id!==expected.id))fail();
+    }
+    let used=0;
+    if(r.pool!==null){
+      const pool=r.pool;
+      if(!object(pool)||Object.keys(pool).length!==3||!['personal','governor','army'].includes(pool.kind)||typeof pool.id!=='string'||!pool.id||!integer(pool.ap,pool.kind==='personal'?4:cap))fail();
+      // A pool is an owned, existing actor at the account's recorded year, not
+      // a reference that may silently resolve to no actor and forgive its cost.
+      const current=actor(s,p,pool,r.year);
+      if(!current||!Number.isFinite(current.ap)||current.ap<0||current.ap>pool.ap||r.spent+pool.ap>cap||pool.kind==='personal'&&r.personalSpent+pool.ap>4)fail();
+      used=pool.ap-current.ap;
+    }
+    const total=r.spent+used,personal=r.personalSpent+(r.pool?.kind==='personal'?used:0);
+    const recordedPersonal=historySpent(p.initiative?.history,r.year);
+    const recordedGovernance=(s.appointments?.items||[]).filter(a=>a.personId===id&&a.kind==='govern').reduce((n,a)=>n+historySpent(a.history,r.year),0);
+    // Pruned narratives are only a lower bound. Retained facts must never
+    // contradict the ledger, including a forged low baseline or null pool.
+    // Ledgerless older builds could overspend; those histories exhaust the
+    // allowance rather than making the next legitimate handoff unloadable.
+    if(total>cap||personal>4||personal<recordedPersonal||total<Math.min(cap,recordedPersonal+recordedGovernance))fail();
   }
 }
