@@ -1,3 +1,6 @@
+import {checkpointRoleTime,bindRoleTime,validateRoleTime,beginRoleYear} from './action-time.mjs';
+import {initializeAdultInitiatives,refreshAdultInitiatives,adultInitiativeStep,adultInitiativesHaveTime,validateAdultInitiatives,stopAdultInitiative,remainingRoleActions} from './adult-initiative.mjs';
+export {initiativeView,manageInitiative} from './adult-initiative.mjs';
 import {withExplorationTurn} from './exploration-authority.mjs';
 import {ensureAppointments, appointmentFor, appointmentForPerson, governorTownReserved, appointmentActor, refreshGovernorActions, appointGovernor, appointDefender, appointExplorer, appointCampaign, reviseAppointment, endAppointment, appointmentStep} from './appointments.mjs';
 export * from './appointments.mjs';
@@ -227,7 +230,7 @@ function capture(s,a,c) {
   reveal(s,c,2);note(s,`${c.name} joins your realm. Its banner changes; +15 gold.`,'capture');recordCardEvent(s,'capture',{cityId:c.id});checkObjective(s);
 }
 export function act(s,x,y,armyId=selectedArmyId(s)) {
-  return observe(s,()=>actInternal(s,x,y,armyId),{remote:false});
+  return observe(s,()=>{if(!legal(s,x,y,armyId))return false;initializeAdultInitiatives(s);return actInternal(s,x,y,armyId);},{remote:false});
 }
 function actInternal(s,x,y,armyId=selectedArmyId(s)) {
   if(!legal(s,x,y,armyId))return false;
@@ -306,9 +309,9 @@ export function selectArmy(s,id) {
 }
 export function recruitArmy(s,personId,cityId) {
   const p=person(s,personId),c=s.cities.find(c=>c.id===cityId);
-  if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||appointmentForPerson(s,p.id)||p.awayUntil>=s.year||s.expedition?.party?.includes(p.id)||!c||c.owner!=='you'||s.gold<25||s.court<1)return false;
+  if(!canPlay(s)||!p||p.age<18||!['Child','Commander'].includes(p.role)||s.armies.some(a=>a.leaderId===p.id)||remotePerson(s,p.id)||appointmentForPerson(s,p.id)||p.awayUntil>=s.year||s.expedition?.party?.includes(p.id)||!c||c.owner!=='you'||!personLocation(s,p.id)||distance(personLocation(s,p.id),c)>1||s.gold<25||s.court<1)return false;
   const spots=[{x:c.x,y:c.y},...NEIGHBOURS.map(d=>({x:c.x+d.x,y:c.y+d.y}))].filter(t=>safeTile(s,t));if(!spots.length)return false;
-  s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,Math.min(s.settings.actions,...(s.appointments?.items||[]).filter(old=>old.personId===p.id&&old.kind==='govern'&&old.actor.year===s.year).map(old=>old.actor.ap)));s.armies.push(a);rememberArmySelection(s,a.id);reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
+  const remaining=remainingRoleActions(s,p);checkpointRoleTime(s,p);stopAdultInitiative(s,p);s.gold-=25;s.court--;p.role='Commander';const a=baseArmy(uid(s,'army'),p.id,spots[0].x,spots[0].y,70,remaining);s.armies.push(a);bindRoleTime(s,p,'army',a.id,a);rememberArmySelection(s,a.id);reveal(s,a);p.deeds.push(`Raised an army at ${c.name} in Year ${s.year}`);note(s,`${p.name} takes command of a new banner at ${c.name}.`,'family');return true;
 }
 export function reinforce(s,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);if(!acting(s,a)||!nearHome(s,a)||a.hp>=100||a.ap<2||s.gold<15||s.expedition?.armyId===a.id)return false;
@@ -348,20 +351,22 @@ function endYearInternal(s) {
   if(!canPlay(s))return false;
   if(s.expedition)return issue(s,'Return from the expedition before ending the year.');
   if(s.event)return issue(s,'Resolve the household event before ending the year.');
+  initializeAdultInitiatives(s);
   const noticeBefore=structuredClone(s),startingYear=s.year;
   const startingRuler=s.ruler,startingGeneration=s.generation;
-  for(let i=0;i<24&&(s.enemies.some(e=>e.ap>0)||s.appointments?.items.some(a=>a.status!=='ended'&&appointmentActor(s,a)?.ap>0));i++){scheduleStep(s,{wait:false});if(s.ruler!==startingRuler||s.generation!==startingGeneration)break;}
+  for(let i=0;i<24&&(adultInitiativesHaveTime(s)||s.enemies.some(e=>e.ap>0)||s.appointments?.items.some(a=>a.status!=='ended'&&appointmentActor(s,a)?.ap>0));i++){scheduleStep(s,{wait:false});if(s.ruler!==startingRuler||s.generation!==startingGeneration)break;}
   if(s.ruler!==startingRuler||s.generation!==startingGeneration){recordNotices(s,noticeBefore);return true;}
   if(!canPlay(s)){recordNotices(s,noticeBefore);s.yearReport=s.log.filter(e=>e.year===s.year).slice(0,24).map(e=>e.text);return true;}
   s.year++;s.lastBattle=null;s.court=3;
   yearFamily(s);
   if(s.ruler!==startingRuler||s.generation!==startingGeneration||s.campaign.ended){deliverReports(s);recordNotices(s,noticeBefore);return true;}
+  refreshAdultInitiatives(s);
   // A lost or retired commander must never strand an army behind an invalid leader.
   s.armies=s.armies.filter(a=>{const p=person(s,a.leaderId);return p&&!['Deceased','Rebel','Exiled'].includes(p.role);});
   if(!s.armies.some(a=>a.id===s.selectedArmy))s.selectedArmy=s.armies[0]?.id||null;
   if(!s.campaign.ended){
     applyRealmYear(s);
-    for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0)+Math.max(0,...ownedCities(s).filter(c=>distance(c,a)<=1).map(c=>realmTownEffects(s,c.id).healing))+realmYearEffects(s).healing);a.ap=s.settings.actions;reveal(s,a);endObservation(s,observation,'Annual strength and movement account.');}
+    for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0)+Math.max(0,...ownedCities(s).filter(c=>distance(c,a)<=1).map(c=>realmTownEffects(s,c.id).healing))+realmYearEffects(s).healing);beginRoleYear(s,person(s,a.leaderId));a.ap=remainingRoleActions(s,person(s,a.leaderId));bindRoleTime(s,person(s,a.leaderId),'army',a.id,a);reveal(s,a);endObservation(s,observation,'Annual strength and movement account.');}
     for(const a of s.appointments?.items||[])if(a.kind==='govern'&&a.status!=='ended'){const observation=beginObservation(s,{source:a.personId,location:personLocation(s,a.personId)});refreshGovernorActions(s,a);endObservation(s,observation,'Annual personal movement and administration account.');}
     let income=0;for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const amount=Math.max(0,8+(c.specialty==='trade'?6:0)+realmYearEffects(s,c.id).income);s.gold+=amount;income+=amount;recordCardEvent(s,'income',{amount});endObservation(s,observation,`Annual account from ${c.name}.`);}
     for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const effects=realmYearEffects(s,c.id);c.guard=Math.min((c.specialty==='fortress'?60:40)+effects.guardCap,c.guard+8+effects.garrison);endObservation(s,observation,`Garrison account from ${c.name}.`);}
@@ -427,7 +432,7 @@ function migrateState(old,knowledgeProjection) {
       const parties=contexts.flatMap(ex=>ex.party||[]);
       if(new Set(contexts.map(ex=>ex.armyId)).size!==contexts.length||new Set(contexts.map(ex=>ex.poiId)).size!==contexts.length||new Set(parties).size!==parties.length)throw new Error('Saved expeditions share an army, party member or ruin.');
     }
-    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});ensureAppointments(s,{validate:true,knowledgeProjection});if(!knowledgeProjection)ensureGrief(s);ensureKnowledge(s,{validate:true});ensureCharacterKnowledge(s,{validate:true,knowledgeProjection});validateKnowledgeState(s,cached=>migrateState(cached,true));invalidateStewardship(s);
+    s.court=Math.round(clamp(s.court,0,3));s.lastNpc=[];s.lastBattle=null;ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s,{validate:true});ensureStewardship(s,{validate:true});ensureSuccession(s,{validate:true});ensureNotices(s,{validate:true});ensureAppointments(s,{validate:true,knowledgeProjection});validateAdultInitiatives(s,{knowledgeProjection});if(!knowledgeProjection)validateRoleTime(s);if(!knowledgeProjection)ensureGrief(s);ensureKnowledge(s,{validate:true});ensureCharacterKnowledge(s,{validate:true,knowledgeProjection});validateKnowledgeState(s,cached=>migrateState(cached,true));invalidateStewardship(s);
     return s;
   }
   if(old.version!==1||!Array.isArray(old.people)||!old.army)throw new Error('Unsupported save version.');
@@ -524,7 +529,7 @@ export function scheduleStep(s,{wait=true}={}){
   if(!canPlay(s))return false;
   const rulerArmy=s.armies.find(a=>a.leaderId===s.ruler),rulerId=s.ruler,generation=s.generation;
   if(wait&&(!rulerArmy||!acting(s,rulerArmy)||rulerArmy.ap<1||s.event||s.expedition))return false;
-  syncCharacterMessages(s);
+  initializeAdultInitiatives(s);syncCharacterMessages(s);
   const outer=beginObservation(s,{remote:false});
   try{
     if(wait){rulerArmy.ap--;note(s,'The ruler waits while appointed banners and rivals act.','travel');}
@@ -563,6 +568,8 @@ export function scheduleStep(s,{wait=true}={}){
       governDefend:(s,a,e)=>governDefend(s,a,e),
       reinforce:(s,a)=>{if(a.ap<2||a.hp>=100||!nearHome(s,a))return false;a.ap-=2;a.hp=Math.min(100,a.hp+35);return true;}
     });
+    if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;
+    adultInitiativeStep(s);
     if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;
     npc(s);
     if(!canPlay(s)||s.ruler!==rulerId||s.generation!==generation)return true;

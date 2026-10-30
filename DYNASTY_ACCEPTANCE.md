@@ -8,7 +8,8 @@ Governor: PR #4 merged at `db4f12bd47933ec1255d3cf8e7447eb31ba2dac8`.
 Exploration: PR #5 merged at `6c75ec1580930333b0e1f1a91faa9c5328c1dc12`.
 Military campaigning: PR #6 merged at `b522e6f8694aa5d98536ba0f0023c75acb9253da`.
 Illness: PR #7 merged at `6bc4c80daad53b755634b9381e60e7ff283ac8e7`.
-Current checkpoint 5 branch: `codex/dynasty-political-threats`.
+Political threats: PR #8 merged at `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`.
+Current checkpoint 6a branch: `codex/dynasty-adult-initiative`.
 
 ## Current technical status — 30 October 2026
 
@@ -21,7 +22,9 @@ The following first-slice tracker and decisions are historical; later checkpoint
 contracts and `DYNASTY_EXECUTION_PLAN.md` describe current scope. Illness PR #7
 is independently accepted and merged: 566 model / 85 syntax / 179 browser
 journeys, readiness CI `40993149329` and post-merge CI `40994432598` green.
-Political threats is the current review candidate. F0.8/F0.10 and later
+Political threats is independently accepted and merged: 614 model / 90 syntax /
+190 browser journeys, readiness CI `41005514389` and post-merge `41006412980`
+green. Adult initiative 6a is the current review candidate. F0.8/F0.10 and later
 human/design gates remain open.
 
 ## Historical first-slice delivery boundaries
@@ -536,3 +539,101 @@ journeys attempt a stale troop-order control and confirm no actual state changes
 Screenshots at 1440px and 320px were inspected. This closes the implementation
 finding but does not claim independent acceptance; the exact frozen SHA and CI
 result accompany the review handoff.
+
+
+## Checkpoint 6a adult initiative contract — 30 October 2026
+
+Base: verified main `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`.
+Scope: F3.1 and the unassigned adult portions of F3.4/F3.5. Independent review
+and exact-head CI are pending; this is not full F3 acceptance.
+
+| Requirement | Implementation and acceptance evidence |
+| --- | --- |
+| Independent purpose | Existing lifelong goals remain court-costed, immutable and once-rewarded. Trait/goal/local opportunity chooses study or a physical visit; useful experience can propose a known governorship. |
+| Bounded time and money | Four personal AP/year, shared schedule including quiet years; reserved gold only, default zero. No menu or repeated command grants time. Recruitment/governor handoff subtracts spent personal time; office/party/death handoffs close personal authority. |
+| Physical presence | Persisted actor location precedes legacy court fallback. Movement, observations, care, recruitment and succession use it. Recruitment also requires a nearby recruiting town. Unavailable remote actions reject atomically. |
+| Causal consequences | Earned skill changes actual later battle damage compared with removal of only that earned point. Visits require actual co-location and alter bonds; one-time rejected proposals create dated grievances. No claim that generic mentoring gains came from this feature. |
+| Truthful accounts | Per-person sealed activity record; no new global replacement array. Dated reports, self/local observations and causal accession preserve skills/bonds/activity without distant truth reconstruction. Unknown activity stays absent on migration. |
+| Authority boundaries | Pending/active responsibilities, armies, expedition parties, foreign wards, death and succession prevent concurrent activity. Proposals grant no office; existing governor direction pays real court/budget/courier costs. |
+| Review scope | Pure, integration, lifecycle, paired-world, delayed/out-of-order, corruption and browser tests are listed in `QA-ADULT-INITIATIVE.md`. All older regression assertions remain, with explicit physical-presence fixture corrections documented there. |
+
+Governors/diplomats/mentors receive no new autonomous initiative in this slice;
+children receive no new activity pool. Wider reputation and cross-generation
+ambition work remains scheduled. Numeric choices, balance, physical devices and
+earned founder-to-successor play need their separate human gates.
+
+Checkpoint 6a independent review of `75b5b9633c02ce4c1858becfa681ecfa6ca6f61a`
+found one P2 time-conservation defect: a successor who had exhausted personal
+activity could inherit unused army AP beyond their own annual authority. Merge
+was held. The bounded correction captures the heir's remaining role time before
+terminal cleanup, then caps the surviving command in the common succession path.
+Recruitment, governorship and ordinary replacement use the same calculation.
+It respects personal expenditure, current-year governor expenditure and the
+surviving army's own remaining AP; merging banners never replenishes time.
+Voluntary/forced succession, existing heir armies, absent court, annual death,
+refunds, repeated inputs and reload are covered. Fresh desktop/mobile four-action
+journeys exercise the original reproduction through visible controls. Independent
+re-review of the replacement remains required; no human gate is claimed.
+
+Adjacent command-replacement audit: intermediate `7cd9fd4` was withdrawn after a
+model reproduction showed a pending/holding governor could also inherit a dead
+commander's army and invalidate the save. Ordinary replacement now skips people
+with live responsibilities. Valid governor accession and returned-governor command
+remain covered, with current-year time preserved. This adjacent case is a declared
+adult fixture, not a claimed visible combat or naturally earned journey.
+
+Independent re-review of `5d597b4` found another P2: sequential governor and
+personal spending were compared as remaining pools instead of accumulated.
+The replacement uses a persisted private execution ledger with per-actor debit
+baselines, shared across appointment, recruitment, replacement and succession.
+Forty cumulative-time cases and four additional desktop/mobile journeys cover
+4/8/12-action transitions, exact conservation without double counting, annual
+refresh, old saves and corrupted ledgers. The natural eight/twelve-action
+recruitment reproduction is separate from declared death/court/adult fixtures.
+Previous assertions and report semantics are preserved. Full exact-head checks
+and independent re-review remain gates; PR #9 is not accepted or merged.
+The existing former-governor recruitment assertion is corrected from five AP to
+three: it had omitted two AP of study on the return pulse. Study cost, recruitment
+and both reload balances are now explicit assertions. This is a documented
+semantic correction for independent review, not removal of the regression.
+
+Independent review of `ef0bae5` accepted the natural cumulative-time fix and the
+five-to-three governor assertion correction, but found corrupted-import ledger
+references could discard unsettled work. The replacement validates ownership,
+existence, active binding, recorded years, AP baselines and retained cost-history
+bounds for all pool types, and rejects private `actionTime` fields inside received
+knowledge. Thirty-eight model cases and two desktop/mobile atomic-import journeys
+cover the declared corruptions and valid save/knowledge cases. Prior assertions
+remain intact. These findings concern deliberately edited imports, not a new
+natural-play failure; the knowledge-field concern is representation integrity.
+Exact-head full checks and independent re-review remain mandatory before merge.
+Three pre-existing manual army-removal fixtures now settle the private ledger
+before removing their actor, matching normal terminal cleanup. All prior stale
+report, presence, succession and reload assertions are unchanged; the correction
+keeps those fixtures valid under the new import contract rather than adding a
+validator exception. See QA evidence for the initial 770-pass/three-fixture-fail
+run and targeted confirmation before the full rerun.
+
+Independent review of `3539ad6` found a normal exile transition could leave an
+appointed governor's authority live after closing its time ledger. The reproduction
+uses a declared resentment threshold, not ledger corruption or naturally earned
+resentment. The replacement closes responsibilities immediately on exile/revolt
+and all commander deaths, settling a bound governor actor without weakening
+validation. Existing fund-loss, succession-refund, delayed reserve-cancellation and
+causal reporting policies remain explicit in `QA-ADULT-INITIATIVE.md`. The 62-case
+lifecycle matrix and two additional desktop/mobile autosave/reload journeys extend
+all preserved regressions. Exact-head full checks and independent re-review remain
+gates; this checkpoint is not accepted or merged.
+
+Independent review of `7263088` found successful pardon stranded eligible adults
+with ended activity. The replacement restores the same activity on paid
+reconciliation, preserves progress/rewards/funds, accounts for spent rebel time,
+and keeps estate holders paused until eligible. Previously saved reconciled-ended
+records have an explicit paid Resume path with a conservative same-year AP ceiling;
+loads and reads do not resurrect activity. Failed rebellion without a legal banner
+position is nonterminal. The 28-case model matrix and two desktop/mobile journeys
+cover these transitions, true terminal rejection, repeated inputs and reload.
+Threshold/compatibility fixtures and the natural browser trace through Year 3
+remain explicitly qualified in `QA-ADULT-INITIATIVE.md`. Prior assertions and strict
+import validation remain intact. Exact-head checks and independent re-review are
+still mandatory; no merge acceptance is inferred from local tests.

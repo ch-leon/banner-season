@@ -1,3 +1,4 @@
+import {checkpointRoleTime} from '../dist/action-time.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../dist/engine.mjs';
@@ -17,7 +18,7 @@ const cases=[
  {name:'Commander appointed at court before recruitment',prepare:s=>assert.equal(local(s,()=>E.assignRole(s,'ren','Commander')),true),location:{x:1,y:8},ready:true},
  {name:'Commander with an army at court',prepare:s=>recruit(s),location:{x:1,y:8},ready:true},
  {name:'Commander with an army away',prepare:s=>recruit(s,9,2),location:{x:9,y:2},ready:false},
- {name:'rebel army away',prepare:s=>{recruit(s,9,2);local(s,()=>{s.armies=s.armies.filter(a=>a.leaderId!=='ren');ren(s).role='Rebel';s.enemies.push({id:'ren',name:'Ren’s claim',leaderId:'ren',faction:'rebel-ren',x:9,y:2,hp:70,ap:0,troops:{spear:34,bow:33,horse:33}});});},location:{x:9,y:2},ready:false},
+ {name:'rebel army away',prepare:s=>{recruit(s,9,2);local(s,()=>{checkpointRoleTime(s,ren(s));s.armies=s.armies.filter(a=>a.leaderId!=='ren');ren(s).role='Rebel';s.enemies.push({id:'ren',name:'Ren’s claim',leaderId:'ren',faction:'rebel-ren',x:9,y:2,hp:70,ap:0,troops:{spear:34,bow:33,horse:33}});});},location:{x:9,y:2},ready:false},
  {name:'departed Commander with an explicit away interval',prepare:s=>local(s,()=>Object.assign(ren(s),{role:'Commander',awayUntil:s.year+2})),location:null,ready:false},
  {name:'person held at a foreign court without an invented town position',prepare:s=>local(s,()=>Object.assign(ren(s),{role:'Commander',guestOf:'cedar',awayUntil:s.year+2})),location:null,ready:false},
  {name:'exiled Commander without a located command',prepare:s=>local(s,()=>Object.assign(ren(s),{role:'Commander',exiled:true})),location:null,ready:false},

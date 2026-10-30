@@ -55,13 +55,20 @@ fixtures remain qualified; natural generation was not established. Readiness CI
 `40993149329` and post-merge CI `40994432598` passed all four jobs on first
 attempt. Main's tree matched the reviewed tree; the branch was preserved.
 
-Checkpoint 5, fictional political threats (second half of F0.9), is implemented
-for review on `codex/dynasty-political-threats` from that main. See
-`QA-POLITICAL-THREATS.md` for the concrete claim/grievance trigger, local opportunity,
-paid counterplay, dated reports and provisional outcome rules. Each candidate
-still needs exact-head CI and separate independent acceptance before merge.
-F3–F6 and human/design gates remain scheduled. No deployment, formal approval
-or settings changes are authorized.
+Checkpoint 5, fictional political threats, merged through PR #8 into verified
+main `4ff2c857ab0addeadf8099f56c3c786a55f3cfe4`. Independent acceptance covered
+`86594c99c31c1c4aa708e514072cb7d0c14d16c4`, tree
+`b46088b47ba09c0d9bc9156550dbcf7e00e1fa8c`: 614 model checks, 90 syntax checks,
+18 browser suites / 190 journeys, 571 additional save checks and four independent
+desktop/mobile UI runs. Exact-head CI `41003115793`, readiness `41005514389`
+and post-merge `41006412980` passed. The merged tree matched the reviewed tree.
+F0.9's technical implementation is accepted; human balance remains open.
+
+Checkpoint 6a implements unassigned adult initiative on
+`codex/dynasty-adult-initiative` from that verified main. Its bounded scope is
+F3.1 and adult portions of F3.4/F3.5. `QA-ADULT-INITIATIVE.md` records the contract.
+Exact-head CI and independent acceptance remain required before merge. F3.2,
+F3.3, broader reputation and F4–F6 are not bundled in this checkpoint.
 
 ## Sequence and review gates
 
@@ -179,14 +186,76 @@ danger requirement, then reviewed with concrete playable evidence.
   Re-run impacted checks after fixes; do not apply earlier broad-suite results to
   changed runtime code. No remote CI is claimed without an actual remote run.
 
-The current runtime action is checkpoint 5 political threats. Common infrastructure, all four roles and signalled illness are merged and independently accepted. F0.9 remains incomplete until political threats also pass their gates; household initiative is the next separate checkpoint. The `bb3b99f` review and subsequent four-defect re-review were closed before PR #2 merged.
+The current runtime action is checkpoint 6a, unassigned adult initiative. Common
+infrastructure, all four roles, illness and political threats are merged and
+independently accepted. The next increment after 6a review is appointed-role and
+age-appropriate child initiative, followed by the landless sequence above.
 This plan keeps all later roadmap work scheduled; it does not replace execution
 or authorize crossing the explicitly pending human/design/review gates.
 
 
-30 October 2026 checkpoint-5 review update: PR #8's initial `d934ed8` candidate
+Historical 30 October 2026 checkpoint-5 review update (closed by the accepted replacement above): PR #8's initial `d934ed8` candidate
 failed independent acceptance on selection after an unreceived remote death.
 The bounded replacement separates received selection from actual command
 authority, with paired desktop/mobile reload and negative command regressions.
 It remains unmerged pending fresh exact-head CI and independent review. See the
 replacement contract in `QA-POLITICAL-THREATS.md`; no later phase is bundled here.
+
+Checkpoint 6a review update: `75b5b96` was blocked by a reproduced succession AP
+handoff defect. Its other 666 model / 97 syntax / 200 browser checks and 682
+independent save validations passed; these do not override that blocker. The
+replacement unifies remaining-time caps across role and succession handoffs and
+requires full configured checks plus independent re-review before merge. Paid
+study and the defect were reproduced from fresh play; travel remains a declared
+controlled fixture, not an earned-resource or human pacing claim.
+
+The intermediate `7cd9fd4` replacement was withdrawn for an adjacent confirmed
+model-only command-handoff conflict: pending/holding governors must not receive
+a second live army responsibility. The final replacement includes that eligibility
+guard and separate regressions; independent acceptance is still pending.
+
+Checkpoint 6a cumulative-time review update: independent re-review rejected
+`5d597b4` despite its passing configured checks. Governor duty followed by study
+could regenerate AP at recruitment, reappointment or succession. The current
+replacement records cumulative annual expenditure through actor handoffs and
+keeps personal activity's four-action cap distinct from the shared annual limit.
+See `QA-ADULT-INITIATIVE.md` for migration, private knowledge, conservation and
+fixture contracts. Forty model cases plus four visible desktop/mobile journeys
+extend the preserved regressions. Publication is authorized, but merge stays
+blocked until the frozen replacement passes exact-head CI and independent review.
+Later appointed-role/child initiative and the remaining roadmap gates are unchanged.
+
+Checkpoint 6a import-integrity update: `ef0bae5` closed both natural time exploits
+but remains rejected for deliberately corrupted ledger pool references and
+private-ledger contamination of received knowledge. The next replacement adds
+strict actor/baseline validation and private-field rejection, preserving valid
+old saves and causal reports. The new 38-case model matrix and two visible import
+journeys distinguish corrupted fixtures from natural play. PR #9 remains draft
+pending exact-head CI and independent re-review. Its description update is not
+retried because the earlier write error could not be classified; committed QA
+and the exact candidate handoff carry current evidence. Later roadmap scope and
+human acceptance gates remain unchanged.
+
+Checkpoint 6a terminal-lifecycle update: independent review rejected `3539ad6` for
+governor exile leaving contradictory live authority and an unloadable autosave.
+The declared resentment-80 threshold is separate from the ordinary exile/autosave
+failure. The next replacement ends unavailable responsibilities immediately on
+exile, revolt and every commander death; it preserves physical positions, spent
+time, existing financial settlement and delayed report/reserve semantics. A
+62-case model lifecycle matrix and two desktop/mobile exile journeys cover this
+without weakening import validation or prior assertions. PR #9 remains draft for
+full exact-head checks and independent review. The earlier description-write
+failure remains unclassified and is not retried. Later roadmap and human gates
+remain unchanged.
+
+Checkpoint 6a reconciliation update: `7263088` fixed terminal authority/autosave
+cleanup but independent review found paid pardon never reopened ended adult
+activity. The replacement restores existing progress with conserved personal,
+rebel and shared time; office settlements stay paused. An explicit paid Resume
+supports valid older reconciled-ended records without load-time mutation. The
+28-case model matrix and desktop/mobile paid-pardon, earned study and reload
+journeys extend all prior assertions. The browser trace reaches Year 3 using real
+reinforcement; rebellion thresholds and old-build compatibility copies are
+qualified fixtures. PR #9 remains draft pending full exact-head CI and independent
+re-review. The metadata-write failure is not retried; later phases and human gates
+are unchanged.

@@ -41,3 +41,16 @@ import './tests/illness-integration.test.mjs';
 
 import './tests/political-threat-model.test.mjs';
 import './tests/political-threat-integration.test.mjs';
+
+import './tests/initiatives-model.test.mjs';
+import './tests/initiatives-integration.test.mjs';
+import './tests/initiatives-lifecycle.test.mjs';
+
+import './tests/initiative-succession-time.test.mjs';
+
+import './tests/cumulative-action-time.test.mjs';
+import './tests/action-time-import.test.mjs';
+
+import './tests/terminal-responsibility.test.mjs';
+
+import './tests/initiative-reconciliation.test.mjs';

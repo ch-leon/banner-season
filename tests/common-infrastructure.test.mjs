@@ -1,3 +1,4 @@
+import {checkpointRoleTime} from '../dist/action-time.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../dist/engine.mjs';
@@ -109,7 +110,8 @@ test('malformed non-map pending reports reject atomically before delivery and ca
 test('valid stale army reports, nullable office changes and atomic entity creation remain importable',()=>{
  const s=fixture();E.startKnowledge(s);const army=s.armies.find(a=>a.leaderId==='ren');
  E.observe(s,()=>{army.hp=84;},{source:'ren',location:{x:9,y:2}});
- E.observe(s,()=>{s.armies=s.armies.filter(a=>a.id!==army.id);},{remote:false});
+ // Declared entity-removal fixture performs the same private time settlement as real terminal cleanup.
+ E.observe(s,()=>{checkpointRoleTime(s,E.person(s,'ren'));s.armies=s.armies.filter(a=>a.id!==army.id);},{remote:false});
  // The older strength report must neither recreate the removed army nor reject
  // a valid save merely because its target has since ceased to exist.
  let loaded=E.migrate(s);loaded.year++;E.deliverReports(loaded);assert.ok(!E.knowledgeView(loaded).armies.some(a=>a.id===army.id));assert.doesNotThrow(()=>E.migrate(loaded));
