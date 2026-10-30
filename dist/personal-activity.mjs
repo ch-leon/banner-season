@@ -7,5 +7,15 @@ export function freePersonalActor(s,p){
 export function mentorEligible(s,p){return freePersonalActor(s,p)&&p.age>=35&&p.role==='Mentor';}
 export function pupilEligible(s,p){return freePersonalActor(s,p)&&p.age>=6&&p.age<18&&p.role==='Child';}
 export function adultInitiativeEligible(s,p){return freePersonalActor(s,p)&&p.age>=18&&['Child','Commander'].includes(p.role);}
-export function activeTutor(s,id){return s.people.find(p=>p.initiative?.tutoring?.status==='active'&&p.initiative.tutoring.pupilId===id);}
-export function personalActivityEligible(s,p){return adultInitiativeEligible(s,p)||mentorEligible(s,p)||pupilEligible(s,p)&&Boolean(activeTutor(s,p.id)||s.mentoringNotices?.[p.id]);}
+// Cleanup can follow an assigned link after an age/role transition has made
+// execution ineligible. Already closing intentions never claim a newer pair.
+export function assignedTutor(s,id){return s.people.find(p=>!s.mentoringNotices?.[p.id]&&p.initiative?.tutoring?.status==='active'&&p.initiative.tutoring.pupilId===id);}
+export function hasTutoringAuthority(s,mentor){
+  const pupil=s.people.find(p=>p.id===mentor?.initiative?.tutoring?.pupilId);
+  return Boolean(mentorEligible(s,mentor)&&pupilEligible(s,pupil)&&mentor.initiative?.status==='active'&&mentor.initiative.tutoring?.status==='active'&&pupil.initiative?.status==='active'&&!s.mentoringNotices?.[mentor.id]&&!s.mentoringNotices?.[pupil.id]);
+}
+export function activeTutor(s,id){return s.people.find(p=>p.initiative?.tutoring?.pupilId===id&&hasTutoringAuthority(s,p));}
+export function personalActivityEligible(s,p){return adultInitiativeEligible(s,p)||mentorEligible(s,p)||pupilEligible(s,p)&&Boolean(activeTutor(s,p.id));}
+// A retained account owns time/reserves while its recipient awaits notice. It
+// confers no permission to resume a minor's lessons after a terminal handoff.
+export function personalAccountRetained(s,p){return personalActivityEligible(s,p)||pupilEligible(s,p)&&Boolean(s.mentoringNotices?.[p.id]);}

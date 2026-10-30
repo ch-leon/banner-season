@@ -8,7 +8,7 @@ import {personLocation,remotePerson,observe,beginObservation,endObservation,obse
 import {activeIllness} from './illness.mjs';
 
 const living=p=>p&&!['Deceased','Rebel','Exiled'].includes(p.role)&&!p.exiled;
-import {adultInitiativeEligible,personalActivityEligible,mentorEligible,pupilEligible,activeTutor} from './personal-activity.mjs';
+import {adultInitiativeEligible,personalActivityEligible,personalAccountRetained,mentorEligible,pupilEligible,activeTutor,assignedTutor,hasTutoringAuthority} from './personal-activity.mjs';
 export {adultInitiativeEligible} from './personal-activity.mjs';
 function remainingPersonalTime(s,p){return Math.min(p.initiative?.actor.year===s.year?p.initiative.actor.ap:4,remainingPersonalActions(s,p));}
 /** A real local course may be the first action after interrupted annual work. */
@@ -49,7 +49,7 @@ export function initializeAdultInitiatives(s){
 export function refreshAdultInitiatives(s){
   for(const p of s.people)if(p.initiative&&p.initiative.status!=='ended'){
     const t=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});try{
-      if(p.initiative.actor.year<s.year){checkpointRoleTime(s,p);resetInitiativeYear(p.initiative,s.year);p.initiative.actor.ap=remainingPersonalTime(s,p);if(personalActivityEligible(s,p))bindRoleTime(s,p,'personal',p.id,p.initiative.actor);}
+      if(p.initiative.actor.year<s.year){checkpointRoleTime(s,p);resetInitiativeYear(p.initiative,s.year);p.initiative.actor.ap=remainingPersonalTime(s,p);if(personalAccountRetained(s,p))bindRoleTime(s,p,'personal',p.id,p.initiative.actor);}
     }finally{endObservation(s,t,'Annual personal activity time account.');}
   }
   initializeAdultInitiatives(s);
@@ -91,7 +91,7 @@ function endPersonalPair(s,p){
   // An explicit new duty or terminal transition settles this person's own old
   // intention once, even if the earlier notice has not yet reached them.
   receiveMentoringNotice(s,p);
-  const mentor=p?.initiative?.tutoring?.status==='active'?p:activeTutor(s,p?.id);
+  const mentor=p?.initiative?.tutoring?.status==='active'?p:assignedTutor(s,p?.id);
   if(!mentor||s.mentoringNotices?.[mentor.id])return;
   const pupil=person(s,mentor.initiative.tutoring.pupilId);
   if(!pupil)return;
@@ -139,8 +139,8 @@ function validateMentoringNotices(s){
     if(!recipient||!mentor||!pupil||!source||mentor===pupil||id===n.sourceId||![n.mentorId,n.pupilId].includes(id)||![n.mentorId,n.pupilId].includes(n.sourceId)||!Number.isInteger(n.eventYear)||n.eventYear<1||n.eventYear>s.year||!Number.isInteger(n.arrivalYear)||n.arrivalYear<n.eventYear+1||n.arrivalYear>n.eventYear+2)fail();
     if(!living(recipient)||recipient.id===s.ruler||recipient.initiative?.status!=='active'||!source.initiative)fail();
     if(id===n.mentorId){
-      if(!mentorEligible(s,mentor)||mentor.initiative.tutoring?.status!=='active'||mentor.initiative.tutoring.pupilId!==n.pupilId||pupilEligible(s,pupil)&&pupil.initiative.status==='active')fail();
-    }else if(!pupilEligible(s,pupil)||!mentor.initiative.tutoring||activeTutor(s,id))fail();
+      if(!mentorEligible(s,mentor)||mentor.initiative.tutoring?.status!=='active'||mentor.initiative.tutoring.pupilId!==n.pupilId||pupilEligible(s,pupil)&&pupil.initiative.status==='active'&&!activeTutor(s,pupil.id)&&!s.mentoringNotices?.[pupil.id])fail();
+    }else if(!pupilEligible(s,pupil)||!mentor.initiative.tutoring||activeTutor(s,id)||mentor.initiative.tutoring.status==='active'&&mentor.initiative.tutoring.pupilId===id)fail();
   }
 }
 /** Paid reconciliation or explicit recovery reopens the same record, never a new allowance.
@@ -167,12 +167,12 @@ export function validateAdultInitiatives(s,{knowledgeProjection=false}={}){
   for(const p of s.people){
     const r=p.initiative;
     if(!validInitiative(r,s.year,{mapSize:s.mapSize,peopleIds:s.people.map(p=>p.id),townIds:s.cities.map(c=>c.id),personId:p.id}))throw Error('Saved adult activity is invalid.');
-    if(!knowledgeProjection&&r?.tutoring?.status==='active'){
+    if(!knowledgeProjection&&r?.tutoring?.status==='active'&&!s.mentoringNotices?.[p.id]){
       const pupil=person(s,r.tutoring.pupilId);
-      if(!mentorEligible(s,p)||(!s.mentoringNotices?.[p.id]&&(!pupilEligible(s,pupil)||pupil.initiative?.status!=='active'))||r.status!=='active'||pupils.has(pupil.id))throw Error('Saved mentoring authority is invalid.');
+      if(!hasTutoringAuthority(s,p)||pupils.has(pupil.id))throw Error('Saved mentoring authority is invalid.');
       pupils.add(pupil.id);
     }
-    if(!knowledgeProjection&&r&&((!living(p)||p.id===s.ruler)&&r.status!=='ended'||r.status==='active'&&!personalActivityEligible(s,p)))throw Error('Saved adult activity authority is invalid.');
+    if(!knowledgeProjection&&r&&((!living(p)||p.id===s.ruler)&&r.status!=='ended'||r.status==='active'&&!personalAccountRetained(s,p)))throw Error('Saved adult activity authority is invalid.');
   }
 }
 function actionInfo(s,p,action){

@@ -79,7 +79,9 @@ verified main. `QA-MENTORING.md` defines the bounded mentor portion of F3.2 and
 age-appropriate F3.3, with earned-skill/bond consequences from F3.4. Technical
 independent acceptance remains required: PR #10's first candidate was rejected
 for separated-pupil cleanup leaking evidence, and its replacement uses per-person
-settlement and private dated termination notices (`QA-MENTORING.md`).
+settlement and private dated termination notices. The first cleanup replacement
+then failed minor-pardon acceptance; its successor separates executable authority
+from stale intentions and retained accounts (`QA-MENTORING.md`).
 Governor/diplomat role extensions and
 remaining reputation stay in 6b.2; F4–F6 and human gates remain separate.
 

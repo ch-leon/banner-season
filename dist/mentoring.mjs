@@ -1,7 +1,7 @@
 // Supervised childhood uses the same personal actor and annual action account
 // as later adult initiative. No second time pool or remote court authority.
 import {person,distance,clamp,note,canPlay} from './core.mjs';
-import {mentorEligible,pupilEligible} from './personal-activity.mjs';
+import {mentorEligible,pupilEligible,activeTutor,hasTutoringAuthority} from './personal-activity.mjs';
 import {startPersonalActivity,stopAdultInitiative,deliverMentoringNotices,receiveMentoringNotice} from './adult-initiative.mjs';
 import {applyInitiativeAction,grantInitiativeFunds} from './initiatives.mjs';
 import {personLocation,remotePerson,observe,beginObservation,endObservation,observeCharacterKnowledge,characterKnowledgeView} from './knowledge.mjs';
@@ -13,7 +13,7 @@ const active=p=>pair(p)?.status==='active';
 const position=p=>p&&Number.isInteger(p.x)&&Number.isInteger(p.y);
 const together=(a,b)=>position(a)&&position(b)&&distance(a,b)===0;
 const friendlyTown=(towns,at)=>(towns||[]).find(t=>t.owner==='you'&&position(t)&&distance(t,at)<=1);
-const otherMentor=(s,pupilId,mentorId)=>s.people.find(p=>p.id!==mentorId&&active(p)&&pair(p).pupilId===pupilId);
+const otherMentor=(s,pupilId,mentorId)=>s.people.find(p=>p.id!==mentorId&&pair(p)?.pupilId===pupilId&&hasTutoringAuthority(s,p));
 const well=p=>p&&!p.injury&&!activeIllness(p);
 
 /** Read-only. UI callers pass their received projection, never the world. */
@@ -31,13 +31,13 @@ export function mentoringInfo(s,mentorId,pupilId,{priority='lessons',budget=10}=
   if(s.court<1)return deny('Requires 1 court decision.');
   if(!Number.isFinite(s.gold)||s.gold<budget)return deny(`Requires ${budget} actual gold and 1 court decision.`);
   if((pupil.initiative?.funds||0)+budget>40)return deny('A child may hold at most 40 unspent lesson gold.');
-  if(active(mentor)&&pair(mentor).pupilId===pupil.id&&pair(mentor).priority===priority&&budget===0)return deny('This arrangement is already active; revising it must change the priority or reserve funds.');
+  if(activeTutor(s,pupil.id)?.id===mentor.id&&pair(mentor).priority===priority&&budget===0)return deny('This arrangement is already active; revising it must change the priority or reserve funds.');
   return {allowed:true,cost,reason:`1 court decision; ${budget} gold reserved for ${pupil.name}. Lessons use 2 personal AP each and 5 reserved gold, or free practice when unfunded. Local visits use 1 AP each. No new annual time.`};
 }
 
 function install(s,mentorId,pupilId,priority,budget){
   const mentor=person(s,mentorId),pupil=person(s,pupilId);
-  const existing=pair(mentor),samePair=existing?.status==='active'&&existing.pupilId===pupilId;
+  const existing=pair(mentor),samePair=activeTutor(s,pupilId)?.id===mentorId;
   if(existing?.status==='active'&&!samePair)stopAdultInitiative(s,mentor);
   receiveMentoringNotice(s,mentor);receiveMentoringNotice(s,pupil);
   startPersonalActivity(s,mentor);startPersonalActivity(s,pupil);
@@ -142,7 +142,7 @@ export function mentoringStep(s){
       if(!action)continue;
       if(action.kind==='wait'){wait(mentor.initiative,s.year,action.reason);continue;}
       const at=personLocation(s,mentor.id),childAt=pupil&&personLocation(s,pupil.id);
-      if(s.mentoringNotices?.[mentor.id]||s.mentoringNotices?.[pupil?.id]||!pupilEligible(s,pupil)||!together(at,childAt)||!friendlyTown(s.cities,at)||!well(mentor)||!well(pupil)){
+      if(!hasTutoringAuthority(s,mentor)||!together(at,childAt)||!friendlyTown(s.cities,at)||!well(mentor)||!well(pupil)){
         wait(mentor.initiative,s.year,'The attempted supervised activity could not take place; no pupil time, money or reward was spent.');continue;
       }
       const result=applyMentoringPair(mentor.initiative,pupil.initiative,action,s.year);

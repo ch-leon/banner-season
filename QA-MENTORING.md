@@ -71,11 +71,13 @@ ledger is a received fact. A failed lesson report uses the mentor's own account,
 unavailable pupil's actual private narrative. No load, view or migration creates
 lessons, actors, rewards, current remote facts or a fresh resource allowance.
 
-Current authority validation enforces valid age/role and unique active pairing;
+Current authority validation enforces valid age/role and unique executable pairing;
 schema validation also checks historical ended pairs without demanding current
 childhood. A pending private closure explicitly distinguishes an unaware
-survivor's intention from execution authority. No active tutor may coexist with
-a pupil-targeted closure. Notices have known distinct participants, an initiating
+survivor's intention from execution authority. No executable tutor may coexist with
+a pupil-targeted closure. A prior mentor's dated intention may remain active while
+its termination is pending; it cannot authorize restoration, claim a new pairing
+or block cleanup of a newer assignment. Notices have known distinct participants, an initiating
 participant, an event year and the existing one/two-year ordinary courier delay.
 They contain no positions, history, money or pupil facts. An explicit recipient
 role change settles their own account and consumes the notice before new duty;
@@ -194,7 +196,7 @@ comparisons omit internal causal sequence counters (ordinary eyewitness refresh
 changes these) while comparing received gameplay facts; browser comparisons
 retain visible evidence labels, controls, reports and downloaded prose.
 
-Replacement local verification: **973 models passed, zero failures/skips; 110
+First cleanup replacement `b94e59c` local verification (historical): **973 models passed, zero failures/skips; 110
 module syntax checks; clean changed-line whitespace; all 20 browser suites / 227
 journeys passed without retries**. The 32 new cleanup models supplement the
 original 78 mentoring checks. The final full model run follows the additional
@@ -212,3 +214,79 @@ Exact-head CI and the frozen commit/tree are reported in the handoff; independen
 verification remains required. The accepted main hosting copy is isolated and
 contains none of this unmerged replacement.
 No independent acceptance, human balance or physical iPhone test is claimed here.
+
+
+## Independent review remediation — minor pardon authority
+
+Independent review rejected `b94e59cd4b592779e141400a790b6c80cb376826`:
+Aki naturally ages from 16 to 17, rebels while Hana's termination notice is
+pending, and receives a paid pardon. The previous `activeTutor` lookup interpreted
+Hana's stale intention as actual authority and resumed the minor's activity,
+creating an invalid autosave. The original evidence leak is closed in both
+participant directions. Review otherwise passed 973 models, 110 syntax checks,
+20 suites / 227 journeys and [CI 41063479332](https://github.com/ch-leon/banner-season/actions/runs/41063479332),
+plus a 480-save / 48-case cleanup matrix and prior 1,565 save checks / 16 UI runs.
+
+The replacement separates three meanings explicitly:
+
+- **Executable pair:** both participants have eligible current roles, active
+  accounts and no pending closure. Only this relationship authorizes lessons or
+  a minor's activity restoration, and only these pairs compete for a pupil.
+- **Unclosed assignment:** cleanup follows the non-pending assignment even after
+  age/role change makes execution ineligible. An older pending intention cannot
+  intercept cleanup of a newer pairing.
+- **Retained account:** an unaware pupil can retain their reserved funds and annual
+  ledger binding while awaiting notice. This does not authorize lessons or Resume.
+
+Paid pardon restores a minor's same account as **paused**, without restoring the
+old pair, refreshing money/time, losing history or changing lifelong rewards.
+Natural adulthood makes ordinary independent Resume available under its existing
+local-presence/court-cost rules. An adult pardoned after receipt can resume their
+independent activity with the existing shared-time ceiling. Unaware mentors still
+make bounded attempted/wait decisions from personal evidence until receipt.
+
+Notice validation allows the former pupil to have a distinct newer executable
+pair, or their own valid pending closure after that newer mentor is lost. It
+continues rejecting forged cancellation of current authority, unrelated source
+records, mutual same-pair closures and private-field contamination. Reports and
+private notices are neither reconstructed nor delivered by migration.
+
+`tests/mentoring-pardon-fixtures.mjs` provides the portable public-action
+reproduction. Its separation and resentment/warning/RNG inputs are controlled;
+no age, money, AP, lifecycle status or ledger is injected. End year naturally
+ages Aki, and an actual ruler move plus the ordinary scheduler witnesses the
+rebel before the paid pardon is enabled. Six new desktop/mobile journeys at
+4/8/12 annual actions assert the normal 20-gold / one-court cost, autosave/reload,
+no minor authority or rewards, repeated rejection, natural adulthood and receipt.
+All previous 15 browser journeys remain intact.
+
+`tests/mentoring-authority.test.mjs` adds 20 cases, including newer-assignment
+cleanup, consecutive remote losses, retained annual accounting and forged mutual
+closures. Its extra mentor/age/return/extra-court/injury transitions are explicitly
+constructed boundary fixtures, separate from the natural-aging pardon journey.
+An initial second-mentor setup placed the mentor at the ruler's actual tile rather
+than with the returned pupil; it now walks the ruler back through public movement
+before appointment. An initial Yui age assertion was off by one; it now checks the
+actual starting age plus one. These corrected setup assumptions without changing
+runtime or weakening conservation/reload assertions.
+
+The first browser reproduction run loaded the pre-fix modules and reproduced all
+six disabled-Continue failures after the normal charge. The fresh-context run
+passed all 21 journeys with zero page errors. Monitoring was interrupted by
+`Failed to create unified exec process: exec-server transport disconnected`;
+a subsequent supported environment-status read reported running/connected and
+the executor recovered. Source files were verified intact, and complete passing
+browser JSON/logs were recovered. No push or external mutation was attempted
+during the interruption. A focused read-only audit separately passed all 52
+cleanup/authority cases; it does not substitute for parent-managed acceptance.
+
+At candidate freeze, the complete local model suite passed **993 checks**, with
+zero failures/skips; all **112 module syntax checks** and whitespace passed.
+The focused mentoring browser run passed **21 journeys** with no page errors,
+and the additional focused implementation audit passed 52 model cases.
+The full configured 20-suite browser sweep and exact-head CI continue on the
+unchanged frozen source; their terminal outcomes and exact replacement identity
+are recorded in the handoff. The initial fixture/setup and transport failures
+above remain disclosed; no existing substantive assertion was removed. Accepted-main hosting remains paused awaiting the owner's specific
+permission for a temporary Site-scoped source credential; no credential or
+publication operation has been attempted and this candidate must not be deployed.

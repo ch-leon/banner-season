@@ -683,3 +683,13 @@ The first 6b.1 candidate `ea76f3f` failed independent review for separated-pupil
 cleanup disclosure. `QA-MENTORING.md` records the corrected causal contract,
 constructed-fixture qualification and replacement tests. PR #10 remains draft;
 replacement exact-head CI and independent acceptance are required before merge.
+
+
+The first cleanup replacement `b94e59c` closed that leak but failed independent
+acceptance for a pardoned 17-year-old resuming through stale mentor intention.
+The replacement explicitly separates executable tutoring, unclosed assignment
+cleanup and retained personal accounts. A pardoned minor remains paused; new
+assignments and natural adulthood preserve history and cumulative time without
+reviving old authority. `tests/mentoring-authority.test.mjs` and the six added
+4/8/12 desktop/mobile journeys cover these transitions. Independent acceptance
+of the new exact head remains required; prior green CI is not reused as approval.
