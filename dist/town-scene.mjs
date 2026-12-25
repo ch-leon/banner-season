@@ -28,7 +28,7 @@ export function createTownScene(host,{reducedMotion=false,onCoin=()=>{},onLayout
   const lane=new THREE.Mesh(new THREE.BoxGeometry(HALF*2+.34,.3,HALF*2+.34),new THREE.MeshStandardMaterial({color:0xcbb98c,roughness:1}));
   lane.position.y=-.2;lane.receiveShadow=true;scene.add(lane);
   const land=new THREE.Group(),buildings=new THREE.Group(),people=new THREE.Group(),marks=new THREE.Group();scene.add(land,buildings,people,marks);
-  const placed=new Map(),drops=[],villagers=[];
+  const placed=new Map(),drops=[],villagers=[],hops=new Map();
   const markGeometry=new THREE.PlaneGeometry(.94,.94).rotateX(-Math.PI/2);
   const markMaterials={good:0x6fae52,ok:0xd9b84e,selected:0xffffff}, materials={};
   for(const [name,color]of Object.entries(markMaterials))materials[name]=new THREE.MeshBasicMaterial({color,transparent:true,opacity:name==='selected'?.8:.55,depthWrite:false});
@@ -66,7 +66,11 @@ export function createTownScene(host,{reducedMotion=false,onCoin=()=>{},onLayout
     for(const b of list){
       const id=`${b.tile}|${b.kind}`;if(placed.has(id))continue;
       const model=makeBuilding(b.kind);model.position.copy(centre(b.tile));model.scale.setScalar(1.02);buildings.add(model);placed.set(id,model);
-      if(animate&&!reducedMotion)drops.push({model,start:performance.now()});
+      if(animate&&!reducedMotion){
+        drops.push({model,start:performance.now()});
+        // The ground shakes as it lands.
+        const [x,y]=parse(b.tile);for(const [other,neighbour]of placed){const [ox,oy]=parse(other.split('|')[0]);if(neighbour!==model&&Math.max(Math.abs(ox-x),Math.abs(oy-y))===1)hop(neighbour,{delay:230});}
+      }
     }
     earners=list.filter(b=>b.gold>0);
     // Two people to a house, and always a couple about the hall.
@@ -105,7 +109,23 @@ export function createTownScene(host,{reducedMotion=false,onCoin=()=>{},onLayout
       model.position.y=t<.55?1.4*(1-(t/.55)**2):0;model.scale.set(1.02+squash,1.02-squash,1.02+squash);
       if(t>=1){model.scale.setScalar(1.02);drops.splice(i,1);}
     }
+    for(const [model,hop]of hops){
+      const t=(now-hop.start)/380;if(t<0)continue;
+      if(t>=1||!model.parent){model.position.y=0;model.scale.setScalar(hop.rest);hops.delete(model);continue;}
+      const squash=Math.sin(t*Math.PI*3)*.13*(1-t);model.position.y=Math.sin(t*Math.PI)*hop.height;model.scale.set(hop.rest*(1+squash),hop.rest*(1-squash),hop.rest*(1+squash));
+    }
     if(ghost)ghost.position.y=reducedMotion?0:.05+Math.sin(now*.005)*.035;
+  }
+  function hop(model,{delay=0,height=.12}={}){
+    if(reducedMotion||!model||drops.some(d=>d.model===model))return;
+    hops.set(model,{start:performance.now()+delay,height,rest:hops.get(model)?.rest??model.scale.x});
+  }
+  const buildingAt=tile=>[...placed].find(([id])=>id.startsWith(`${tile}|`))?.[1];
+  /** One building answers a tap. */
+  const tap=tile=>hop(buildingAt(tile));
+  /** A wave runs out from the hall, for a new level. */
+  function cheer(){
+    for(const [id,model]of placed){const [x,y]=parse(id.split('|')[0]);hop(model,{delay:320+Math.hypot(x-HALL.x,y-HALL.y)*130,height:.42});}
   }
   /** Marks free tiles by what they are worth, and previews one building. */
   function setMarks(list,preview=null){
@@ -146,7 +166,7 @@ export function createTownScene(host,{reducedMotion=false,onCoin=()=>{},onLayout
   function dispose(){
     if(disposed)return;disposed=true;cancelAnimationFrame(handle);observer.disconnect();document.removeEventListener('visibilitychange',visible);canvas.removeEventListener('webglcontextlost',lost);
     marks.clear();markGeometry.dispose();for(const m of Object.values(materials))m.dispose();
-    disposeModels(scene);sun.shadow.map?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();placed.clear();villagers.length=0;
+    disposeModels(scene);sun.shadow.map?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();placed.clear();hops.clear();villagers.length=0;
   }
-  return {setLand,setBuildings,setMarks,tileBox,portraits,dispose,getDiagnostics:()=>({buildings:placed.size,villagers:villagers.length,failed,disposed})};
+  return {tap,cheer,setLand,setBuildings,setMarks,tileBox,portraits,dispose,getDiagnostics:()=>({buildings:placed.size,villagers:villagers.length,failed,disposed})};
 }
