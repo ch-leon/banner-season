@@ -18,7 +18,7 @@ export function guideStep(s){
   if(!built){
     const home=s.cities.filter(c=>c.owner==='you').sort((a,b)=>Number(b.id==='willow-home')-Number(a.id==='willow-home'))[0];
     if(home){const info=projectInfo(s,home.id,'market');return {id:'market',number:2,total,title:'Build a Market Hall',
-      detail:info.allowed?`Open ${home.name} and order a Market Hall. It earns 4 gold every year.`:`${info.reason} End the year, then order it in ${home.name}.`,target:at(home),city:home.id};}
+      detail:info.allowed?`Enter ${home.name} and place a Market Hall. It earns 4 gold every year, and more beside houses.`:`${info.reason} End the year, then place it in ${home.name}.`,target:at(home),city:home.id};}
   }
   if(!visited){
     const army=s.armies.find(a=>a.id===s.selectedArmy)||s.armies[0];
