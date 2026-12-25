@@ -537,26 +537,7 @@ summary:hover { color: #284f3c; }
 .realm-season-strip small { display:block; font-size:12px; color:#7b846d; margin-top:2px; line-height:1.5; }
 .realm-season-strip button { flex-shrink:0; padding:8px 10px; font-size:12px; background:#f7f7ed; }
 .realm-season-strip .story-link { border-color:#c9b17f; color:#927846; background:#f7efdb; }
-.realm-outlook { padding:4px 0 17px; border-bottom:1px solid var(--line); margin-bottom:21px; }
-.realm-weather-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-.realm-weather { border:1px solid #d5dccc; border-radius:8px; padding:12px 10px; background:#eff1e7; min-width:0; }
-.realm-weather > small { display:block; font-size:12px; letter-spacing:.8px; line-height:1.6; color:#7b8672; }
-.realm-weather > div { display:flex; align-items:center; gap:7px; margin-top:10px; }
-.realm-weather h3 { font:19px/1.2 Georgia,serif; margin:0; }
-.realm-weather > div > span { font:24px Georgia,serif; color:#859778; }
-.realm-weather p { font-size:12px; line-height:1.65; margin:9px 0 0; color:#6e7c64; }
-.realm-weather.is-forecast { background:#f5eedb; border-color:#ccba8d; }
-.realm-weather.is-forecast > div > span { color:#a68b51; }
-.realm-weather.is-forecast > small { color:#927c4c; }
-.realm-weather-winter.is-forecast { background:#e8eeeb; border-color:#b2c5c0; }
-.realm-weather-winter.is-forecast > div > span { color:#6b958f; }
-.realm-weather-drought.is-forecast { background:#f5e9d9; border-color:#c8a675; }
-.realm-weather-harvest.is-forecast { background:#f0efd9; border-color:#b9bb82; }
-.realm-timing { font-size:12px; line-height:1.65; color:#7a846f; margin:10px 0 14px; }
 .realm-applied-edict { padding:10px 12px; border-left:2px solid #b3c5a6; background:#eff2e6; }
-.realm-edict-pending { padding:11px 13px; background:#e6edd9; border:1px solid #bfcea9; border-radius:7px; margin:10px 0; }
-.realm-edict-pending strong { font:16px Georgia,serif; }
-.realm-edict-pending p { font-size:12px; line-height:1.6; color:#718165; margin:5px 0 0; }
 .realm-edicts { display:grid; gap:7px; }
 .realm-edict { display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:start; gap:8px; padding:12px 10px; border:1px solid #d5dccb; border-radius:7px; background:#fafaf2; }
 .realm-edict.is-chosen { border-color:#9eb58e; background:#edf2e3; }
@@ -623,9 +604,7 @@ summary:hover { color: #284f3c; }
   .realm-season-strip { flex-wrap:wrap; gap:9px; padding:11px; }
   .realm-season-strip > div { flex-basis:calc(100% - 43px); }
   .realm-season-strip button { flex:1; }
-  .realm-weather > small { font-size:12px; }
-  .realm-weather p,.realm-edict p { font-size:12px; }
-  .realm-weather-grid { gap:10px; }
+  .realm-edict p { font-size:12px; }
   .realm-edict { grid-template-columns:26px minmax(0,1fr) auto; padding:13px; }
   .realm-edict button { font-size:12px; min-height:35px; }
   .story-panel { padding:20px 17px; }

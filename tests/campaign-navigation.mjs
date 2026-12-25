@@ -44,25 +44,33 @@ export async function openPanel(page,name){
   }
 }
 const panelActions={
-  household:['personDialog','chooseHeir','honor','succeed','birth','treeDialog','recruitDialog','recoverDialog'],
+  household:['personDialog','chooseHeir','honor','succeed','birth','treeDialog','recruitDialog','recoverDialog','appointmentDialog','governorDialog','explorationDialog','militaryCampaignDialog','reportsDialog'],
   realm:['cityDialog','openTown','enactEdict'],
   diplomacy:['diplomacyDialog'],
   chronicle:['exportSave','legacyImport','exportBackup','downloadChronicle','yearDialog','summaryDialog'],
   journal:['visit','planExpedition','resolveStory']
 };
-const armyActions=['armyDialog','scout','restArmy','reinforce','waitSchedule','appointmentDialog'];
+const armyActions=['armyDialog','scout','restArmy','reinforce','waitSchedule'];
 export async function armyOrders(page){
   await closeCampaignDialogs(page);
   if(await page.locator('#campaign-dock').getAttribute('data-sheet')==='tile')await page.locator('#close-sheet').click();
   if(await page.locator('#campaign-dock').getAttribute('data-sheet')!=='army')await page.locator('#open-army').click();
 }
+// Folded sections open the way a player opens them.
+export async function unfold(page,selector){
+  const folded=page.locator('details.fold:not([open])').filter({has:page.locator(selector)}).locator('> summary').filter({visible:true});
+  if(await folded.count())await folded.first().click();
+}
 export async function revealAction(page,name,selector){
   await resumeCampaign(page);
+  // An open panel covers the map sheet, so its own folded copy comes first.
+  if(await open(page,'#management-dialog')&&!await open(page,'#game-dialog')&&!await page.locator('#management-dialog').locator(selector).filter({visible:true}).count())await unfold(page,selector);
   if(await page.locator(selector).filter({visible:true}).count())return;
   if(armyActions.includes(name)){await armyOrders(page);return;}
   if(name==='cardsDialog'){await collection(page);return;}
   const panel=Object.entries(panelActions).find(([,actions])=>actions.includes(name))?.[0];
   if(panel)await openPanel(page,panel);
+  await unfold(page,selector);
 }
 // Build through the town screen: pick from the tray, take the best tile, confirm.
 export async function buildInTown(page,cityId,kind){

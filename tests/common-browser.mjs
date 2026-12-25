@@ -95,7 +95,7 @@ try{
   await reload();assert.equal((await known()).cities.find(c=>c.id===city.id).owner,'bandits');
   await advance();const event=(await state()).event;if(event)await action('resolveEvent',event.choices[0].id);
   await closeCampaignDialogs(page);await openPanel(page,'household');
-  await page.locator('summary').filter({hasText:'Extended household'}).click();await action('personDialog','aki');await action('chooseHeir','aki');await closeCampaignDialogs(page);await action('succeed');
+  await action('personDialog','aki');await action('chooseHeir','aki');await closeCampaignDialogs(page);await action('succeed');
   let inheritedAgain=await known();assert.equal(inheritedAgain.ruler,'aki');
   assert.equal(inheritedAgain.knowledge.memories.enemies.find(e=>e.id==='unknown-contact').hp,44);
   await closeCampaignDialogs(page);await openPanel(page,'household');await action('reportsDialog');
