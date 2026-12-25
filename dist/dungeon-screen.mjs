@@ -67,7 +67,7 @@ export function createDungeonScreen({getView,open:openDoor,take,leave,heal,descr
     if(!root.open)return;
     const view=getView();
     if(!view&&result){
-      if(result.driven)ending={title:'Driven out',text:`Your commander is wounded. You keep ${result.kept} gold. Rest near a town before the year ends.`,driven:true};
+      if(result.driven)ending={title:'Driven out',text:`Your commander is wounded. You keep ${result.kept} gold. They camp at the ruin, safe until the year turns.`,driven:true};
       else if(result.description)ending={title:result.name,text:`${result.description} You climb out with ${before.gold+(result.id==='hoard'?result.gold:0)} gold.`};
       else{close();return;}
       scene?.setChamber({doors:[],treasure:!result.driven});render();return;

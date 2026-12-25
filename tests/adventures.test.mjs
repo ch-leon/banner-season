@@ -74,7 +74,18 @@ test('rivals cannot strike a banner underground',()=>{
   const t=s.map.find(t=>E.distance(t,a)===1&&open(s,t)&&(t.x!==poi.x||t.y!==poi.y));
   s.enemies=[{id:'foe',faction:'bandits',name:'Raiders',x:t.x,y:t.y,hp:100,ap:8,troops:{spear:34,bow:33,horse:33},veteran:0}];
   for(let i=0;i<4;i++)E.npc(s);assert.equal(a.hp,100);
-  E.leaveDungeon(s);s.enemies[0].ap=8;for(let i=0;i<4;i++)E.npc(s);assert.ok(a.hp<100);
+});
+test('a banner that climbs out is safe at the ruin until the year turns, or until it moves',()=>{
+  const setup=()=>{
+    const {s,a,poi}=atRuin(core({graceYears:0}));E.enterDungeon(s,poi.id);a.hp=60;E.openDoor(s,0);if(s.expedition)E.leaveDungeon(s);assert.equal(poi.done,true);
+    const t=s.map.find(t=>E.distance(t,a)===1&&open(s,t)&&(t.x!==poi.x||t.y!==poi.y));
+    s.enemies=[{id:'foe',faction:'bandits',name:'Raiders',x:t.x,y:t.y,hp:100,ap:8,troops:{spear:34,bow:33,horse:33},veteran:0}];
+    return {s:E.migrate(s),hp:a.hp};
+  };
+  const strike=s=>{for(let i=0;i<4;i++){s.enemies[0].ap=8;E.npc(s);}};
+  const camped=setup();assert.equal(E.sheltered(camped.s,camped.s.armies[0]),true);strike(camped.s);assert.equal(camped.s.armies[0].hp,camped.hp);
+  const later=setup();later.s.year++;assert.equal(E.sheltered(later.s,later.s.armies[0]),false);strike(later.s);assert.ok(!later.s.armies.length||later.s.armies[0].hp<later.hp);
+  const moved=setup(),a=moved.s.armies[0];a.x+=1;assert.equal(E.sheltered(moved.s,a),false);
 });
 test('missions arrive from year 5, never more than two, on open ground, and expire',()=>{
   const kinds=new Set();

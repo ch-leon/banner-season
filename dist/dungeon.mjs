@@ -54,7 +54,7 @@ export function ensureDungeons(s,{validate=false}={}){
   });
   if(!validate)return;
   const ok=Array.isArray(s.relics)&&new Set(s.relics).size===s.relics.length&&s.relics.every(id=>RELICS.some(r=>r.id===id))
-    &&s.pois.filter(isRuin).every(({dungeon:d})=>d&&integer(d.tier,1,1000)&&integer(d.seed,1,4294967295)&&(d.opens===undefined||integer(d.opens,1,20000)));
+    &&s.pois.filter(isRuin).every(({dungeon:d})=>d&&integer(d.tier,1,1000)&&integer(d.seed,1,4294967295)&&(d.opens===undefined||integer(d.opens,1,20000))&&(d.camp===undefined||typeof d.camp?.armyId==='string'&&[d.camp.x,d.camp.y,d.camp.year].every(Number.isInteger)));
   const ex=running(s),d=ex?.dungeon;
   const fine=!ex||s.pois.some(p=>p.id===ex.poiId&&isRuin(p))&&s.armies.some(a=>a.id===ex.armyId)&&integer(ex.depth,0,DUNGEON.chambers)&&Number.isFinite(ex.loot)&&ex.loot>=0&&integer(d.seed,1,4294967295)&&integer(d.tier,1,1000)&&[d.treasure,d.healers].every(v=>v===undefined||typeof v==='boolean');
   if(!ok||!fine)throw new Error('Saved dungeon is invalid.');
@@ -170,7 +170,7 @@ export function openDoor(s,id){
   result.lost=Math.max(0,before-a.hp);leader.stress=clamp(leader.stress+4);
   if(result.driven){
     result.gold=0;result.kept=Math.floor(ex.loot*DUNGEON.keep);s.gold+=result.kept;leader.injury=Math.max(leader.injury||0,2);
-    note(s,`${leader.name} is driven out of ${poi.name}, wounded, with ${result.kept} gold. Rest near a town before the year ends.`,'expedition');
+    note(s,`${leader.name} is driven out of ${poi.name}, wounded, with ${result.kept} gold. Camped at the ruin, they are safe until the year turns.`,'expedition');
     finish(s,ex,poi);return result;
   }
   ex.loot+=door.gold;ex.depth++;
@@ -219,6 +219,7 @@ function finish(s,ex,poi){
   if(ex.depth>0||ex.party.some(id=>person(s,id)?.injury>=2)){
     const cleared=ex.depth>=DUNGEON.chambers;
     poi.done=true;poi.dungeon={tier:poi.dungeon.tier+(cleared?1:0),seed:nextSeed(ex.dungeon.seed),opens:s.year+(cleared?DUNGEON.clearedYears:DUNGEON.closedYears)};
+    const a=s.armies.find(a=>a.id===ex.armyId);if(a)poi.dungeon.camp={armyId:a.id,x:a.x,y:a.y,year:s.year};
     if(ex.depth>0)recordCardEvent(s,'expedition',{poiId:poi.id});
     if(ex.depth>=2)recordPersonalExpedition(s,{partyIds:[...ex.party],poiId:poi.id,depth:Math.min(4,ex.depth)});
   }
@@ -230,12 +231,14 @@ export function yearDungeons(s){
   for(const p of s.pois.filter(isRuin)){
     if(!p.done)continue;
     p.dungeon.opens??=s.year+2;if(p.dungeon.opens>s.year)continue;
-    p.done=false;delete p.dungeon.opens;note(s,`${p.name} is open again. ${GUARDIANS[guardianDoor(p.dungeon).troop]} waits below.`,'discovery');
+    p.done=false;delete p.dungeon.opens;delete p.dungeon.camp;note(s,`${p.name} is open again. ${GUARDIANS[guardianDoor(p.dungeon).troop]} waits below.`,'discovery');
   }
 }
 const relic=(s,id)=>isCore(s)&&Boolean(s.relics?.includes(id));
 export const relicStrike=s=>relic(s,'dawn-standard')?DUNGEON.strike:0;
 export const relicHealing=s=>relic(s,'moon-bell')?DUNGEON.healing:0;
 export const relicIncome=s=>relic(s,'harvest-idol')?DUNGEON.harvest:0;
-/** A banner below ground cannot be reached by rivals. */
-export const underground=(s,army)=>running(s)?.armyId===army.id;
+/** Rivals cannot reach a banner below ground, or one that climbed out this
+ * year and has not moved from the ruin since. */
+export const underground=(s,army)=>running(s)?.armyId===army.id||sheltered(s,army);
+export const sheltered=(s,army)=>isCore(s)&&s.pois.some(({dungeon:d})=>d?.camp&&d.camp.armyId===army.id&&d.camp.year===s.year&&d.camp.x===army.x&&d.camp.y===army.y);

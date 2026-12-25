@@ -120,7 +120,7 @@ function raise(s,limit){
 function delve(s){
   for(const {id} of [...s.armies]){
     const a=army(s,id),poi=a&&s.pois.filter(p=>p.type==='ruin'&&!p.done).sort((x,y)=>near(x,a)-near(y,a))[0];
-    if(!poi||a.hp<85||near(poi,a)>4||s.enemies.some(e=>e.hp>0&&mine(s).some(c=>near(c,e)<=2)))continue;
+    if(!poi||a.hp<85||near(poi,a)>2||s.enemies.some(e=>e.hp>0&&mine(s).some(c=>near(c,e)<=2)))continue;
     march(s,id,poi);if(over(s)||!(army(s,id)?.ap>=6)||!E.enterDungeon(s,poi.id,id,{healers:s.gold>90}))continue;
     while(s.expedition&&!over(s)){
       const v=E.dungeonView(s);if(v.treasures){E.takeTreasure(s,v.treasures[0].id);break;}
@@ -137,9 +137,10 @@ function errands(s){
   for(const {id} of [...s.armies])for(const m of E.missionsView(s)){
     const a=army(s,id);if(!a||over(s)||a.hp<60)break;
     if(m.travelling){if(m.armyId===id)march(s,id,s.cities.find(c=>c.id===m.cityId));continue;}
-    if(near(m,a)>5||m.kind==='sellswords'&&a.hp>70)continue;
+    if(near(m,a)>3||m.kind==='sellswords'&&a.hp>70)continue;
     march(s,id,m);if(!over(s)&&army(s,id)&&E.missionInfo(s,m.id,id).fight?.lost>45)continue;
     if(!over(s))E.doMission(s,m.id,id);
+    if(!over(s)&&army(s,id)?.hp<85)recover(s,id);
   }
 }
 export const PLAYERS={
@@ -166,8 +167,8 @@ export const PLAYERS={
     if(s.year>=2)raise(s,Math.min(3,1+Math.ceil(mine(s).length/2)));
     campaign(s,{safe:true});build(s,45,side);
   },
-  /** Plays like the builder, with a dungeon when one is near and
-   * missions for whatever actions are left. */
+  /** Plays like the builder, with a dungeon when it can get there and
+   * go down in one year, and nearby missions with the actions left. */
   adventurer(s,side){
     answer(s);family(s,60);
     if(s.year>=2)raise(s,Math.min(3,1+Math.ceil(mine(s).length/2)));
