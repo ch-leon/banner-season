@@ -1,3 +1,4 @@
+import {systemOn} from './rules.mjs';
 import {validInitiative} from './initiatives.mjs';
 import {validPoliticalThreat} from './political-threat.mjs';
 import {validIllness} from './illness.mjs';
@@ -502,7 +503,7 @@ export function locallyKnown(s,location){
 }
 export function remotePerson(s,id){return Boolean(s.knowledge&&id!==s.ruler&&!locallyKnown(s,personLocation(s,id)));}
 export function startKnowledge(s){
-  if(s.knowledge)return;
+  if(s.knowledge||!systemOn(s,'reports'))return;
   // A deliberately restarted projection establishes a new baseline after any
   // surviving old anchors; those memories cannot outrank its starting record.
   const sequence=priorRulerSequence(s)+1;

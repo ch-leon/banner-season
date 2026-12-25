@@ -6,6 +6,8 @@ import {recordPersonalExpedition} from './personal-goals.mjs';
 import {resolveDeath} from './family.mjs';
 import {expeditionDeathRisk,woundDeathRisk,ruthless} from './mortality.mjs';
 import {cardModifiers, recordCardEvent} from './cards.mjs';
+import {isCore} from './rules.mjs';
+import {VALLEY,valleyRace,treatyPremium,signTreaty} from './valley.mjs';
 import {clamp, rnd, uid, note, person, ruler, living, distance, isBlocked, ownedCities, canPlay, spendCourt} from './core.mjs';
 
 const names = ['Toma', 'Kaede', 'Itsuki', 'Mina', 'Riku', 'Emi', 'Jun'];
@@ -29,6 +31,7 @@ export function initCampaign(s) {
     {id:'cedar',name:'House Cedar',ruler:{name:'Lord Toma',age:48,trait:'Ambitious'},heir:{name:'Kaede',age:21},relation:-30,truceUntil:0,goal:'Expand across the river',tradeUntil:0,allianceUntil:0},
     {id:'reed',name:'House Reed',ruler:{name:'Lady Mina',age:39,trait:'Thoughtful'},heir:{name:'Itsuki',age:18},relation:10,truceUntil:999,goal:'Prosper through trade',tradeUntil:0,allianceUntil:0}
   ];
+  if(isCore(s))s.rivals.find(r=>r.id==='reed').truceUntil=VALLEY.reedPeace;
   s.expedition = null; s.event = null; s.lastBattle = null; s.lastNpc = []; s.yearReport = [];
   s.campaign = {won:false,ended:false,continued:false,reason:''};
   s.traditions ||= {valor:0,care:0,craft:0}; s.memorials ||= []; s.milestones ||= [];
@@ -71,11 +74,12 @@ export function campaignActionInfo(s, action, target) {
   if(['trade','truce','alliance','hostage'].includes(action)) {
     const id=typeof target==='string'?target:target?.rivalId;
     const rival=s.rivals.find(r=>r.id===id);if(!rival)return actionResult(false,'Choose a rival house.','','Diplomacy');
+    const premium=treatyPremium(s,rival);
     if(action==='trade')return actionResult(s.gold>=15&&s.court>=1&&!(rival.tradeUntil>=s.year),rival.tradeUntil>=s.year?'Trade is already active.':'Requires 15 gold and 1 court decision.','15 gold · 1 court','Open trade');
-    if(action==='truce')return actionResult(s.gold>=25&&s.court>=1&&!(rival.truceUntil>=s.year),rival.truceUntil>=s.year?'A truce is already in effect.':'Requires 25 gold and 1 court decision.','25 gold · 1 court','Five-year truce');
-    if(action==='alliance')return actionResult(s.gold>=40&&s.court>=1&&rival.relation>=0&&!(rival.allianceUntil>=s.year),rival.allianceUntil>=s.year?'Alliance is already in effect.':rival.relation<0?'Improve relations to at least 0 first.':'Requires 40 gold and 1 court decision.','40 gold · 1 court','Ten-year alliance');
+    if(action==='truce')return actionResult(s.gold>=25+premium&&s.court>=1&&!(rival.truceUntil>=s.year),rival.truceUntil>=s.year?'A truce is already in effect.':`Requires ${25+premium} gold and 1 court decision.`,`${25+premium} gold · 1 court`,'Five-year truce');
+    if(action==='alliance')return actionResult(s.gold>=40+premium&&s.court>=1&&rival.relation>=0&&!(rival.allianceUntil>=s.year),rival.allianceUntil>=s.year?'Alliance is already in effect.':rival.relation<0?'Improve relations to at least 0 first.':`Requires ${40+premium} gold and 1 court decision.`,`${40+premium} gold · 1 court`,'Ten-year alliance');
     const guest=living(s).find(p=>available(s,p)&&!s.expedition?.party?.includes(p.id)&&p.id!==s.ruler&&p.id!==s.heir&&p.age>=18&&['Child','Diplomat'].includes(p.role)&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id));
-    return actionResult(guest&&s.court>=1,guest?'Requires 1 court decision.':'Requires a free adult relative or diplomat who is not heir.','1 court · 3 years abroad',guest?`Send ${guest.name} as a court ward`:'Exchange a court ward');
+    return actionResult(guest&&s.court>=1&&s.gold>=premium,guest?`Requires ${premium?premium+' gold and ':''}1 court decision.`:'Requires a free adult relative or diplomat who is not heir.',`${premium?premium+' gold · ':''}1 court · 3 years abroad`,guest?`Send ${guest.name} as a court ward`:'Exchange a court ward');
   }
   const a=armyFor(s,typeof target==='object'?target?.armyId:null);
   if(a&&appointmentFor(s,a.id)&&['visit','expedition'].includes(action))return actionResult(false,'Recall this appointed banner before giving direct exploration orders.','','Independent command');
@@ -100,7 +104,8 @@ export function campaignActionInfo(s, action, target) {
 
 export function diplomacy(s,rivalId,action='trade') {
   const info=campaignActionInfo(s,action,rivalId);if(!info.allowed)return false;
-  const r=s.rivals.find(r=>r.id===rivalId);
+  const r=s.rivals.find(r=>r.id===rivalId),premium=treatyPremium(s,r);
+  if(action!=='trade'){s.gold-=premium;signTreaty(s,r);}
   if(action==='trade'){s.gold-=15;spendCourt(s);r.tradeUntil=s.year+4;r.relation=clamp(r.relation+15,-100,100);note(s,`Trade opens with ${r.name}: +6 gold at each of the next four year ends. Relations improve.`, 'diplomacy');}
   if(action==='truce'){s.gold-=25;spendCourt(s);r.truceUntil=s.year+5;r.relation=clamp(r.relation+20,-100,100);note(s,`${r.name} agrees to peace through year ${r.truceUntil}. Their armies will not attack while the truce lasts.`, 'diplomacy');}
   if(action==='alliance'){s.gold-=40;spendCourt(s);r.allianceUntil=s.year+10;recordCardEvent(s,'alliance',{rivalId:r.id});r.truceUntil=Math.max(r.truceUntil,s.year+10);r.relation=clamp(r.relation+30,-100,100);note(s,`${r.name} swears a ten-year alliance. Peace, annual gifts and support on expeditions follow.`, 'diplomacy');}
@@ -324,9 +329,15 @@ export function objectiveProgress(s) {
     if(record?.status==='holding')return {title:'A realm worth inheriting',detail:`Keep ${names} under your banner through an annual review after year ${record.successionYear}.`,current:3,target:4};
     return {title:'A realm worth inheriting',detail:`${record?.status==='lost'?'The inherited holdings were lost. ':''}Develop two friendly towns, pass both to an heir, then keep them through the next annual review. ${developed.length} developed now.`,current:Math.min(2,developed.length),target:4};
   }
+  const race=valleyRace(s);
+  if(kind==='unify'&&race)return {title:'Unite the valley',detail:`Hold ${race.target} of the ${race.total} towns before a rival house does. You hold ${towns}; ${race.leader.name} holds ${race.leader.towns}.`,current:Math.min(towns,race.target),target:race.target};
   if(kind==='unify'){const target=s.cities.length;return {title:'Unite the valley',detail:`Control all ${target} towns. ${towns} now fly your banner.`,current:towns,target}}
   if(kind==='prosper'){return {title:'A prosperous dynasty',detail:`Hold 3 towns and 250 gold. You have ${towns} towns and ${Math.floor(s.gold)} gold.`,current:Math.min(250,s.gold)+(Math.min(3,towns)*50),target:400}}
   const age=ruler(s)?.age||0;
+  if(race){
+    const reached=s.generation>=3&&age>=30;
+    return {title:'Three generations',detail:`Reach generation 3, guide its ruler to age 30 and hold ${VALLEY.legacyTowns} towns. Now: generation ${s.generation}, ruler age ${age}, ${towns} town${towns===1?'':'s'}. ${race.leader.name} holds ${race.leader.towns}; at ${race.target} the valley is theirs.`,current:Math.min(3,s.generation)-(reached?0:1)+(reached&&towns>=VALLEY.legacyTowns?1:0),target:4};
+  }
   return {title:'Three generations',detail:`Reach generation 3 and guide its ruler to age 30. Now: generation ${s.generation}, ruler age ${age}.`,current:Math.min(2,s.generation-1)+(s.generation>=3?Math.min(1,age/30):0),target:3};
 }
 

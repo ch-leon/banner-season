@@ -10,7 +10,7 @@ export function projectMapPoint(s, x, y) {
   return {x:450+(p.x-450)*scale,y:64+(p.y-64)*scale};
 }
 const diamond = (p, inset = 0) => `M${p.x} ${p.y - 24 + inset}L${p.x + 38 - inset} ${p.y}L${p.x} ${p.y + 24 - inset}L${p.x - 38 + inset} ${p.y}Z`;
-const ownerColor = owner => owner === 'you' ? '#387e79' : owner === 'neutral' ? '#a69468' : String(owner).startsWith('rebel') ? '#9b6385' : '#b56851';
+const ownerColor = owner => owner === 'you' ? '#387e79' : owner === 'neutral' ? '#a69468' : owner === 'reed' ? '#6f7fb3' : String(owner).startsWith('rebel') ? '#9b6385' : '#b56851';
 export const settlementColor = ownerColor;
 export function settlementOwnerLabel(s, owner) {
   return owner === 'you' ? 'House Willow' : owner === 'neutral' ? 'Independent' : String(owner).startsWith('rebel') ? 'Claimant' : (s.rivals || []).find(r => r.id === owner)?.name || 'Rival house';

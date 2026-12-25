@@ -104,11 +104,14 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'/tmp/banner-common-second-succession-mobile.png'});
   await reload();inheritedAgain=await known();assert.equal(inheritedAgain.knowledge.memories.enemies.find(e=>e.id==='unknown-contact').hp,44);
  });
- await check('new campaign starts received ruler knowledge before the first appointment',async()=>{
+ await check('new campaign plays the live world with the deep systems out of sight',async()=>{
   await newCampaign(page);await action('startCampaign');const fresh=await state();
-  assert.ok(fresh.knowledge?.state);assert.ok(fresh.characterKnowledge?.records?.[fresh.ruler]);
-  assert.equal(fresh.appointments.items.length,0);await reload();
-  assert.ok((await state()).knowledge?.state);
+  assert.equal(fresh.settings.rules,'core');assert.equal(fresh.knowledge,undefined);assert.equal(fresh.appointments.items.length,0);
+  await closeCampaignDialogs(page);await openPanel(page,'household');
+  for(const name of ['reportsDialog','governorDialog','appointmentDialog','explorationDialog','militaryCampaignDialog','manageInitiative','waitSchedule'])assert.equal(await page.locator(`[data-action="${name}"]`).count(),0,name);
+  await action('personDialog','ren');
+  for(const name of ['governorDialog','appointmentDialog','manageInitiative'])assert.equal(await page.locator(`#game-dialog [data-action="${name}"]`).count(),0,name);
+  await reload();assert.equal((await state()).knowledge,undefined);
  });
  await check('a distant unappointed revolt remains unreceived through mobile End year and reload',async()=>{
   await page.setViewportSize({width:390,height:844});const s=revoltFixture(false);await install(s);await advance();

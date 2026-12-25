@@ -4,12 +4,12 @@ import {chromium} from 'playwright';
 const BASE=process.env.BANNER_QA_URL||'http://127.0.0.1:4173',GAME='banner-season-dynasties-v2',HOME='willow-home';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const errors=[],failures=[];
-async function phone(settings){
+async function phone(settings,rules='classic'){
   const context=await browser.newContext({viewport:{width:390,height:664},hasTouch:true,isMobile:true});
   await context.addInitScript(v=>{if(!localStorage.getItem('banner-season-ui-v1'))localStorage.setItem('banner-season-ui-v1',JSON.stringify(v))},{moments:'off',...settings});
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
   await page.goto(BASE);await page.waitForFunction(()=>window.__bannerCampaign);
-  await page.evaluate(async key=>{const E=await import('./engine.mjs'),s=E.fresh({difficulty:'gentle',fog:false});s.enemies=[];s.gold=300;localStorage.setItem(key,JSON.stringify(s));},GAME);
+  await page.evaluate(async([key,rules])=>{const E=await import('./engine.mjs'),s=E.fresh({difficulty:'gentle',fog:false,rules});s.enemies=[];s.gold=300;localStorage.setItem(key,JSON.stringify(s));},[GAME,rules]);
   await page.reload();await page.waitForFunction(()=>window.__bannerCampaign);await page.locator('#menu-continue').tap();
   return page;
 }
@@ -72,6 +72,22 @@ await test('without 3D the same plot works as a flat grid from the keyboard',fla
   await flat.locator('[data-town="build"]').focus();await flat.keyboard.press('Enter');await idle(flat);
   assert.deepEqual((await saved(flat)).realm.towns[HOME].built,['garden']);
   await flat.keyboard.press('Escape');assert.equal(await flat.locator('#town-screen').isVisible(),false);
+});
+const core=await phone({renderer:'3d',reducedMotion:false},'core');
+await test('a new level offers two rewards that can wait, then pays the one picked',core,async()=>{
+  await enter(core);
+  for(const kind of ['house','field','garden']){await core.locator(`[data-kind="${kind}"]`).tap();const tile=kind==='garden'?await core.locator('.town-tiles .is-free:has(b)').first().getAttribute('data-tile'):await best(core);await tapTile(core,tile);await core.locator('[data-town="build"]').tap();await idle(core);}
+  const picks=core.locator('.town-reward [data-reward]');assert.equal(await picks.count(),2);assert.equal(await core.locator('.town-tray').isVisible(),false);
+  await core.screenshot({path:'/tmp/banner-town-reward.png'});
+  const box=await core.locator('.town-reward').boundingBox();assert.ok(box.y+box.height<=664&&box.x>=0&&box.x+box.width<=390);
+  await tapTile(core,(await saved(core)).realm.towns[HOME].plots[0].tile);assert.match(await core.locator('.town-detail').innerText(),/House/);await tapTile(core,(await saved(core)).realm.towns[HOME].plots[0].tile);
+  await core.locator('[data-town="reward"]').tap();assert.equal(await picks.count(),2);await core.locator('[data-town="later"]').tap();assert.equal(await core.locator('.town-tray').isVisible(),true);
+  await core.locator('[data-town="reward"]').tap();const gold=(await saved(core)).gold;
+  await core.locator('[data-reward="war-chest"]').tap();await idle(core);
+  assert.equal((await saved(core)).gold,gold+40);assert.deepEqual((await saved(core)).realm.towns[HOME].rewards,{2:'war-chest'});
+  assert.equal(await core.locator('.town-reward').isVisible(),false);assert.equal(await core.locator('[data-town="reward"]').count(),0);
+  await core.reload();await core.waitForFunction(()=>window.__bannerCampaign);await core.locator('#menu-continue').tap();await enter(core);
+  assert.equal(await core.locator('.town-reward').isVisible(),false);
 });
 await test('no uncaught browser errors',page,async()=>assert.deepEqual(errors,[]));
 await browser.close();if(failures.length)process.exit(1);

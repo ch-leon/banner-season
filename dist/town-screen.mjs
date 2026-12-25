@@ -20,14 +20,14 @@ const badge=gain=>gain.gold?`+${gain.gold}`:gain.healing?`✚${gain.healing}`:ga
  * Full-screen town. The host supplies reads and orders; this module keeps only
  * what is selected. One set of tile buttons serves touch, keyboard and the 2D plot.
  */
-export function createTownScreen({getTown,getGold,placement,removal,place,remove,openAffairs,onClose=()=>{},getSettings=()=>({})}){
+export function createTownScreen({getTown,getGold,placement,removal,place,remove,choose,openAffairs,onClose=()=>{},getSettings=()=>({})}){
   const root=document.createElement('dialog');root.id='town-screen';root.className='town-screen';root.setAttribute('aria-labelledby','town-name');
   root.innerHTML=`<header class="town-head"><button data-town="close" aria-label="Back to the map">‹</button><div><h2 id="town-name"></h2><p id="town-growth"></p></div><dl><div><dt>Gold</dt><dd id="town-gold"></dd></div><div><dt>Buildings earn</dt><dd id="town-income"></dd></div></dl></header>
     <div class="town-stage"><div class="town-tiles" role="group" aria-label="Town plot"></div><div class="town-pops" aria-hidden="true"></div><p class="town-toast" role="status"></p><button class="town-affairs" data-town="affairs">Town affairs</button></div>
-    <section class="town-sheet"><div class="town-detail" aria-live="polite"></div><div class="town-tray" role="group" aria-label="Buildings"></div></section>`;
+    <section class="town-sheet"><div class="town-reward" role="group" aria-labelledby="town-reward-title" hidden></div><div class="town-detail" aria-live="polite"></div><div class="town-tray" role="group" aria-label="Buildings"></div></section>`;
   document.body.append(root);
   const $=selector=>root.querySelector(selector),stage=$('.town-stage'),tilesLayer=$('.town-tiles'),pops=$('.town-pops'),toast=$('.town-toast');
-  let id=null,scene=null,pictures={},kind=null,tile=null,confirming=false,working=false,opening=0,toastTimer=0,problem='';
+  let id=null,scene=null,pictures={},kind=null,tile=null,confirming=false,working=false,opening=0,toastTimer=0,problem='',later=false;
 
   const at=(town,t)=>town.buildings.find(b=>b.tile===t);
   function render(){
@@ -35,7 +35,13 @@ export function createTownScreen({getTown,getGold,placement,removal,place,remove
     $('#town-name').textContent=town.name;$('#town-gold').textContent=getGold();$('#town-income').textContent=`${town.effects.gold} a year`;
     const left=town.nextLevel?town.nextLevel.needs-town.buildings.length:0;
     $('#town-growth').textContent=town.nextLevel?`Level ${town.level} · ${left} more to level ${town.nextLevel.level}`:`Level ${town.level}`;
-    renderTiles(town);renderDetail(town);renderTray(town);
+    renderTiles(town);renderReward(town);renderDetail(town);renderTray(town);
+  }
+  // A new level's pick takes the sheet until it is made or put off.
+  function renderReward(town){
+    const box=$('.town-reward'),{pick}=town,open=Boolean(pick)&&!later;
+    box.hidden=!open;$('.town-detail').hidden=$('.town-tray').hidden=open;if(!open){box.innerHTML='';return;}
+    box.innerHTML=`<h3 id="town-reward-title">Level ${pick.level} reward: pick one</h3>${problem?`<p class="is-problem">${esc(problem)}</p>`:''}<div>${pick.options.map(r=>`<button data-reward="${r.id}" ${working?'disabled':''}><span aria-hidden="true">${r.icon}</span><strong>${esc(r.name)}</strong><small>${esc(r.description)}</small></button>`).join('')}</div><button data-town="later">Decide later</button>`;
   }
   function renderTiles(town){
     const open=new Set(town.open),focus=document.activeElement?.dataset?.tile,marks=[];let html='',best=0;const gains=new Map();
@@ -70,6 +76,7 @@ export function createTownScreen({getTown,getGold,placement,removal,place,remove
       html=`<div><strong>${esc(buildingKind(kind).name)} here</strong><p>${esc(info.gain?gainText(info.gain):buildingKind(kind).description)}</p>${info.allowed?'':`<p class="is-problem">${esc(info.reason)}</p>`}</div><button class="primary" data-town="build" ${info.allowed&&!working?'':'disabled'}>Build · ${info.cost}</button>`;
     }else if(kind)html=`<div><strong>${esc(buildingKind(kind).name)}</strong><p>${esc(buildingKind(kind).description)} Tap a tile.</p></div>`;
     else html=`<div><strong>${town.buildings.length?'What next?':'An empty town'}</strong><p>Pick a building, then a tile. Good neighbours earn more.</p></div>`;
+    if(town.pick&&!built&&!(kind&&tile))html+='<button class="primary" data-town="reward">Pick reward</button>';
     box.innerHTML=(problem?`<p class="is-problem">${esc(problem)}</p>`:'')+html;
   }
   function renderTray(town){
@@ -84,37 +91,42 @@ export function createTownScreen({getTown,getGold,placement,removal,place,remove
     pops.append(el);setTimeout(()=>el.remove(),getSettings().reducedMotion?1600:1300);while(pops.children.length>14)pops.firstChild.remove();
   }
   function say(text){toast.textContent=text;toast.classList.add('is-shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('is-shown'),3600);}
-  async function change(order){
+  async function change(order,reward=null){
     if(working)return;const before=getTown(id),current=id;working=true;problem='';render();let ok=false;
     try{ok=await order();}finally{working=false;}
     if(id!==current||!root.open)return;
-    const after=getTown(id);if(!ok)problem='That could not be done. Check your gold and try again.';
+    const after=getTown(id);if(!ok)problem=reward?'That could not be done. Try again.':'That could not be done. Check your gold and try again.';
     if(ok){
-      tile=null;confirming=false;render();scene?.setBuildings(after.buildings);
+      tile=null;confirming=false;if(after.level>before.level){later=false;if(after.pick)kind=null;}render();scene?.setBuildings(after.buildings);
       // Show every building that now earns more, not only the new one.
       for(const b of after.buildings){const more=b.gold-(at(before,b.tile)?.gold||0);if(more>0)pop(b.tile,`+${more}`,true);}
-      if(after.level>before.level)say(`${after.name} is now level ${after.level}.${after.open.length>before.open.length?' New land is open.':''}`);
+      if(reward)say(`${after.name} has its ${reward.name.toLowerCase()}.`);
+      else if(after.level>before.level)say(`${after.name} is now level ${after.level}.${after.open.length>before.open.length?' New land is open.':''}`);
     }else render();
   }
   root.addEventListener('click',event=>{
     const button=event.target.closest('button');if(!button||working)return;
     if(button.dataset.kind){kind=kind===button.dataset.kind?null:button.dataset.kind;if(tile&&at(getTown(id),tile))tile=null;confirming=false;problem='';render();return;}
+    if(button.dataset.reward){const reward=getTown(id).pick?.options.find(r=>r.id===button.dataset.reward);if(reward)change(()=>choose(id,reward.id),reward);return;}
     if(button.dataset.tile){
       const town=getTown(id),t=button.dataset.tile;confirming=false;problem='';
       if(button.getAttribute('aria-disabled')==='true'){const n=town.nature[t];say(n==='pond'?'Rice fields beside the pond earn more.':n?'Workshops beside woodland earn more.':t===`${HALL.x},${HALL.y}`?'The town hall.':`This land opens at level ${tileLevel(t)}.`);return;}
       if(at(town,t))kind=null;
+      if(town.pick)later=true;
       tile=tile===t?null:t;render();return;
     }
     const act=button.dataset.town;
     if(act==='close')close();
     else if(act==='affairs'){const town=id;close();openAffairs(town);}
+    else if(act==='later'){later=true;problem='';render();}
+    else if(act==='reward'){later=false;kind=tile=null;render();}
     else if(act==='build'){const k=kind,t=tile;change(()=>place(id,k,t));}
     else if(act==='remove'){if(!confirming){confirming=true;render();}else{const t=tile;change(()=>remove(id,t));}}
   });
   root.addEventListener('cancel',event=>{event.preventDefault();if(!working)close();});
   async function open(cityId,{suggest=null}={}){
     if(!getTown(cityId))return;
-    id=cityId;kind=suggest;tile=null;confirming=false;problem='';toast.classList.remove('is-shown');pops.innerHTML='';
+    id=cityId;kind=suggest;tile=null;confirming=false;later=false;problem='';toast.classList.remove('is-shown');pops.innerHTML='';
     if(!root.open)root.showModal();root.classList.remove('has-scene');render();
     $('.town-tray [aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'center'});
     const own=++opening,settings=getSettings();if(settings.renderer==='2d')return;

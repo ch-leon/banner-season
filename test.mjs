@@ -57,4 +57,6 @@ import './tests/terminal-responsibility.test.mjs';
 
 import './tests/initiative-reconciliation.test.mjs';
 
+import './tests/core-rules.test.mjs';
+
 import './tests/opening.test.mjs';
