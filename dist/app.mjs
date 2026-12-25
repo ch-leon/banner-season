@@ -937,7 +937,7 @@ function recruitDialog() {
   const updateRecruit=()=>withKnowledge(()=>{
     const p=E.person(s,$('recruit-person').value),towns=townsFor(p?.id),picked=$('recruit-city').value;
     $('recruit-city').innerHTML=towns.map(c=>`<option value="${esc(c.id)}" ${c.id===picked?'selected':''}>${esc(c.name)}</option>`).join('')||'<option value="">No town nearby</option>';
-    const reason=!p?'No adult relative is free to lead. Children can lead from 18.':!towns.length?`${p.name} travels with ${E.ruler(s).name}. Bring ${E.ruler(s).name}’s banner to one of your towns, or beside it, first.`:s.gold<price?`You need ${price} gold.`:s.court<1?'You have no court decisions left this year.':'';
+    const reason=!p?'No adult relative is free to lead. They must be 18 or older and present with the court.':!towns.length?`${p.name} travels with ${E.ruler(s).name}. Bring ${E.ruler(s).name}’s banner to one of your towns, or beside it, first.`:s.gold<price?`You need ${price} gold.`:s.court<1?'You have no court decisions left this year.':'';
     $('recruit-reason').textContent=reason;$('recruit-reason').hidden=!reason;
     const control=document.querySelector('[data-action="recruitSelected"]');if(control)control.disabled=busy||isEnded()||Boolean(reason);
   });
