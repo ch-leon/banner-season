@@ -48,8 +48,16 @@
 .matchup-troop{display:flex;gap:4px;align-items:center;font-variant-numeric:tabular-nums}
 .matchup svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .matchup-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.campaign-dock .matchup .matchup-line{margin:2px 0 0;font:600 14px/1.35 system-ui,-apple-system,sans-serif}
+.campaign-dock .route-card .matchup-line{margin:0 0 4px;font:600 14px/1.35 system-ui,-apple-system,sans-serif}
 .matchup-line[data-good=true]{color:#2e7065}
 .matchup-line[data-good=false]{color:#a6513d}
 /* However long the forecast, the attack button stays in reach. */
 .campaign-dock[data-sheet=tile] .route-buttons{position:sticky;bottom:-8px;padding-bottom:8px;margin-bottom:-8px;background:#fbf9f0}
+
+/* What an attack gives and what it may cost. */
+.forecast{display:grid;gap:6px;margin:8px 0}
+.forecast>div{display:grid;grid-template-columns:52px 1fr;gap:8px;padding-left:10px;border-left:4px solid #a6513d}
+.forecast>div[data-good=true]{border-color:#2e7065}
+.forecast dt{font-size:13px;line-height:1.5;color:#66755c}
+.forecast dd{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+.campaign-dock .route-card .fold p{margin:0 0 6px}

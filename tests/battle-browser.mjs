@@ -36,7 +36,7 @@ const still=await open({reducedMotion:true}),moving=await open();
 
 await test('the attack sheet names the troop advantage and keeps the button on screen',still,async()=>{
   await face(still,'field');
-  assert.match(await still.locator('.matchup').innerText(),/Your spears beat their horses/);
+  assert.match(await still.locator('.matchup-line').innerText(),/Your spears beat their horses/);
   const seen=await still.locator('#confirm-route').evaluate(e=>{const r=e.getBoundingClientRect(),d=document.querySelector('#campaign-dock').getBoundingClientRect();
     return {height:r.height,inside:r.top>=d.top&&r.bottom<=d.bottom&&r.bottom<=innerHeight,onTop:e.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-3))};});
   assert.ok(seen.height>=44&&seen.inside&&seen.onTop,JSON.stringify(seen));

@@ -121,7 +121,7 @@ await test('combat forecast remains honest with an active sealed inheritance',as
   const forecast=await page.evaluate(async({key,x,y})=>{const E=await import('./engine.mjs');return E.preview(JSON.parse(localStorage.getItem(key)),x,y)},{key:GAME,x:enemy.x,y:enemy.y});
   assert.ok(forecast&&forecast.kind==='attack');
   await page.locator(`.map-tile[data-x="${enemy.x}"][data-y="${enemy.y}"]`).evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})));
-  assert.match(await page.locator('#route-info').innerText(),new RegExp(`Deal ${forecast.dealt}`));
+  assert.match(await page.locator('#route-info').textContent(),new RegExp(`Deal ${forecast.dealt}`));
   await page.locator('#confirm-route').click();await idle();
   const after=await state();assert.equal(enemy.hp-(after.enemies.find(e=>e.id===enemy.id)?.hp||0),forecast.dealt);assert.equal(before.armies[0].hp-after.armies[0].hp,forecast.received);
 });
