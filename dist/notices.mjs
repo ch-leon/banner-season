@@ -66,7 +66,7 @@ export function recordNotices(s,before){
     if(!old||!(visible(s,c)||visible(before,old)))continue;
     if(c.owner!==old.owner)add('capture',c.owner==='you'?`${c.name} joins your realm`:old.owner==='you'?`${c.name} is lost`:`A new banner over ${c.name}`,c.owner==='you'?'Review its governor, projects and defences.':old.owner==='you'?'Your household no longer controls this settlement.':'The settlement has changed hands.',to,3,`${old.owner}:${c.owner}`);
     if(isCore(s)&&c.owner==='you'&&old.owner==='you'&&c.guard<old.guard)add('capture',`${c.name} is under attack`,`${c.guard} garrison left. March a banner there before it falls.`,to,3,c.guard);
-    if(c.owner==='you')for(const id of s.realm?.towns?.[c.id]?.built||[]){if(!(before.realm?.towns?.[c.id]?.built||[]).includes(id))add('project',`${c.name} completes its ${BUILDINGS.find(b=>b.id===id)?.name||id}`,'The completed project now benefits this town while it remains under your banner.',to,2,id);}
+    if(c.owner==='you')for(const id of s.realm?.towns?.[c.id]?.built||[]){if(before.realm?.towns?.[c.id]?.project?.id===id&&!(before.realm.towns[c.id].built||[]).includes(id))add('project',`${c.name} completes its ${BUILDINGS.find(b=>b.id===id)?.name||id}`,'The completed project now benefits this town while it remains under your banner.',to,2,id);}
   }
   if(s.event&&(!before.event||s.event.id!==before.event.id||s.year!==before.year))add('decision',s.event.title||'A household decision awaits','Open the Journal to resolve this year’s household event.',target('panel','journal'),2,s.event.id||'event');
   const story=s.stories?.active,oldStory=before.stories?.active;

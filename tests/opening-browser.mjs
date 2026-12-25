@@ -43,9 +43,11 @@ await test('Show me, march and attack capture the first village',async()=>{
 });
 await test('the second goal opens the town that needs it',async()=>{
   await page.locator('[data-action="showGoal"]').tap();
-  await page.locator('#context-actions [data-action="cityDialog"]').tap();
-  await page.locator('#game-dialog [data-action="buildProject"][data-arg="market"]').tap();
-  await page.locator('[data-close]').tap();
+  await page.locator('#context-actions [data-action="openTown"]').tap();
+  await page.locator('#town-screen [data-kind="market"]').tap();
+  await page.locator('#town-screen .is-free:has(b.is-best)').first().focus();await page.keyboard.press('Enter');
+  await page.locator('[data-town="build"]').tap();await page.waitForFunction(()=>!window.__bannerCampaign.getDiagnostics().busy);
+  await page.locator('[data-town="close"]').tap();
   assert.match(await page.locator('#objective').innerText(),/landmark|Visit/);
 });
 await test('one sheet at a time: tile, orders, then the resting banner',async()=>{

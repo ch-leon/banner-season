@@ -567,37 +567,7 @@ summary:hover { color: #284f3c; }
 .realm-edict button { font-size:12px; padding:7px 8px; align-self:center; background:#f4f5e8; }
 .town-development { margin:14px 0; padding:12px 0 0; border-top:1px solid var(--line); }
 .town-development > .section-label { font-size:12px; margin:0 0 9px; }
-.town-building-slots { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-.town-building { display:flex; align-items:center; padding:8px; min-height:34px; border:1px solid #bacbaa; border-radius:5px; background:#eaf0dd; font-size:12px; line-height:1.5; color:#59724e; }
-.town-building.is-empty { border-style:dashed; border-color:#d4dac9; color:#969c86; background:transparent; }
-.town-building.is-building { border-color:#cbb483; background:#f5edd8; color:#99814e; }
-.town-project-progress { margin-top:10px; padding:11px; background:#f3eedf; border:1px solid #ded0aa; border-radius:6px; }
-.town-project-progress strong { font:15px Georgia,serif; }
-.town-project-progress .chip { font-size:12px; white-space:nowrap; }
-.town-project-progress .bar { height:5px; margin-top:9px; }
-.town-project-progress .bar span { background:#bba165; }
-.town-project-progress p { font-size:12px; line-height:1.6; margin:8px 0 4px; color:#7e785d; }
-.town-project-progress small { font-size:12px; line-height:1.6; color:#979077; }
-.town-project-progress.is-paused { background:#f0e8df; border-color:#ceb6a1; }
-.town-project-plans { margin-top:12px; padding-bottom:0; }
-.town-project-plans > summary { display:flex; justify-content:space-between; gap:10px; align-items:center; font-size:12px; list-style:none; }
-.town-project-plans > summary::before { content:'+'; color:#8c9a7b; margin-right:1px; }
-.town-project-plans[open] > summary::before { content:'−'; }
-.town-project-plans > summary > span { font-size:12px; font-weight:400; white-space:nowrap; margin-left:auto; }
-.town-project-options { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-.town-project-option { display:flex; flex-direction:column; min-width:0; padding:11px 9px; border:1px solid #d5dacb; border-radius:7px; background:#fdfbf2; }
-.town-project-option .card-heading { flex-wrap:wrap; gap:5px; }
-.town-project-option h4 { font:16px/1.25 Georgia,serif; margin:0; }
-.town-project-option h4 > span { color:#a58c54; }
-.town-project-option p { font-size:12px; line-height:1.6; color:#76816b; margin:8px 0 10px; }
-.town-project-option .project-cost { display:block; font-size:12px; line-height:1.6; color:#8d7749; font-weight:600; margin-top:auto; }
-.town-project-option .project-requirement { display:block; font-size:12px; line-height:1.6; margin:6px 0 10px; color:#8f947e; }
-.town-project-option button { width:100%; margin-top:auto; font-size:12px; padding:8px 5px; }
-.town-project-option .chip { font-size:12px; }
 .dialog-content .town-development { margin:18px 0 24px; }
-.dialog-content .town-project-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.dialog-content .town-project-option { padding:15px; }
-.dialog-content .town-project-option p { font-size:12px; }
 .story-panel { position:relative; overflow:hidden; margin:22px 0 0; padding:25px; border:1px solid #cabb90; border-radius:11px; background:linear-gradient(130deg,#f7f2df,#eeecdb); }
 .story-panel[hidden] { display:none; }
 .story-panel::after { content:'✧'; position:absolute; top:45px; right:20px; font:110px Georgia,serif; line-height:1; color:#a98d4c0d; pointer-events:none; }
@@ -654,12 +624,10 @@ summary:hover { color: #284f3c; }
   .realm-season-strip > div { flex-basis:calc(100% - 43px); }
   .realm-season-strip button { flex:1; }
   .realm-weather > small { font-size:12px; }
-  .realm-weather p,.realm-edict p,.town-project-option p { font-size:12px; }
+  .realm-weather p,.realm-edict p { font-size:12px; }
   .realm-weather-grid { gap:10px; }
   .realm-edict { grid-template-columns:26px minmax(0,1fr) auto; padding:13px; }
   .realm-edict button { font-size:12px; min-height:35px; }
-  .town-project-option { padding:13px; }
-  .town-project-option .project-cost,.town-project-option .project-requirement { font-size:12px; }
   .story-panel { padding:20px 17px; }
   .story-panel h2 { font-size:27px; }
   .story-scene { font-size:12px; }
@@ -668,10 +636,6 @@ summary:hover { color: #284f3c; }
   .story-choices { grid-template-columns:1fr; }
   .story-panel-head { gap:12px; }
   .story-stage { width:37px; height:37px; font-size:14px; }
-  .town-project-options { gap:7px; }
-  .town-project-option { padding:10px 8px; }
-  .town-project-option h4 { font-size:15px; }
-  .town-project-plans > summary { font-size:12px; }
   .realm-edict { padding:11px 9px; gap:7px; }
   .realm-edict small { font-size:12px; }
 }

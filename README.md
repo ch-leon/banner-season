@@ -96,7 +96,7 @@ Town names, ownership captions and landmark symbols make the map easier to read.
 
 The Realm panel now links yearly planning with the dynasty’s long-term home:
 
-- **Town projects:** each settlement has two building slots and one construction queue. Projects take two year transitions to complete, pause under occupation and remain through succession. Markets improve income; granaries provide income and protect against poor conditions; infirmaries improve nearby annual army healing; watch posts strengthen local defence and garrison recovery.
+- **Towns you build:** enter a town to place buildings on a 5 × 5 plot. Placing costs gold only and takes effect at once. Neighbours that share an edge raise each other’s income: markets like houses, houses like gardens, fields like the pond, workshops like woodland and granaries like fields. Towns grow a level at 3, 7 and 12 buildings, opening more land. Villagers walk the lanes and coins show each building’s real yearly income. Captured towns keep their buildings.
 - **Yearly conditions:** the current conditions and the next year’s forecast are visible. Harvests improve town income; drought and harsh winter reduce it modestly. Conditions never spend movement points or age heroes during actions.
 - **Council edicts:** spend one court decision to choose prosperity, defence or care. The choice is locked for that year and applies when the year advances. The next year allows a fresh choice.
 - **Multi-year stories:** three authored arcs offer branching decisions and follow-ups two years after the first choice. Pending choices can wait while the campaign continues. Their progress and outcomes survive succession and save/reload.
@@ -105,7 +105,7 @@ Existing version-2 campaigns initialize the new systems without rebuilding the m
 
 ## Prototype scope
 
-This is a systems prototype rather than a finished commercial game. Combat damage is deterministic and resolves on the map, with optional presentation scenes; new campaigns add seeded fatality rolls with visible risk. Art uses original procedural 3D models and an SVG fallback. Old-age limits are explicit and configurable, but danger can kill earlier. Politics and annual events use compact authored rules. Town development combines specialisations with two building slots per town rather than a city-building grid. Expeditions are choices rather than a separate tactical battle screen. There are no live AI services, multiplayer, purchases or cloud accounts.
+This is a systems prototype rather than a finished commercial game. Combat damage is deterministic and resolves on the map, with optional presentation scenes; new campaigns add seeded fatality rolls with visible risk. Art uses original procedural 3D models and an SVG fallback. Old-age limits are explicit and configurable, but danger can kill earlier. Politics and annual events use compact authored rules. Town development combines specialisations with a small building plot per town. Expeditions are choices rather than a separate tactical battle screen. There are no live AI services, multiplayer, purchases or cloud accounts.
 
 Balance remains provisional: a terrain-aware test planner can complete standard conquest in years 3–4, before succession matters. The legacy objective has been completed through three generations using ordinary earned resources. Human playtesting should guide conquest pacing and incentives to continue the dynasty.
 
@@ -117,7 +117,9 @@ Balance remains provisional: a terrain-aware test planner can complete standard 
 - `dist/mortality.mjs`: pure combat, wound and expedition death forecasts shared by the engine and interface.
 - `dist/campaign.mjs`: annual events, expeditions, rival dynasties, diplomacy and campaign objectives.
 - `dist/cards.mjs`: permanent card catalogue/profile, per-ruler inheritance, unlocks, derived bonuses and ambition progress.
-- `dist/realm.mjs`: town projects, annual conditions, council edicts and their derived effects.
+- `dist/town-rules.mjs`: town plots, the building and level tables, neighbour bonuses and tile forecasts. All town balance numbers live here.
+- `dist/town-screen.mjs`, `town-scene.mjs` and `town.css`: the full-screen town, its 3D plot with villagers and coins, and the flat fallback.
+- `dist/realm.mjs`: town orders and saves, annual conditions, council edicts and their derived effects.
 - `dist/stories.mjs`: authored multi-year story branches, readiness, outcomes and validation.
 - `dist/personal-goals.mjs`: individual goal selection, structured progress and once-only celebrations.
 - `dist/notices.mjs`: bounded, persistent, linked outcome notices with fog-safe generation.
@@ -143,6 +145,8 @@ Detailed evidence and limitations are in `tests/QA-SIMULATION.md` and `tests/QA-
 
 `npm run test:cards` verifies card quotas, persistent unlocks, ambition reward idempotence, succession and effects. `npm run test:browser:cards` checks the collection, inheritance and cross-campaign save flows through the browser. Card design and API rules are in `CARDS_CONTRACT.md`.
 
+`npm run test:town` and `npm run test:browser:town` cover town plots, neighbour income, old saves and building a town by touch on a phone.
+
 `npm run test:realm` and `npm run test:browser:realm` verify the Living Realm expansion. The work contract is in `REALM_CONTRACT.md`; independent evidence is in `tests/QA-REALM.md` and `tests/QA-REALM-BROWSER.md`.
 
 `npm run test:playtest` runs earned-resource campaign journeys across all three maps and generations, including expedition availability and fog regressions; it is included in `npm test`. `npm run test:browser:campaign` verifies the main 3D campaign and menu flows. Evidence and limits are in `tests/QA-PLAYTEST.md` and `tests/QA-CAMPAIGN-UI.md`; the implementation contract is `CAMPAIGN_UI_CONTRACT.md`. Existing browser suites also exercise their original semantics through the new menus.
@@ -157,7 +161,7 @@ The existing private Site identity is retained in `.openai/hosting.json`. Only p
 
 Movement previews use a high-contrast route above scenery, numbered steps, and a destination badge with AP cost. Red markers identify attacks or unavailable destinations. The overlay follows pan/zoom, respects undiscovered terrain, and works in the 2D fallback. Run `npm run test:browser:movement` against the local preview for the focused interaction checks.
 
-Town models now show completed markets, granaries, infirmaries and watchposts in their courtyards. Active projects show scaffolding; trade and training towns have matching specialty props. Civilian character variants appear in family, learning and building scenes.
+Town models now show completed markets, granaries, infirmaries and watchposts in their courtyards. Governors’ projects show scaffolding; trade and training towns have matching specialty props. Civilian character variants appear in family, learning and building scenes.
 
 Story moments include succession, birth, revolt, construction completion and claimed personal ambitions alongside battles, captures and learning. **Menu → Settings → Story moments → All** enables the full set; Important shows captures, succession and revolts. Scenes use resolved, saved outcomes, remain skippable and respect reduced motion. At most one scene plays per action/year transition (succession and revolt take priority); the Journal retains the other events. Reloading does not replay scenes. Run `npm run test:browser:milestones` for real-action scene checks and animation lifecycle verification.
 
