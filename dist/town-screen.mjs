@@ -1,5 +1,6 @@
 import {BUILDINGS,PLOT_SIZE,HALL,buildingKind,tileLevel} from './town-rules.mjs';
 import {cue,setMood} from './sound.mjs';
+import {burst} from './celebrate.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NATURE={pond:'Pond',trees:'Woodland'};
@@ -92,15 +93,17 @@ export function createTownScreen({getTown,getGold,placement,removal,place,remove
     pops.append(el);setTimeout(()=>el.remove(),getSettings().reducedMotion?1600:1300);while(pops.children.length>14)pops.firstChild.remove();
   }
   function say(text){toast.textContent=text;toast.classList.add('is-shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('is-shown'),3600);}
-  async function change(order,reward=null){
+  async function change(order,reward=null,from=null){
     if(working)return;const before=getTown(id),current=id;working=true;problem='';render();let ok=false;
     try{ok=await order();}finally{working=false;}
     if(id!==current||!root.open)return;
     const after=getTown(id);if(!ok)problem=reward?'That could not be done. Try again.':'That could not be done. Check your gold and try again.';
     cue(!ok?'no':reward?'reward':after.level>before.level?'level':after.buildings.length<before.buildings.length?'clear':'build');
     if(ok&&!reward&&after.effects.gold>before.effects.gold)cue('coins',{delay:.35});
+    if(ok&&from)burst({x:from.left+from.width/2,y:from.top+from.height*.3,count:34,tone:'gold'});
+    if(ok&&!reward&&after.level>before.level){const r=stage.getBoundingClientRect();burst({x:r.left+r.width/2,y:r.top+r.height*.45,count:60,tone:'festive'});}
     if(ok){
-      tile=null;confirming=false;if(after.level>before.level){later=false;if(after.pick)kind=null;}render();scene?.setBuildings(after.buildings);
+      tile=null;confirming=false;if(after.level>before.level){later=false;if(after.pick)kind=null;}render();scene?.setBuildings(after.buildings);if(!reward&&after.level>before.level)scene?.cheer();
       // Show every building that now earns more, not only the new one.
       for(const b of after.buildings){const more=b.gold-(at(before,b.tile)?.gold||0);if(more>0)pop(b.tile,`+${more}`,true);}
       if(reward)say(`${after.name} has its ${reward.name.toLowerCase()}.`);
@@ -110,13 +113,13 @@ export function createTownScreen({getTown,getGold,placement,removal,place,remove
   root.addEventListener('click',event=>{
     const button=event.target.closest('button');if(!button||working)return;
     if(button.dataset.kind){kind=kind===button.dataset.kind?null:button.dataset.kind;if(tile&&at(getTown(id),tile))tile=null;confirming=false;problem='';render();return;}
-    if(button.dataset.reward){const reward=getTown(id).pick?.options.find(r=>r.id===button.dataset.reward);if(reward)change(()=>choose(id,reward.id),reward);return;}
+    if(button.dataset.reward){const reward=getTown(id).pick?.options.find(r=>r.id===button.dataset.reward);if(reward){const from=button.getBoundingClientRect();change(()=>choose(id,reward.id),reward,from);}return;}
     if(button.dataset.tile){
       const town=getTown(id),t=button.dataset.tile;confirming=false;problem='';
       if(button.getAttribute('aria-disabled')==='true'){const n=town.nature[t];cue('no');say(n==='pond'?'Rice fields beside the pond earn more.':n?'Workshops beside woodland earn more.':t===`${HALL.x},${HALL.y}`?'The town hall.':`This land opens at level ${tileLevel(t)}.`);return;}
       if(at(town,t))kind=null;
       if(town.pick)later=true;
-      tile=tile===t?null:t;cue('tile');render();return;
+      tile=tile===t?null:t;cue('tile');render();if(tile)scene?.tap(tile);return;
     }
     const act=button.dataset.town;
     if(act==='close')close();

@@ -56,6 +56,42 @@ await test('the mute button fits the smallest phone beside the year, gold and co
   boxes.forEach(([left,right],i)=>{assert.ok(left>=0&&right<=320);if(i)assert.ok(left>=boxes[i-1][1]-1,'overlap');});
 });
 
+/** One weak neutral town beside the army, chosen and ready to attack. */
+async function besideTown(page){
+  const town=await page.evaluate(async key=>{const E=await import('./engine.mjs'),s=E.fresh({difficulty:'gentle',fog:false,rules:'core'}),a=s.armies[0];s.enemies=[];s.gold=300;
+    const c=s.cities.filter(c=>c.owner!=='you').sort((x,y)=>E.distance(x,a)-E.distance(y,a))[0];c.owner='neutral';c.guard=1;
+    const spot=s.map.find(t=>t.terrain==='plain'&&E.distance(t,c)===1&&!s.cities.some(k=>k.x===t.x&&k.y===t.y));a.x=spot.x;a.y=spot.y;localStorage.setItem(key,JSON.stringify(s));return {id:c.id,x:c.x,y:c.y,name:c.name};},GAME);
+  await page.reload();await page.waitForFunction(()=>window.__bannerCampaign);await page.locator('#menu-continue').tap();
+  await page.locator('#open-main-menu').tap();await page.locator('#menu-settings').tap();await page.locator('.keyboard-picker summary').tap();
+  await page.locator('#inspect-x').fill(String(town.x+1));await page.locator('#inspect-y').fill(String(town.y+1));await page.locator('#inspect-tile').tap();
+  return town;
+}
+const party=page=>page.evaluate(()=>window.__bannerCampaign.getDiagnostics().celebration);
+// Read in the same moment it is found: a slow machine can outlast the ribbon.
+const shown=async page=>(await page.waitForFunction(()=>{const d=window.__bannerCampaign.getDiagnostics();return d.celebration.ribbon&&d;})).jsonValue();
+const quiet=page=>page.waitForFunction(()=>!window.__bannerCampaign.getDiagnostics().celebration.open);
+const taking=await phone({renderer:'3d',reducedMotion:false});
+await test('taking a town is announced, celebrated and then out of the way',taking,async()=>{
+  const town=await besideTown(taking);await taking.waitForFunction(()=>window.__bannerCampaign.getDiagnostics().view.renderer==='3d');
+  await taking.locator('#confirm-route').tap();const now=(await shown(taking)).celebration;assert.equal(now.ribbon,`${town.name} is yours!`);assert.ok(now.bits>0);await heard(taking,'capture');
+  assert.equal(await taking.evaluate(()=>getComputedStyle(document.querySelector('.celebration')).pointerEvents),'none');
+  await quiet(taking);assert.equal((await party(taking)).running,false);
+});
+await test('leaves drift over the year review without blocking it',taking,async()=>{
+  await idle(taking);await taking.locator('#end-year').tap();await taking.waitForFunction(()=>window.__bannerCampaign.getDiagnostics().celebration.bits>0);
+  await taking.locator('#game-dialog [data-close]').tap();assert.equal(await taking.locator('#game-dialog').isVisible(),false);await quiet(taking);
+});
+await test('a won campaign gets fireworks',taking,async()=>{
+  await taking.evaluate(key=>{const s=window.__bannerCampaign.getState();s.campaign.won=true;s.campaign.reason='The valley is one.';localStorage.setItem(key,JSON.stringify(s));},GAME);
+  await taking.reload();await taking.waitForFunction(()=>window.__bannerCampaign);await taking.locator('#menu-continue').tap();
+  await taking.waitForFunction(()=>window.__bannerCampaign.getDiagnostics().celebration.bits>100);await heard(taking,'win');
+});
+const calm=await phone({renderer:'3d',reducedMotion:true});
+await test('reduce motion keeps the words and drops the movement',calm,async()=>{
+  const town=await besideTown(calm);await calm.waitForFunction(()=>window.__bannerCampaign.getDiagnostics().view.renderer==='3d');
+  await calm.locator('#confirm-route').tap();const d=await shown(calm);assert.equal(d.celebration.ribbon,`${town.name} is yours!`);assert.equal(d.celebration.bits,0);assert.equal(d.view.scene.life,null);assert.equal(d.view.scene.bounces,0);
+});
+
 await browser.close();
 if(errors.length){console.error(errors);failures.push('page errors');}
 if(failures.length){console.error(`${failures.length} failed`);process.exit(1);}

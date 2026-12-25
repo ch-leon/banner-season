@@ -174,6 +174,8 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
     $('inspect-feedback').textContent = ''; closeAll(); onInspectTile(tile.x, tile.y);
     $('confirm-route').disabled ? $('open-main-menu').focus() : $('confirm-route').focus();
   });
+  // iPhones show a pressed button only on pages that listen for touches.
+  listen(document, 'touchstart', () => {}, { passive: true });
   startAudio(); syncSettings(); update();
   return { openMainMenu, closeMainMenu, openPanel, closePanel, closeAll, update, getSettings, dispose() { if (disposed) return; disposed = true; closeAll(); cleanup.forEach(fn => fn()); } };
 }
