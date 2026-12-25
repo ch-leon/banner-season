@@ -1,4 +1,5 @@
 import {TROOP_ICONS} from './battle-stage.mjs';
+import {cue} from './sound.mjs';
 import {TROOPS,BEATS,TROOP_NAMES} from './battle-plan.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -28,7 +29,7 @@ export function doorWords(door,troops){
  */
 export function createDungeonScreen({getView,open:openDoor,take,leave,heal,describe,getSettings=()=>({}),onClose=()=>{}}){
   const root=document.createElement('dialog');root.id='dungeon-screen';root.className='dungeon-screen';root.setAttribute('aria-labelledby','dungeon-name');
-  root.innerHTML=`<header class="dungeon-head"><div><h2 id="dungeon-name"></h2><ol class="dungeon-path" aria-hidden="true"></ol><p class="sr-only" id="dungeon-depth"></p></div><dl><div><dt>Strength</dt><dd id="dungeon-strength"></dd></div><div><dt>Actions</dt><dd id="dungeon-actions"></dd></div><div><dt>Gold found</dt><dd id="dungeon-gold"></dd></div></dl></header>
+  root.innerHTML=`<header class="dungeon-head"><div><h2 id="dungeon-name"></h2><ol class="dungeon-path" aria-hidden="true"></ol><p class="sr-only" id="dungeon-depth"></p></div><dl><div><dt>Strength</dt><dd id="dungeon-strength"></dd></div><div><dt>Actions</dt><dd id="dungeon-actions"></dd></div><div><dt>Gold found</dt><dd id="dungeon-gold"></dd></div></dl><button class="mute-button" data-mute aria-label="Mute sound"></button></header>
     <div class="dungeon-stage"><p class="dungeon-toast" role="status"></p></div><section class="dungeon-sheet"></section>`;
   document.body.append(root);
   const $=q=>root.querySelector(q),stage=$('.dungeon-stage'),sheet=$('.dungeon-sheet'),toast=$('.dungeon-toast');
@@ -65,6 +66,8 @@ export function createDungeonScreen({getView,open:openDoor,take,leave,heal,descr
     let result=false;
     try{if(index!==null)await scene?.enter(index);result=await order();}finally{working=false;}
     if(!root.open)return;
+    // A door that led to a fight has already been heard in the battle.
+    cue(!result?'no':result.description?'level':result.trapped||result.driven?'thud':result.healed?'reward':result.gold?'coins':'build');
     const view=getView();
     if(!view&&result){
       if(result.driven)ending={title:'Driven out',text:`Your commander is wounded. You keep ${result.kept} gold. They camp at the ruin, safe until the year turns.`,driven:true};

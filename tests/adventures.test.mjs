@@ -82,9 +82,9 @@ test('a banner that climbs out is safe at the ruin until the year turns, or unti
     s.enemies=[{id:'foe',faction:'bandits',name:'Raiders',x:t.x,y:t.y,hp:100,ap:8,troops:{spear:34,bow:33,horse:33},veteran:0}];
     return {s:E.migrate(s),hp:a.hp};
   };
-  const strike=s=>{for(let i=0;i<4;i++){s.enemies[0].ap=8;E.npc(s);}};
-  const camped=setup();assert.equal(E.sheltered(camped.s,camped.s.armies[0]),true);strike(camped.s);assert.equal(camped.s.armies[0].hp,camped.hp);
-  const later=setup();later.s.year++;assert.equal(E.sheltered(later.s,later.s.armies[0]),false);strike(later.s);assert.ok(!later.s.armies.length||later.s.armies[0].hp<later.hp);
+  const attacked=s=>{for(let i=0;i<4;i++){s.enemies[0].ap=8;if(E.npc(s).some(a=>a.type==='attack'))return true;}return false;};
+  const camped=setup();assert.equal(E.sheltered(camped.s,camped.s.armies[0]),true);assert.equal(attacked(camped.s),false);assert.equal(camped.s.armies[0].hp,camped.hp);
+  const later=setup();later.s.year++;assert.equal(E.sheltered(later.s,later.s.armies[0]),false);assert.equal(attacked(later.s),true);
   const moved=setup(),a=moved.s.armies[0];a.x+=1;assert.equal(E.sheltered(moved.s,a),false);
 });
 test('missions arrive from year 5, never more than two, on open ground, and expire',()=>{

@@ -19,6 +19,7 @@
     "dev": "python -m http.server 4173 --bind 127.0.0.1 --directory dist",
     "test:realm": "node tests/realm.test.mjs",
     "test:town": "node tests/town-rules.test.mjs",
+    "test:browser:feel": "node tests/feel-browser.mjs",
     "test:browser:town": "node tests/town-browser.mjs",
     "test:browser:realm": "node tests/realm-browser.mjs",
     "test:browser:3d": "node tests/3d-browser.mjs",

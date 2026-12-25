@@ -24,7 +24,7 @@
 .dungeon-below{margin:0 auto 9px;font-size:14px;line-height:1.35;color:#c9d5cd}
 .dungeon-doors{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .dungeon-doors[data-count="1"]{grid-template-columns:1fr}
-.dungeon-screen button{min-height:48px;border-radius:12px;font-size:16px}
+.dungeon-screen button:not(.mute-button){min-height:48px;border-radius:12px;font-size:16px}
 .dungeon-card{display:grid;justify-items:center;align-content:start;gap:3px;padding:10px 6px 12px;border:2px solid #cbb483;background:#f8f0d8;color:#24332f;white-space:normal}
 .dungeon-card:hover:not(:disabled){background:#fff9e6}
 .dungeon-card:disabled{opacity:.55}

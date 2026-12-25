@@ -1,4 +1,5 @@
 import {renderMap,projectMapPoint} from './map-view.mjs';
+import {cue} from './sound.mjs';
 
 /** Bridges the unchanged campaign model to either presentation. Owns no game state. */
 export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeChange=()=>{},settings={}}){
@@ -41,8 +42,17 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
     if(scene){scene.setState(s,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[],goal:options.goal||null});show('3d');}
     else {paintSVG();show('2d');if(preferences.renderer==='3d'&&!fallback)start();}
   }
+  /** What the player should hear about a change, whichever map is showing. */
+  function announce(before,after){
+    const was=new Map((before.cities||[]).map(c=>[c.id,c.owner]));
+    const changed=(after.cities||[]).filter(c=>was.has(c.id)&&was.get(c.id)!==c.owner);
+    if(changed.some(c=>c.owner==='you'))cue('capture');
+    else if(changed.some(c=>was.get(c.id)==='you'))cue('lost');
+    if((after.armies||[]).some(a=>{const old=(before.armies||[]).find(b=>b.id===a.id);return old&&(old.x!==a.x||old.y!==a.y);}))cue('step');
+  }
   async function transition(before,after,nextOptions=options){
     if(disposed)return;
+    announce(before,after);
     if(!scene||preferences.reducedMotion){update(after,nextOptions);return;}
     transitioning=true;pending=null;
     try{

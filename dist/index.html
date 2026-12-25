@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#214b41">
   <meta name="description" content="Lead a household across generations. Explore, build alliances, raise heirs and leave a lasting realm.">
   <title>Banner Season · Dynasties</title>
-  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="game-shell.css"><link rel="stylesheet" href="battle.css"><link rel="stylesheet" href="town.css"><link rel="stylesheet" href="dungeon.css">
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="game-shell.css"><link rel="stylesheet" href="battle.css"><link rel="stylesheet" href="town.css"><link rel="stylesheet" href="dungeon.css"><link rel="stylesheet" href="feel.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23234c40'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-size='45' fill='%23e6c88e'%3E✣%3C/text%3E%3C/svg%3E">
 </head>
 <body class="campaign-game">
@@ -19,6 +19,7 @@
       <div><dt>Court</dt><dd id="shell-court">0</dd></div>
       <div class="hud-generation"><dt>Generation</dt><dd id="generation">1</dd></div>
     </dl>
+    <button class="mute-button" data-mute aria-label="Mute sound"></button>
   </header>
   <main class="campaign-board" aria-label="Campaign map">
     <div id="campaign-scene-host" class="campaign-scene-host" aria-label="Three-dimensional tactical realm"></div>
@@ -56,6 +57,8 @@
   <div class="menu-content"><div class="menu-heading"><span class="eyebrow">YOUR NEXT CHAPTER</span><button id="close-main-menu" class="shell-close" aria-label="Close main menu">×</button></div>
     <div id="menu-home"><p id="menu-campaign-summary" class="menu-summary">Begin a household and shape its inheritance.</p><div class="menu-actions"><button id="menu-continue" class="primary" disabled>Continue <span>→</span></button><button id="restart">New game <span>▸</span></button><button id="menu-custom">Custom game <span>⚙</span></button><button id="legacy-cards">Legacy cards</button><button id="menu-settings">Settings <span>☷</span></button><button id="menu-import">Import campaign <span>↑</span></button><button id="menu-recovery">Saves & recovery <span>↺</span></button><button id="help">How to play <span>?</span></button></div><p id="save-status" class="fine">Your household awaits</p><a class="art-study-link" href="./preview-3d.html">Visit the separate 3D art study →</a></div>
     <section id="menu-settings-panel" aria-labelledby="settings-title" hidden><button id="settings-back" class="quiet">← Main menu</button><h2 id="settings-title">Make yourself at home.</h2><div class="shell-settings">
+      <label class="shell-checkbox"><input id="setting-sound" type="checkbox"><span>Sound<small>Starts with your first tap. Stays quiet while your phone is on silent.</small></span></label>
+      <label class="shell-checkbox"><input id="setting-music" type="checkbox"><span>Music<small>Quiet tunes for the map, your towns and battles.</small></span></label>
       <label for="setting-renderer">Map presentation<select id="setting-renderer"><option value="3d">3D tabletop</option><option value="2d">2D illustrated map</option></select><small>Both views use the same campaign. Drag to pan and pinch to zoom in 3D.</small></label>
       <label for="setting-moments">Story moments<select id="setting-moments"><option value="important">Important · battles, captures, succession & revolts</option><option value="all">All · family & town milestones too</option><option value="off">Off · stay on the map</option></select><small>Scenes can always be skipped. Outcomes stay the same.</small></label>
       <label class="shell-checkbox"><input id="setting-reduced-motion" type="checkbox"><span>Reduce motion<small>Shorter transitions and still camera moments.</small></span></label>

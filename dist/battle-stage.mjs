@@ -1,5 +1,7 @@
 import {TROOPS,TROOP_NAMES,planBattle,describeResult,matchup} from './battle-plan.mjs';
+import {cue,setMood} from './sound.mjs';
 
+const ROUND_CUES={bow:['arrows','thud'],horse:['charge','clash'],spear:['advance','clash']};
 const SPEED_KEY='banner-season-battle-speed-v1';
 export const TROOP_ICONS=Object.freeze({
   spear:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 16 8M14 4l6 0 0 6-6 0z"/></svg>',
@@ -25,7 +27,7 @@ export function createBattleStage({getReducedMotion=()=>false}={}){
   const dialog=document.createElement('dialog');
   dialog.id='battle-stage';dialog.className='battle-stage';dialog.setAttribute('aria-label','Battle');dialog.tabIndex=-1;
   const side=key=>`<section class="battle-side" data-side="${key}"><h2></h2><span class="battle-strength"></span><div class="battle-troops">${TROOPS.map(k=>`<div class="battle-troop" data-troop="${k}" title="${TROOP_NAMES[k]}">${TROOP_ICONS[k]}<span class="battle-bar"><i></i></span><span class="battle-count"></span></div>`).join('')}</div></section>`;
-  dialog.innerHTML=`<div class="battle-field"></div><div class="battle-numbers" aria-hidden="true"></div>${side('enemy')}<div class="battle-middle"><div id="battle-round" class="battle-round" role="status"></div></div><div class="battle-foot"><div class="battle-controls"><button data-battle="speed" aria-pressed="false" aria-label="Double speed">2×</button><button data-battle="skip">Skip</button></div><section class="battle-result" hidden><h1></h1><p></p><ul class="battle-rewards"></ul><button data-battle="continue">Continue</button></section>${side('you')}</div>`;
+  dialog.innerHTML=`<div class="battle-field"></div><div class="battle-numbers" aria-hidden="true"></div>${side('enemy')}<div class="battle-middle"><div id="battle-round" class="battle-round" role="status"></div></div><div class="battle-foot"><div class="battle-controls"><button class="mute-button" data-mute aria-label="Mute sound"></button><button data-battle="speed" aria-pressed="false" aria-label="Double speed">2×</button><button data-battle="skip">Skip</button></div><section class="battle-result" hidden><h1></h1><p></p><ul class="battle-rewards"></ul><button data-battle="continue">Continue</button></section>${side('you')}</div>`;
   document.body.append(dialog);
   const $=q=>dialog.querySelector(q),field=$('.battle-field'),numbers=$('.battle-numbers'),caption=$('#battle-round'),result=$('.battle-result'),controls=$('.battle-controls'),speedButton=$('[data-battle=speed]');
   let fast=false;try{fast=localStorage.getItem(SPEED_KEY)==='2';}catch{}
@@ -49,9 +51,11 @@ export function createBattleStage({getReducedMotion=()=>false}={}){
     const {plan,times}=record;
     let title='';
     plan.rounds.forEach((round,i)=>{
-      if(t>=times[i].start)title=round.title;
+      // A skipped fight jumps to its result, so only blows happening now are heard.
+      const [begins,lands]=ROUND_CUES[round.troop];
+      if(t>=times[i].start){title=round.title;if(record.begun<=i){record.begun=i+1;if(t<times[i].hit)cue(begins);}}
       if(t<times[i].hit||record.landed>i)return;
-      record.landed=i+1;
+      record.landed=i+1;if(t<times[i].hit+.4)cue(lands);
       for(const key of ['you','enemy']){
         paintSide(key,round.after[key]);
         for(const k of TROOPS)if(round.hits[key].troops[k])pop(key,k,round.hits[key].troops[k]);
@@ -61,7 +65,7 @@ export function createBattleStage({getReducedMotion=()=>false}={}){
   }
   function showResult(){
     const record=active;if(!record||record.finished)return;
-    record.finished=true;
+    record.finished=true;setMood('battle',false);cue({victory:'victory',defeat:'defeat'}[record.plan.outcome]||'standoff');
     const {plan}=record,words=describeResult(plan);
     for(const key of ['you','enemy'])paintSide(key,plan.rounds.at(-1)?.after[key]||plan.sides[key].start);
     numbers.replaceChildren();caption.textContent='';controls.hidden=true;
@@ -74,7 +78,7 @@ export function createBattleStage({getReducedMotion=()=>false}={}){
   function close(){
     if(dialog.open)dialog.close();
     if(!active)return;
-    const record=active;active=null;
+    const record=active;active=null;setMood('battle',false);
     if(record.view){last={...record.view.getDiagnostics(),disposed:true};record.view.dispose();}
     field.replaceChildren();numbers.replaceChildren();record.resolve();
   }
@@ -89,10 +93,10 @@ export function createBattleStage({getReducedMotion=()=>false}={}){
   async function play(battle){
     if(active)return;
     const plan=planBattle(battle);let resolve;const completion=new Promise(done=>{resolve=done;});
-    const record={plan,resolve,view:null,landed:0,finished:false,times:[]};active=record;
+    const record={plan,resolve,view:null,landed:0,begun:0,finished:false,times:[]};active=record;
     for(const key of ['you','enemy']){$(`.battle-side[data-side=${key}] h2`).textContent=battle[key].name;paintSide(key,plan.sides[key].start);}
     caption.textContent='';result.hidden=true;controls.hidden=false;
-    dialog.showModal();dialog.focus({preventScroll:true});
+    dialog.showModal();dialog.focus({preventScroll:true});setMood('battle',true);if(!getReducedMotion())cue('battle');
     try{
       const {createBattleScene,battleTimes}=await import('./battle-scene-3d.mjs');
       if(active!==record)return completion;
