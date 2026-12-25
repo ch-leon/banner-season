@@ -3,6 +3,7 @@ import * as E from './engine.mjs';
 import {createGameShell} from './game-shell.mjs';
 import {createCampaignView} from './campaign-view.mjs';
 import {createCampaignMoments} from './campaign-moments.mjs';
+import {createBattleStage,matchupMarkup} from './battle-stage.mjs';
 import {recordNotices,noticesView,markNoticeRead} from './notices.mjs';
 import {currentGoal} from './guide.mjs';
 import {createTownScreen} from './town-screen.mjs';
@@ -30,10 +31,12 @@ let zoom = 1;
 let dialogMode = null;
 let firstVisit = true;
 let lastFeedback = '';
+// Town garrisons always fight as an even mix.
+const GARRISON=Object.freeze({spear:34,bow:33,horse:33});
 let lastBattleStamp = '';
 let battleUntil = 0;
 let saveBlocked = false;
-let shell=null, view=null, moments=null, townScreen=null;
+let shell=null, view=null, moments=null, battles=null, townScreen=null;
 let dialogReturnTarget=null;
 const hasCampaign=()=>!firstVisit&&!saveBlocked;
 const openFolds = new Set();
@@ -393,7 +396,7 @@ function renderRoute(preview) {
   if(preview&&!known){
     $('route-info').innerHTML=`<strong>Unexplored country</strong><p>Advance carefully to discover this part of the realm.</p><small>${preview.cost} AP</small>`;
   } else if (preview) {
-    $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.dealt !== undefined ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} / ${currentArmy()?.ap||0} AP available${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
+    $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.kind==='attack'?matchupMarkup(currentArmy()?.troops,s.enemies.find(e=>e.x===selectedTile.x&&e.y===selectedTile.y)?.troops||(city?GARRISON:null)):''}${preview.dealt !== undefined && preview.kind!=='attack' ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} / ${currentArmy()?.ap||0} AP available${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
   } else if (known && city?.owner === 'you') {
     $('route-info').innerHTML = `<strong>${esc(city.name)}</strong><p>Your town. Enter it to place buildings and watch it grow.</p>`;
   } else if (selectedTile) {
@@ -968,9 +971,19 @@ function reopenDetail(previous){
   const {mode,id}=previous;
   if(mode==='person')personDialog(id);else if(mode==='city')cityDialog(id);else if(mode==='diplomacy')diplomacyDialog(id);else if(mode==='army')armyDialog();else if(mode==='tree')treeDialog();else if(mode==='expedition'&&s.expedition)expeditionDialog();else if(mode==='report')yearDialog();else if(mode==='event'&&s.event)eventDialog();else if(mode==='succession')successionDialog();else if(mode==='appointment')appointmentDialog(id);else if(mode==='governor')governorDialog(id);else if(mode==='exploration')explorationDialog(id);else if(mode==='militaryCampaign')militaryCampaignDialog(id);else if(mode==='reports')reportsDialog();
 }
-async function presentMoment(before,learning=null){
+/** Play the fights just resolved, before the map moves on. Adds what was shown to `shown`. */
+async function showBattles(shown){
+  const fights=E.takeBattles(s);
+  if(!fights.length||shell.getSettings().moments==='off')return;
+  // The outcome is safe on the device before any of it is shown.
+  save();
+  view.setPaused(true);
+  try{for(const fight of fights){shown.add('battle');if(fight.captured)shown.add('capture');await battles.play(fight);}}
+  finally{view.setPaused(false);}
+}
+async function presentMoment(before,learning=null,shown=new Set()){
   const event=transactionMoment(before,learning),preference=shell.getSettings().moments;
-  if(!shouldShowMoment(event,preference))return false;
+  if(!shouldShowMoment(event,preference)||shown.has(event.kind))return false;
   const previous=dialogMode&&$('game-dialog').open?{...dialogMode}:null,origin=dialogReturnTarget;
   closeDialog({restore:false});shell.closeAll();
   await moments.play(event);
@@ -980,7 +993,7 @@ async function presentMoment(before,learning=null){
 async function mutate(fn,{response=false,close=false,learning=null}={}){
   if(busy||!hasCampaign())return false;
   const before=transactionSnapshot();lastFeedback='';$('dialog-feedback').hidden=true;
-  busy=true;render();
+  const shown=new Set();busy=true;render();
   const lockedControls=[...$('dialog-content').querySelectorAll('button,input,select')].map(control=>({control,disabled:control.disabled}));
   for(const {control} of lockedControls)control.disabled=true;
   let ok=false;
@@ -988,14 +1001,15 @@ async function mutate(fn,{response=false,close=false,learning=null}={}){
     ok=E.observe(s,fn,{remote:false});
     if(!ok){feedback('That choice is not available right now. Check its requirements and your remaining resources.');return false;}
     if(close)closeDialog({restore:false});
+    await showBattles(shown);
     await view.transition(before.state,E.knowledgeView(s));
     if(response&&!isEnded()){
-      const previous=structuredClone(E.knowledgeView(s));E.scheduleStep(s,{wait:false});await view.transition(previous,E.knowledgeView(s));
+      const previous=structuredClone(E.knowledgeView(s));E.scheduleStep(s,{wait:false});await showBattles(shown);await view.transition(previous,E.knowledgeView(s));
     }
     E.evaluatePersonalGoals(s);recordNotices(s,before.state);
     render();
     // Save the result before showing its optional presentation.
-    await presentMoment(before,learning);
+    await presentMoment(before,learning,shown);
     return true;
   }catch(error){console.error(error);feedback('That action could not be completed. Your campaign is still open.');return false;}
   finally{
@@ -1009,32 +1023,33 @@ async function confirmJourney(){
   const initial=withKnowledge(previewSelected);if(!initial)return;
   armySheet=false;
   const before=transactionSnapshot(),armyId=E.knowledgeView(s).selectedArmy,commanderId=withKnowledge(currentArmy)?.leaderId,route=initial.path?.length?initial.path:[{...selectedTile}];
-  busy=true;stopJourney=false;lastFeedback='';render();
+  const shown=new Set();busy=true;stopJourney=false;lastFeedback='';render();
   try{
     for(let i=0;i<route.length;i++){
       if(stopJourney||isEnded())break;
       const army=s.armies.find(a=>a.id===armyId),step=route[i],previous=structuredClone(E.knowledgeView(s));
       if(!army||army.hp<=0||!E.act(s,step.x,step.y,armyId))break;
+      await showBattles(shown);
       await view.transition(previous,E.knowledgeView(s));render();
       if(isEnded() || s.ruler !== before.state.ruler) break;
-      const response=structuredClone(E.knowledgeView(s));E.scheduleStep(s,{wait:false});await view.transition(response,E.knowledgeView(s));render();
+      const response=structuredClone(E.knowledgeView(s));E.scheduleStep(s,{wait:false});await showBattles(shown);await view.transition(response,E.knowledgeView(s));render();
       const moved=s.armies.find(a=>a.id===armyId);
       if(!moved||moved.x!==step.x||moved.y!==step.y||moved.hp<=0||moved.leaderId!==commanderId||s.ruler!==before.state.ruler)break;
       const danger=s.enemies.some(e=>E.distance(e,moved)<=1&&!(s.rivals.find(r=>r.id===e.faction)?.truceUntil>=s.year));
       if(danger&&i<route.length-1){lastFeedback='Journey paused: a rival is nearby. Review your next move.';break;}
     }
     const arrived=E.knowledgeView(s).armies.find(a=>a.id===armyId);
-    selectedTile=initial.arrive&&arrived&&E.distance(arrived,initial.arrive)<=1&&arrived.leaderId===commanderId?initial.arrive:null;if(selectedTile)view?.focus(selectedTile.x,selectedTile.y,sheetLift());E.evaluatePersonalGoals(s);recordNotices(s,before.state);render();await presentMoment(before);
+    selectedTile=initial.arrive&&arrived&&E.distance(arrived,initial.arrive)<=1&&arrived.leaderId===commanderId?initial.arrive:null;if(selectedTile)view?.focus(selectedTile.x,selectedTile.y,sheetLift());E.evaluatePersonalGoals(s);recordNotices(s,before.state);render();await presentMoment(before,null,shown);
   }finally{busy=false;render();if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();}
 }
 async function endYear(){
   if(busy||!hasCampaign()||isEnded())return;
   if(s.event){eventDialog();return;}
   if(s.expedition){expeditionDialog();return;}
-  const before=transactionSnapshot();lastFeedback='';busy=true;render();
+  const before=transactionSnapshot(),shown=new Set();lastFeedback='';busy=true;render();
   try{
     if(!E.endYear(s)){feedback(s.last||'Resolve the current decision before ending the year.');return;}
-    selectedTile=null;armySheet=false;await view.transition(before.state,E.knowledgeView(s));render();await presentMoment(before);
+    selectedTile=null;armySheet=false;await showBattles(shown);await view.transition(before.state,E.knowledgeView(s));render();await presentMoment(before,null,shown);
   }finally{busy=false;render();}
   if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();else yearDialog();
 }
@@ -1280,6 +1295,7 @@ townScreen=createTownScreen({
   openAffairs:id=>cityDialog(id)
 });
 moments=createCampaignMoments({getPreference:()=>shell.getSettings().moments,getReducedMotion:()=>shell.getSettings().reducedMotion});
-window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),town:townScreen.getDiagnostics()})});
-window.addEventListener('pagehide',()=>{moments?.dispose();view?.dispose();shell?.dispose();});
+battles=createBattleStage({getReducedMotion:()=>shell.getSettings().reducedMotion});
+window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics(),town:townScreen.getDiagnostics()})});
+window.addEventListener('pagehide',()=>{battles?.dispose();moments?.dispose();view?.dispose();shell?.dispose();});
 syncCards(false);render();shell.openMainMenu();
