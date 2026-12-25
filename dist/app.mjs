@@ -5,6 +5,7 @@ import {createCampaignView} from './campaign-view.mjs';
 import {createCampaignMoments} from './campaign-moments.mjs';
 import {recordNotices,noticesView,markNoticeRead} from './notices.mjs';
 import {currentGoal} from './guide.mjs';
+import {createTownScreen} from './town-screen.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'banner-season-dynasties-v2';
@@ -32,10 +33,9 @@ let lastFeedback = '';
 let lastBattleStamp = '';
 let battleUntil = 0;
 let saveBlocked = false;
-let shell=null, view=null, moments=null;
+let shell=null, view=null, moments=null, townScreen=null;
 let dialogReturnTarget=null;
 const hasCampaign=()=>!firstVisit&&!saveBlocked;
-const expandedTownProjects = new Set(['willow-home']);
 const openFolds = new Set();
 
 function validateSave(value) {
@@ -395,7 +395,7 @@ function renderRoute(preview) {
   } else if (preview) {
     $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.dealt !== undefined ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} / ${currentArmy()?.ap||0} AP available${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
   } else if (known && city?.owner === 'you') {
-    $('route-info').innerHTML = `<strong>${esc(city.name)}</strong><p>Your town. Open it to build, set its purpose or raise an army.</p>`;
+    $('route-info').innerHTML = `<strong>${esc(city.name)}</strong><p>Your town. Enter it to place buildings and watch it grow.</p>`;
   } else if (selectedTile) {
     const revealed = s.explored.includes(`${selectedTile.x},${selectedTile.y}`) || !s.settings.fog;
     $('route-info').innerHTML = `<strong>${revealed ? esc(city?.name || poi?.name || titleCase(tile?.terrain || 'Tile')) : 'Unexplored country'}</strong><p>${isEnded() ? 'Continue the campaign or start a new household.' : revealed && (currentArmy()?.ap||0) < 2 ? 'No available route. This banner needs more action points; they return next year.' : revealed ? 'No available route with this army. Try a closer tile, a different army or a new year.' : 'Move to the edge of known territory or scout to discover this land.'}</p>`;
@@ -408,7 +408,7 @@ function renderRoute(preview) {
   $('confirm-route').hidden = busy || (!preview && known && city?.owner === 'you');
   $('cancel-route').hidden = !busy;
   const actions=[];
-  if(known&&city)actions.push(button((city.owner==='you'?'Open ':'Inspect ')+city.name,'cityDialog',city.id,{disabled:busy,primary:!preview&&city.owner==='you'}));
+  if(known&&city)actions.push(city.owner==='you'?button(`Enter ${city.name}`,'openTown',city.id,{disabled:busy||isEnded(),primary:!preview}):button(`Inspect ${city.name}`,'cityDialog',city.id,{disabled:busy}));
   if(known&&poi&&!poi.done){
     const near=currentArmy()&&E.distance(poi,currentArmy())<=1;
     actions.push(button(poi.type==='ruin'?'Plan expedition':'Visit '+poi.name,poi.type==='ruin'?'planExpedition':'visit',poi.id,{disabled:busy||Boolean(appointed)||!near||currentArmy()?.ap<2||Boolean(s.expedition),reason:appointed?'Appointed commanders choose their own immediate actions.':near?'Requires 2 action points.':'Move an army beside this landmark.'}));
@@ -714,34 +714,19 @@ function renderRealmStrip() {
   $('realm-season-strip').innerHTML = `<span class="realm-strip-icon" aria-hidden="true">${esc(outlook.next.icon)}</span><div><strong>Entering year ${s.year + 1}: ${esc(outlook.next.name)}</strong><small>Plan town projects and next year’s council order.</small></div>${story?.ready ? button('A story awaits', 'focusStory', '', {className:'story-link'}) : ''}${button('Council & towns →', 'openRealm')}`;
 }
 
-function realmOutlookMarkup() {
-  const outlook = E.realmOutlook(s);
-  const chosen = edictCatalog(outlook.edict);
-  const applied = edictCatalog(outlook.activeEdict);
-  return `<section id="realm-outlook" class="realm-outlook" aria-label="Annual conditions and forecast"><div class="section-label">THE YEAR AHEAD</div><div class="realm-weather-grid"><article class="realm-weather realm-weather-${esc(outlook.current.id)}" data-current-condition="${esc(outlook.current.id)}"><small>YEAR ${s.year} · SETTLED AT ITS START</small><div><span aria-hidden="true">${esc(outlook.current.icon)}</span><h3>${esc(outlook.current.name)}</h3></div><p>${esc(outlook.current.description)}</p></article><article class="realm-weather realm-weather-${esc(outlook.next.id)} is-forecast" data-forecast-condition="${esc(outlook.next.id)}"><small>ENTERING YEAR ${s.year + 1}</small><div><span aria-hidden="true">${esc(outlook.next.icon)}</span><h3>${esc(outlook.next.name)}</h3></div><p>${esc(outlook.next.description)}</p></article></div><p class="realm-timing">Forecast conditions change town income when you next end the year. They do not reduce movement points or harm armies.</p>${applied ? `<p class="fine realm-applied-edict">${esc(applied.name)} was applied on entering year ${s.year}. ${esc({prosperity:'An extra 3 gold per friendly town was paid.',care:'Loyal family stress eased by 8 and annual army healing increased by 5.',defence:'Garrisons recovered 8 extra strength; their capacity is 8 higher for this year.'}[applied.id]||'')}</p>` : ''}<div class="section-label">THE YEARLY COUNCIL <span>1 COURT DECISION</span></div>${chosen ? `<div class="realm-edict-pending" data-pending-edict="${esc(chosen.id)}"><strong>${esc(chosen.icon)} ${esc(chosen.name)} is chosen.</strong><p>Locked for this year. Applies once on entering year ${outlook.pendingYear || s.year + 1}.</p></div>` : `<p class="fine">Choose one optional edict for year ${s.year + 1}. It costs 1 court decision and no gold. The choice is locked for this year.</p>`}<div class="realm-edicts">${E.EDICTS.map(edict => {
-    const info = E.edictInfo(s, edict.id);
-    const selected = chosen?.id === edict.id;
-    return `<article class="realm-edict ${selected ? 'is-chosen' : ''}" data-edict-id="${esc(edict.id)}"><div class="realm-edict-icon" aria-hidden="true">${esc(edict.icon)}</div><div><h4>${esc(edict.name)}</h4><p>${esc(edict.description)}</p><small>${selected ? `Chosen for entering year ${s.year + 1}` : info.allowed ? `1 court · applies entering year ${s.year + 1}` : esc(info.reason)}</small></div>${button(selected ? 'Chosen' : 'Enact', 'enactEdict', edict.id, {disabled:busy || !info.allowed, reason:info.reason})}</article>`;
-  }).join('')}</div></section>`;
+function councilMarkup(outlook,chosen) {
+  const applied=edictCatalog(outlook.activeEdict);
+  return `${applied?`<p class="fine realm-applied-edict">${esc(applied.name)} was applied on entering year ${s.year}. ${esc({prosperity:'An extra 3 gold per friendly town was paid.',care:'Loyal family stress eased by 8 and annual army healing increased by 5.',defence:'Garrisons recovered 8 extra strength; their capacity is 8 higher for this year.'}[applied.id]||'')}</p>`:''}<div class="realm-edicts">${E.EDICTS.map(edict=>{
+    const info=E.edictInfo(s,edict.id),selected=chosen?.id===edict.id;
+    return `<article class="realm-edict ${selected?'is-chosen':''}" data-edict-id="${esc(edict.id)}"><div class="realm-edict-icon" aria-hidden="true">${esc(edict.icon)}</div><div><h4>${esc(edict.name)}</h4><p>${esc(edict.description)}</p>${selected||!info.allowed?`<small>${selected?`Chosen for entering year ${s.year+1}`:esc(info.reason)}</small>`:''}</div>${button(selected?'Chosen':'Enact','enactEdict',edict.id,{disabled:busy||!info.allowed,reason:info.reason})}</article>`;
+  }).join('')}</div>`;
 }
 
-function townProjectMarkup(city, showChoices = true) {
-  const development = s.realm.towns[city.id];
-  if (!development) return '';
-  const occupied = city.owner !== 'you';
-  const built = development.built.map(id => E.BUILDINGS.find(building => building.id === id)).filter(Boolean);
-  const project = development.project;
-  const building = project && E.BUILDINGS.find(item => item.id === project.id);
-  const used = built.length + (project ? 1 : 0);
-  const slots = [...built.map(item=>`<span class="town-building" title="${esc(item.description)}">${esc(item.icon)} ${esc(item.name)}</span>`), ...(building ? [`<span class="town-building is-building">${esc(building.icon)} ${esc(building.name)} · building</span>`] : []), ...Array.from({length:Math.max(0,2-used)},()=>'<span class="town-building is-empty">Open project slot</span>')].join('');
-  const progress = building ? `<div class="town-project-progress ${occupied?'is-paused':''}" data-project-status="${esc(city.id)}"><div class="card-heading"><strong>${esc(building.name)}</strong><span class="chip">${occupied?'Paused':`${project.remaining} year${project.remaining===1?'':'s'} to go`}</span></div><div class="bar"><span style="width:${Math.max(0,Math.min(100,(building.years-project.remaining)/building.years*100))}%"></span></div><p>${occupied ? 'Construction pauses under another banner. Remaining work resumes after you recapture this town.' : `Ready on entering year ${s.year + project.remaining}, if the town stays yours.`}</p><small>Started in year ${project.started}. Projects and completed buildings pass to your successor.</small></div>` : '';
-  const choices = showChoices && !occupied ? `<details class="town-project-plans" data-town-build="${esc(city.id)}" ${expandedTownProjects.has(city.id)?'open':''}><summary>${used>=2?'Town project slots are full':project?'Review town projects':'Plan a town project'} <span>${used} / 2 slots</span></summary><div class="town-project-options">${E.BUILDINGS.map(item=>{
-    const info=E.projectInfo(s,city.id,item.id);
-    const complete=development.built.includes(item.id);
-    const underway=project?.id===item.id;
-    return `<article class="town-project-option" data-building-id="${esc(item.id)}"><div class="card-heading"><h4><span aria-hidden="true">${esc(item.icon)}</span> ${esc(item.name)}</h4>${complete?'<span class="chip">Built</span>':underway?'<span class="chip">Underway</span>':''}</div><p>${esc(item.description)}</p><small class="project-cost">${info.cost} gold · 1 court · ${info.years} year transitions</small><small class="project-requirement">${complete ? 'Complete. Benefits apply while this town is yours.' : underway ? 'Work advances when you end a year with this town under your banner.' : info.allowed ? `Start now: ready entering year ${s.year+info.years}.` : esc(info.reason)}</small>${button(complete?'Built':underway?'Underway':`Build · ${info.cost} ◈`, 'buildProject', city.id, {arg:item.id,disabled:busy||!info.allowed,reason:info.reason})}</article>`;
-  }).join('')}</div><p class="fine">Buildings take two year transitions to finish. A granary started now cannot protect next year’s forecast. Each town keeps at most two completed or in-progress projects.</p></details>` : '';
-  return `<section class="town-development" aria-label="${esc(city.name)} projects"><div class="section-label">TOWN PROJECTS <span>${used} / 2 SLOTS</span></div><div class="town-building-slots">${slots}</div>${occupied&&built.length?'<p class="fine">These buildings remain in the town. Their benefits return when you reclaim it.</p>':''}${progress}${choices}</section>`;
+function townProjectMarkup(city) {
+  const town=E.townView(s,city.id);if(!town)return '';
+  const own=city.owner==='you',count=town.buildings.length,project=town.project&&E.BUILDINGS.find(b=>b.id===town.project.id);
+  const kinds=E.BUILDINGS.map(b=>({...b,count:town.buildings.filter(x=>x.kind===b.id).length})).filter(b=>b.count);
+  return `<section class="town-development" aria-label="${esc(city.name)} buildings"><p>Level ${town.level} · ${count?`${kinds.map(b=>`${b.count>1?b.count+' × ':''}${esc(b.name)}`).join(', ')}. ${own?'They earn':'Under your banner they would earn'} ${town.effects.gold} gold a year.`:'nothing built yet.'}</p>${project?`<p data-project-status="${esc(city.id)}">${esc(project.name)} under way, ${town.project.remaining} year${town.project.remaining===1?'':'s'} to go.</p>`:''}${own?button(`Enter ${city.name}`,'openTown',city.id,{primary:true,disabled:busy||isEnded()}):''}</section>`;
 }
 
 function renderStoryPanel() {
@@ -762,9 +747,10 @@ function completedStoryMarkup() {
 }
 
 function renderRealm() {
-  const towns = s.cities.filter(c => c.owner === 'you');
-  const known = s.cities.filter(c => c.owner !== 'you' && (!s.settings.fog || s.explored.includes(`${c.x},${c.y}`)));
-  $('panel-realm').innerHTML = `<div class="side-heading"><div class="eyebrow">LAND & ALLIANCES</div><h2>A living realm.</h2><span class="badge">${towns.length} settlements · ${Math.floor(s.gold)} gold</span></div>${realmOutlookMarkup()}<div class="section-label">YOUR SETTLEMENTS</div>${towns.map(c => `<article class="town-card" data-town-id="${esc(c.id)}"><div class="card-heading"><h3>${esc(c.name)}</h3><span class="chip">${esc(titleCase(c.specialty))}</span></div><p>Governor: ${c.governorId ? esc(named(c.governorId)) : 'Unappointed'}</p><p class="fine">${esc(Array.isArray(c.history) ? c.history.at(-1)?.text || c.history.at(-1) || 'A settlement with a future to write.' : '')}</p>${townProjectMarkup(c)}${button('Specialisation & history', 'cityDialog', c.id)}</article>`).join('') || '<p class="empty">Reclaim a settlement to restore your realm.</p>'}${known.length ? `<details><summary>Known neighbours · ${known.length}</summary>${known.map(c => `<div class="event"><strong>${esc(c.name)}</strong><p>${esc(titleCase(c.owner))} · ${c.guard} defenders</p>${townProjectMarkup(c,false)}<div class="card-actions">${button('Show on map', 'focusCity', c.id)}${button('Inspect settlement', 'cityDialog', c.id)}</div></div>`).join('')}</details>` : ''}`;
+  const towns=s.cities.filter(c=>c.owner==='you');
+  const known=s.cities.filter(c=>c.owner!=='you'&&(!s.settings.fog||s.explored.includes(`${c.x},${c.y}`)));
+  const outlook=E.realmOutlook(s),chosen=edictCatalog(outlook.edict);
+  $('panel-realm').innerHTML=`<div class="section-label">YOUR TOWNS <span>${towns.length} · ${Math.floor(s.gold)} gold</span></div>${towns.map(c=>`<article class="town-card" data-town-id="${esc(c.id)}"><div class="card-heading"><h3>${esc(c.name)}</h3><span class="chip">${esc(titleCase(c.specialty))}</span></div>${c.governorId?`<p>Governor: ${esc(named(c.governorId))}</p>`:''}${townProjectMarkup(c)}${button('Purpose & history','cityDialog',c.id)}</article>`).join('')||'<p class="empty">Reclaim a town to restore your realm.</p>'}<section id="realm-outlook" class="realm-outlook" aria-label="Next year" data-current-condition="${esc(outlook.current.id)}" data-forecast-condition="${esc(outlook.next.id)}"><span aria-hidden="true">${esc(outlook.next.icon)}</span><div><strong>Next year: ${esc(outlook.next.name)}</strong><p>${esc(outlook.next.description)}</p></div></section>${fold('council','Yearly council',chosen?chosen.name:'Choose one · 1 court',councilMarkup(outlook,chosen))}${fold('neighbours','Known neighbours',String(known.length),known.map(c=>`<div class="event"><strong>${esc(c.name)}</strong><p>${esc(titleCase(c.owner))} · ${c.guard} defenders</p>${townProjectMarkup(c)}<div class="card-actions">${button('Show on map','focusCity',c.id)}${button('Inspect','cityDialog',c.id)}</div></div>`).join(''))}`;
 }
 
 function renderDiplomacy(){
@@ -1102,7 +1088,7 @@ async function handleAction(action, id, rawArg) {
     case 'recovery': shell.openPanel('chronicle');return;
     case 'openRealm': closeDialog({restore:false});shell.openPanel('realm');return;
     case 'focusStory': closeDialog({restore:false});shell.openPanel('journal');$('story-panel').scrollIntoView({block:'nearest'});$('story-panel').focus({preventScroll:true});return;
-    case 'buildProject': {const info=E.projectInfo(E.knowledgeView(s),id,arg);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.buildProject(s,id,arg));return;}
+    case 'openTown': closeDialog({restore:false});shell.closeAll();townScreen.open(id,{suggest:arg||null});return;
     case 'enactEdict': {const info=E.edictInfo(s,id);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.enactEdict(s,id));return;}
     case 'resolveStory': await mutate(()=>E.resolveStory(s,id));return;
     case 'cardsDialog': cardsDialog(); return;
@@ -1258,7 +1244,7 @@ $('focus-army').onclick=()=>{if(busy||!hasCampaign())return;const army=E.activeA
 $('rotate-left').onclick=()=>view?.rotate(-Math.PI/6);$('rotate-right').onclick=()=>view?.rotate(Math.PI/6);
 $('game-dialog').addEventListener('close',restoreDialogOrigin);
 $('game-dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
-document.addEventListener('toggle',event=>{const details=event.target;if(details.matches?.('[data-fold]')){if(details.open)openFolds.add(details.dataset.fold);else openFolds.delete(details.dataset.fold);}if(details.matches?.('[data-town-build]')){if(details.open)expandedTownProjects.add(details.dataset.townBuild);else expandedTownProjects.delete(details.dataset.townBuild);}},true);
+document.addEventListener('toggle',event=>{const details=event.target;if(details.matches?.('[data-fold]')){if(details.open)openFolds.add(details.dataset.fold);else openFolds.delete(details.dataset.fold);}},true);
 document.addEventListener('click',event=>{
   const closer=event.target.closest('[data-close]');if(closer){if(!busy)closeDialog();return;}
   const filter=event.target.closest('[data-card-filter]');if(filter){cardFilter=filter.dataset.cardFilter;cardsDialog();return;}
@@ -1287,7 +1273,13 @@ shell=createGameShell({
   onInspectTile:(x,y)=>{shell.closeAll();selectMapTile(x,y);}
 });
 view=createCampaignView({host:$('campaign-scene-host'),svg:$('map'),notice:$('campaign-view-notice'),onTileSelect:selectMapTile,settings:shell.getSettings()});
+townScreen=createTownScreen({
+  getTown:id=>E.townView(E.knowledgeView(s),id),getGold:()=>Math.floor(E.knowledgeView(s).gold),getSettings:()=>shell.getSettings(),
+  placement:(id,kind,tile)=>E.placementInfo(E.knowledgeView(s),id,kind,tile),removal:(id,tile)=>E.removalInfo(E.knowledgeView(s),id,tile),
+  place:(id,kind,tile)=>mutate(()=>E.placeBuilding(s,id,kind,tile)),remove:(id,tile)=>mutate(()=>E.removeBuilding(s,id,tile)),
+  openAffairs:id=>cityDialog(id)
+});
 moments=createCampaignMoments({getPreference:()=>shell.getSettings().moments,getReducedMotion:()=>shell.getSettings().reducedMotion});
-window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics()})});
+window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),town:townScreen.getDiagnostics()})});
 window.addEventListener('pagehide',()=>{moments?.dispose();view?.dispose();shell?.dispose();});
 syncCards(false);render();shell.openMainMenu();

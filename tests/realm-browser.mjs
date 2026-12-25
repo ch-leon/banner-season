@@ -1,4 +1,4 @@
-import {seedRegressionPreferences,afterReload,closeCampaignDialogs,newCampaign,collection,openPanel,revealAction} from './campaign-navigation.mjs';
+import {seedRegressionPreferences,afterReload,closeCampaignDialogs,newCampaign,collection,openPanel,revealAction,buildInTown} from './campaign-navigation.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
@@ -22,7 +22,7 @@ async function fixture(fn=()=>{}){const s=await page.evaluate(async()=>{const E=
 async function settleEvent(){if((await state()).event){await close();await page.locator('#end-year').click();await page.locator('[data-action="resolveEvent"]:not(:disabled)').first().click()}await close()}
 async function advance(){await settleEvent();const before=await state();await page.locator('#end-year').click();const after=await state();assert.equal(after.year,before.year+1);await close();return after}
 async function view(){return page.evaluate(async k=>{const E=await import('./engine.mjs'),s=JSON.parse(localStorage.getItem(k));return{outlook:E.realmOutlook(s),story:E.storyView(s),buildings:E.BUILDINGS,edicts:E.EDICTS}},GAME)}
-async function build(city,id){const detail=page.locator(`[data-town-build="${city}"]`);if(await detail.count()&&!await detail.evaluate(e=>e.open))await detail.locator('summary').click();await action('buildProject',city,id)}
+async function build(city,id){await buildInTown(page,city,id);await realm()}
 await page.goto(BASE,{waitUntil:'networkidle'});await newCampaign(page);
 await page.locator('#setup-difficulty').selectOption('gentle');await action('startCampaign');await action('skipCards');await realm();
 
@@ -32,10 +32,9 @@ await test('realm outlook and project orders are discoverable, cost exact resour
   assert.equal(await page.locator('#realm-outlook').isVisible(),true);
   const cost=info.buildings.find(b=>b.id==='market').cost;assert.ok(cost>=20&&cost<=35);
   await build(city.id,'market');const after=await state();
-  assert.equal(after.gold,before.gold-cost);assert.equal(after.court,before.court-1);
-  assert.equal(after.realm.towns[city.id].project.id,'market');assert.equal(after.realm.towns[city.id].project.remaining,2);
+  assert.equal(after.gold,before.gold-cost);assert.equal(after.court,before.court);
+  assert.deepEqual(after.realm.towns[city.id].built,['market']);assert.equal(after.realm.towns[city.id].plots.length,1);
   assert.equal(after.year,before.year);assert.deepEqual(after.people.map(p=>p.age),before.people.map(p=>p.age));assert.deepEqual(after.armies.map(a=>a.ap),before.armies.map(a=>a.ap));
-  assert.equal(await page.locator(`[data-action="buildProject"][data-id="${city.id}"]:not(:disabled)`).count(),0);
 });
 await test('one edict locks per year and announced incoming weather matches next year',async()=>{
   const before=await state(),forecast=(await view()).outlook.next.id;
@@ -43,17 +42,7 @@ await test('one edict locks per year and announced incoming weather matches next
   assert.equal(after.realm.edict.id,'prosperity');assert.equal(await page.locator('[data-action="enactEdict"]:not(:disabled)').count(),0);
   const saved=structuredClone(after);await page.reload();await afterReload(page);await realm();assert.deepEqual(await state(),saved);
   after=await advance();assert.equal(after.realm.condition,forecast);assert.equal(after.realm.edict,null);
-  assert.equal(after.realm.towns[before.cities.find(c=>c.owner==='you').id].project.remaining,1);
   assert.ok(after.yearReport.some(x=>/prosperity/i.test(typeof x==='string'?x:x.text)));
-});
-await test('project completes after exactly two transitions and completed slots reject duplicates',async()=>{
-  await advance();await realm();const s=await state(),city=s.cities.find(c=>c.owner==='you');
-  assert.ok(s.realm.towns[city.id].built.includes('market'));assert.equal(s.realm.towns[city.id].project,null);
-  const d=page.locator(`[data-town-build="${city.id}"]`);if(await d.count()&&!await d.evaluate(e=>e.open))await d.locator('summary').click();
-  assert.equal(await page.locator(`[data-action="buildProject"][data-id="${city.id}"][data-arg="market"]`).isDisabled(),true);
-  await settleEvent();await realm();await build(city.id,'granary');await advance();await advance();await realm();
-  assert.deepEqual([...(await state()).realm.towns[city.id].built].sort(),['granary','market']);
-  assert.equal(await page.locator(`[data-action="buildProject"][data-id="${city.id}"]:not(:disabled)`).count(),0);
 });
 await test('built projects and edicts produce the stated income healing and guard effects',async()=>{
   await fixture(s=>{const city=s.cities.find(c=>c.owner==='you');s.realm.towns[city.id].built=['market','granary'];s.realm.forecast='drought';});
@@ -65,12 +54,12 @@ await test('built projects and edicts produce the stated income healing and guar
   await fixture(s=>{const city=s.cities.find(c=>c.owner==='you');s.realm.towns[city.id].built=['watchpost'];city.guard=5;});
   const city=(await state()).cities.find(c=>c.owner==='you');await action('enactEdict','defence');after=await advance();assert.equal(after.cities.find(c=>c.id===city.id).guard,25,'5 +8 base +4 watchpost +8 defence');
 });
-await test('occupation pauses a project and friendly recapture resumes it',async()=>{
-  await fixture();const city=(await state()).cities.find(c=>c.owner==='you');await build(city.id,'watchpost');
-  let s=await state();s.cities.find(c=>c.id===city.id).owner='cedar';await replace(s);await advance();
-  assert.equal((await state()).realm.towns[city.id].project.remaining,2);
-  s=await state();s.cities.find(c=>c.id===city.id).owner='you';await replace(s);await advance();
-  assert.equal((await state()).realm.towns[city.id].project.remaining,1);
+await test('a building survives occupation, and an earlier save finishes its project after recapture',async()=>{
+  await fixture(s=>{s.realm.towns['willow-home'].project={id:'granary',remaining:2,started:1};});await build('willow-home','watchpost');
+  let s=await state();s.cities.find(c=>c.id==='willow-home').owner='cedar';await replace(s);await advance();
+  let town=(await state()).realm.towns['willow-home'];assert.equal(town.project.remaining,2);assert.deepEqual(town.built,['watchpost']);
+  s=await state();s.cities.find(c=>c.id==='willow-home').owner='you';await replace(s);await advance();await advance();
+  town=(await state()).realm.towns['willow-home'];assert.equal(town.project,null);assert.deepEqual(town.built,['watchpost','granary']);
 });
 await test('story choices wait freely, branch, and complete through legal yearly play',async()=>{
   await fixture();await advance();let info=(await view()).story;assert.ok(info?.ready);await openPanel(page,'journal');assert.equal(await page.locator('#story-panel').isVisible(),true);
@@ -119,8 +108,8 @@ await test('malformed realm/story imports cannot replace the current campaign',a
 await test('desktop and mobile realm controls fit and remain keyboard operable',async()=>{
   await fixture();await advance();await realm();await page.screenshot({path:'/tmp/banner-realm-qa-desktop.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/tmp/banner-realm-qa-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  const summary=page.locator('[data-town-build] summary').first(),wasOpen=await summary.evaluate(e=>e.parentElement.open);await summary.focus();await page.keyboard.press('Enter');assert.equal(await summary.evaluate(e=>e.parentElement.open),!wasOpen);
-  const edict=page.locator('[data-action="enactEdict"][data-id="care"]');await edict.focus();await page.keyboard.press('Enter');assert.equal((await state()).realm.edict.id,'care');
+  const enter=page.locator('[data-action="openTown"]').filter({visible:true}).first();await enter.focus();await page.keyboard.press('Enter');assert.equal(await page.locator('#town-screen').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#town-screen').isVisible(),false);await realm();
+  const edict=page.locator('[data-action="enactEdict"][data-id="care"]');if(!await edict.isVisible()){await page.locator('[data-fold="council"] > summary').focus();await page.keyboard.press('Enter');}await edict.focus();await page.keyboard.press('Enter');assert.equal((await state()).realm.edict.id,'care');
   await openPanel(page,'journal');const story=page.locator('[data-action="resolveStory"]:not(:disabled)').first();await story.focus();await page.keyboard.press('Enter');assert.equal((await view()).story.ready,false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });

@@ -9,6 +9,7 @@ export async function resumeCampaign(page){
   if(await open(page,'#main-menu')&&await page.locator('#menu-continue').isEnabled()){if(await page.locator('#menu-settings-panel').isVisible())await page.locator('#settings-back').click();await page.locator('#menu-continue').click();}
 }
 export async function closeCampaignDialogs(page){
+  if(await open(page,'#town-screen'))await page.locator('[data-town="close"]').click();
   for(const id of ['#game-dialog','#management-dialog','#main-menu'])if(await open(page,id)){
     if(id==='#game-dialog')await page.locator('[data-close]').click();
     else if(id==='#management-dialog')await page.keyboard.press('Escape');
@@ -44,7 +45,7 @@ export async function openPanel(page,name){
 }
 const panelActions={
   household:['personDialog','chooseHeir','honor','succeed','birth','treeDialog','recruitDialog','recoverDialog','appointmentDialog','governorDialog','explorationDialog','militaryCampaignDialog','reportsDialog'],
-  realm:['cityDialog','buildProject','enactEdict'],
+  realm:['cityDialog','openTown','enactEdict'],
   diplomacy:['diplomacyDialog'],
   chronicle:['exportSave','legacyImport','exportBackup','downloadChronicle','yearDialog','summaryDialog'],
   journal:['visit','planExpedition','resolveStory']
@@ -70,5 +71,15 @@ export async function revealAction(page,name,selector){
   const panel=Object.entries(panelActions).find(([,actions])=>actions.includes(name))?.[0];
   if(panel)await openPanel(page,panel);
   await unfold(page,selector);
+}
+// Build through the town screen: pick from the tray, take the best tile, confirm.
+export async function buildInTown(page,cityId,kind){
+  await revealAction(page,'openTown',`[data-action="openTown"][data-id="${cityId}"]`);
+  await page.locator(`[data-action="openTown"][data-id="${cityId}"]`).filter({visible:true}).first().click();
+  const pick=page.locator(`#town-screen [data-kind="${kind}"]`);if(await pick.getAttribute('aria-pressed')!=='true')await pick.click();
+  await page.locator('#town-screen .is-free:has(b)').first().focus();await page.keyboard.press('Enter');
+  await page.locator('[data-town="build"]:not(:disabled)').click();
+  await page.waitForFunction(()=>!window.__bannerCampaign.getDiagnostics().busy);
+  await page.locator('[data-town="close"]').click();
 }
 export async function afterReload(page){await resumeCampaign(page)}

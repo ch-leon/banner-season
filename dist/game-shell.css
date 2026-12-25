@@ -138,3 +138,10 @@ html:has(.campaign-game),body.campaign-game{height:100%;overflow:hidden}
 .reduce-motion .fold>summary::after{transition:none}
 @media(max-width:600px){.management-heading{padding:10px 8px 0 20px}.management-heading .eyebrow{display:none}.management-heading h2{margin:0;font-size:24px}.management-dialog .tabs{padding:0 20px;gap:20px}.management-scroll{padding:14px 16px 20px}.management-heading .shell-close{min-width:44px;min-height:44px}}
 .management-dialog .ruler-card,.management-scroll .section-label:first-child{margin-top:0}
+.realm-outlook{display:flex;align-items:center;gap:12px;margin:14px 0;padding:12px 14px;border-radius:10px;background:#f5eedb}
+.realm-outlook>span{font-size:24px;color:#8a6f35}
+.realm-outlook strong{font-size:15px}
+.realm-outlook p{margin:3px 0 0;font-size:13px;line-height:1.4}
+.management-dialog .town-card{padding:12px 14px}
+.management-dialog .town-card p,.management-dialog .realm-edict p{font-size:14px;line-height:1.4}
+.management-dialog .town-card button,.management-dialog .realm-edict button,.management-dialog .fold .card-actions button{min-height:44px;font-size:14px}

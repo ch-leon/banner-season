@@ -43,9 +43,11 @@ await test('Show me, march and attack capture the first village',async()=>{
 });
 await test('the second goal opens the town that needs it',async()=>{
   await page.locator('[data-action="showGoal"]').tap();
-  await page.locator('#context-actions [data-action="cityDialog"]').tap();
-  await page.locator('#game-dialog [data-action="buildProject"][data-arg="market"]').tap();
-  await page.locator('[data-close]').tap();
+  await page.locator('#context-actions [data-action="openTown"]').tap();
+  await page.locator('#town-screen [data-kind="market"]').tap();
+  await page.locator('#town-screen .is-free:has(b.is-best)').first().focus();await page.keyboard.press('Enter');
+  await page.locator('[data-town="build"]').tap();await page.waitForFunction(()=>!window.__bannerCampaign.getDiagnostics().busy);
+  await page.locator('[data-town="close"]').tap();
   assert.match(await page.locator('#objective').innerText(),/landmark|Visit/);
 });
 await test('one sheet at a time: tile, orders, then the resting banner',async()=>{
@@ -60,13 +62,13 @@ await test('More holds the quieter panels and closes itself',async()=>{
   assert.ok(await page.locator('#panel-journal').isVisible());await page.locator('#close-management').tap();
   assert.equal(await page.locator('#more-menu').isVisible(),false);
 });
-await test('Family fits in two phone screens and keeps its quieter parts folded',async()=>{
-  await page.locator('.game-nav [data-shell-panel="household"]').tap();
-  const m=await page.evaluate(()=>{const panel=document.querySelector('#panel-household'),scroll=panel.closest('.management-scroll');
-    return {screens:scroll.scrollHeight/scroll.clientHeight,open:panel.querySelectorAll('.fold[open]').length,small:[...panel.querySelectorAll('button,summary')].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().height<44).map(e=>e.innerText)};});
+for(const [title,name] of [['Family','household'],['Towns','realm']])await test(`${title} fits in two phone screens and keeps its quieter parts folded`,async()=>{
+  await page.locator(`.game-nav [data-shell-panel="${name}"]`).tap();
+  const m=await page.evaluate(id=>{const panel=document.querySelector(`#panel-${id}`),scroll=panel.closest('.management-scroll');
+    return {screens:scroll.scrollHeight/scroll.clientHeight,open:panel.querySelectorAll('.fold[open]').length,small:[...panel.querySelectorAll('button,summary')].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().height<44).map(e=>e.innerText)};},name);
   assert.ok(m.screens<=2,`${m.screens} screens`);assert.equal(m.open,0);assert.deepEqual(m.small,[]);
-  await page.locator('#panel-household .fold summary').first().tap();
-  assert.equal(await page.locator('#panel-household .fold[open]').count(),1);
+  await page.locator(`#panel-${name} .fold summary`).first().tap();
+  assert.equal(await page.locator(`#panel-${name} .fold[open]`).count(),1);
   await page.locator('#close-management').tap();
 });
 await test('a saved campaign resumes and a new game asks first',async()=>{
