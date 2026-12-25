@@ -2,7 +2,7 @@ import {knowledgeView} from './knowledge.mjs';
 import {BUILDINGS} from './realm.mjs';
 import {personalGoalsView} from './personal-goals.mjs';
 import {isCore} from './rules.mjs';
-import {valleyRace} from './valley.mjs';
+import {isAlarmed,valleyRace} from './valley.mjs';
 
 const LIMIT=80;
 const PANELS=new Set(['household','realm','diplomacy','chronicle','journal']);
@@ -73,6 +73,7 @@ export function recordNotices(s,before){
   if(story&&(!oldStory||story.id!==oldStory.id||story.stage!==oldStory.stage))add('decision','A chapter of your realm unfolds','The Journal contains the next part of this story.',target('panel','journal'),1,`${story.id}:${story.stage}`);
   const race=valleyRace(s);
   if(s.campaign.race&&s.campaign.race.houseId!==before.campaign?.race?.houseId)add('decision',`${race.leader.name} is winning the valley`,`They hold ${race.leader.towns} of ${race.total} towns. At ${race.target} the campaign is lost. Take a town from them.`,target('panel','diplomacy'),3,'race');
+  if(isAlarmed(s)&&!isAlarmed(before))add('decision','The other houses are alarmed','They raise banners faster and march on you while you hold 4 towns or more. Buy a truce here, or be ready to fight.',target('panel','diplomacy'),3,'alarm');
   if(s.year!==before.year)add('year',`Year ${s.year}: the realm’s outlook`,`Treasury ${Math.floor(before.gold)} → ${Math.floor(s.gold)} gold. ${s.cities.filter(c=>c.owner==='you').length} friendly settlements. Review projects, weather and the council.`,target('panel','realm'),1);
   s.notices=s.notices.slice(0,LIMIT);
   return s.notices;

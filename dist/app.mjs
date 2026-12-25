@@ -1108,6 +1108,9 @@ async function confirmJourney(){
       const response=structuredClone(E.knowledgeView(s));E.scheduleStep(s,{wait:false});await showBattles(shown);await view.transition(response,E.knowledgeView(s));render();
       const moved=s.armies.find(a=>a.id===armyId);
       if(!moved||moved.x!==step.x||moved.y!==step.y||moved.hp<=0||moved.leaderId!==commanderId||s.ruler!==before.state.ruler)break;
+      // Another of your banners is being fought over: stop here so the player can answer.
+      const struck=s.armies.find(a=>a.id!==armyId&&a.hp<(response.armies.find(o=>o.id===a.id)?.hp??0));
+      if(struck&&i<route.length-1){lastFeedback=`Journey paused: ${named(struck.leaderId)}’s banner is under attack.`;break;}
       const danger=s.enemies.some(e=>E.distance(e,moved)<=1&&!(s.rivals.find(r=>r.id===e.faction)?.truceUntil>=s.year));
       if(danger&&i<route.length-1){lastFeedback='Journey paused: a rival is nearby. Review your next move.';break;}
     }
