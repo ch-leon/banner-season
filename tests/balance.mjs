@@ -1,12 +1,22 @@
-// npm run balance [-- maps]. Plays full campaigns with every scripted player
+// npm run balance [-- maps [rewards]]. With `rewards`, compares each pair of
+// town rewards instead of the players. Otherwise plays full campaigns with every scripted player
 // and checks the results against the targets for the core rules.
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import {PLAYERS,playCampaign,summarize} from './balance-players.mjs';
+import {TOWN_REWARDS} from '../dist/town-rewards.mjs';
 
 const levels=['gentle','standard','hard'];
 if(!isMainThread){
-  const {difficulty,maps}=workerData;
-  parentPort.postMessage(Object.keys(PLAYERS).map(player=>[`${difficulty} ${player}`,summarize(Array.from({length:maps},(_,i)=>playCampaign(player,{seed:1000+i*7919,difficulty})))]));
+  const {difficulty,maps,side}=workerData;
+  if(side)parentPort.postMessage(summarize(Array.from({length:maps},(_,i)=>playCampaign('builder',{seed:1000+i*7919},{side}))));
+  else   parentPort.postMessage(Object.keys(PLAYERS).map(player=>[`${difficulty} ${player}`,summarize(Array.from({length:maps},(_,i)=>playCampaign(player,{seed:1000+i*7919,difficulty})))]));
+}else if(process.argv[3]==='rewards'){
+  const maps=Math.max(1,Number(process.argv[2])||40);
+  const play=side=>new Promise((resolve,reject)=>{const worker=new Worker(new URL(import.meta.url),{workerData:{maps,side}});worker.once('message',resolve);worker.once('error',reject);});
+  for(const [level,pair] of Object.entries(TOWN_REWARDS)){
+    const [one,two]=(await Promise.all([0,1].map(i=>play({[level]:i})))).map(r=>Math.round(r.winRate*100)),ok=Math.abs(one-two)<=15;
+    console.log(`${ok?'PASS':'FAIL'} Level ${level}: ${pair[0].name} wins ${one}%, ${pair[1].name} wins ${two}%`);if(!ok)process.exitCode=1;
+  }
 }else{
   const maps=Math.max(1,Number(process.argv[2])||40);
   const batches=await Promise.all(levels.map(difficulty=>new Promise((resolve,reject)=>{

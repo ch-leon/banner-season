@@ -409,7 +409,7 @@ function renderRoute(preview) {
   $('confirm-route').hidden = busy || (!preview && known && city?.owner === 'you');
   $('cancel-route').hidden = !busy;
   const actions=[];
-  if(known&&city)actions.push(city.owner==='you'?button(`Enter ${city.name}`,'openTown',city.id,{disabled:busy||isEnded(),primary:!preview}):button(`Inspect ${city.name}`,'cityDialog',city.id,{disabled:busy}));
+  if(known&&city)actions.push(city.owner==='you'?button(`Enter ${city.name}${E.townView(E.knowledgeView(s),city.id)?.pick?' · pick a reward':''}`,'openTown',city.id,{disabled:busy||isEnded(),primary:!preview}):button(`Inspect ${city.name}`,'cityDialog',city.id,{disabled:busy}));
   if(known&&poi&&!poi.done){
     const near=currentArmy()&&E.distance(poi,currentArmy())<=1;
     actions.push(button(poi.type==='ruin'?'Plan expedition':'Visit '+poi.name,poi.type==='ruin'?'planExpedition':'visit',poi.id,{disabled:busy||Boolean(appointed)||!near||currentArmy()?.ap<2||Boolean(s.expedition),reason:appointed?'Appointed commanders choose their own immediate actions.':near?'Requires 2 action points.':'Move an army beside this landmark.'}));
@@ -733,7 +733,7 @@ function townProjectMarkup(city) {
   const town=E.townView(s,city.id);if(!town)return '';
   const own=city.owner==='you',count=town.buildings.length,project=town.project&&E.BUILDINGS.find(b=>b.id===town.project.id);
   const kinds=E.BUILDINGS.map(b=>({...b,count:town.buildings.filter(x=>x.kind===b.id).length})).filter(b=>b.count);
-  return `<section class="town-development" aria-label="${esc(city.name)} buildings"><p>Level ${town.level} · ${count?`${kinds.map(b=>`${b.count>1?b.count+' × ':''}${esc(b.name)}`).join(', ')}. ${own?'They earn':'Under your banner they would earn'} ${town.effects.gold} gold a year.`:'nothing built yet.'}</p>${project?`<p data-project-status="${esc(city.id)}">${esc(project.name)} under way, ${town.project.remaining} year${town.project.remaining===1?'':'s'} to go.</p>`:''}${own?button(`Enter ${city.name}`,'openTown',city.id,{primary:true,disabled:busy||isEnded()}):''}</section>`;
+  return `<section class="town-development" aria-label="${esc(city.name)} buildings"><p>Level ${town.level} · ${count?`${kinds.map(b=>`${b.count>1?b.count+' × ':''}${esc(b.name)}`).join(', ')}. ${own?'They earn':'Under your banner they would earn'} ${town.effects.gold} gold a year.`:'nothing built yet.'}</p>${town.rewards.length?`<p data-town-rewards>${town.rewards.map(r=>esc(r.name)).join(', ')}.</p>`:''}${town.pick?`<p data-town-pick>A level ${town.pick.level} reward is waiting. Enter the town to pick it.</p>`:''}${project?`<p data-project-status="${esc(city.id)}">${esc(project.name)} under way, ${town.project.remaining} year${town.project.remaining===1?'':'s'} to go.</p>`:''}${own?button(`Enter ${city.name}`,'openTown',city.id,{primary:true,disabled:busy||isEnded()}):''}</section>`;
 }
 
 function renderStoryPanel() {
@@ -1281,7 +1281,7 @@ view=createCampaignView({host:$('campaign-scene-host'),svg:$('map'),notice:$('ca
 townScreen=createTownScreen({
   getTown:id=>E.townView(E.knowledgeView(s),id),getGold:()=>Math.floor(E.knowledgeView(s).gold),getSettings:()=>shell.getSettings(),
   placement:(id,kind,tile)=>E.placementInfo(E.knowledgeView(s),id,kind,tile),removal:(id,tile)=>E.removalInfo(E.knowledgeView(s),id,tile),
-  place:(id,kind,tile)=>mutate(()=>E.placeBuilding(s,id,kind,tile)),remove:(id,tile)=>mutate(()=>E.removeBuilding(s,id,tile)),
+  place:(id,kind,tile)=>mutate(()=>E.placeBuilding(s,id,kind,tile)),remove:(id,tile)=>mutate(()=>E.removeBuilding(s,id,tile)),choose:(id,reward)=>mutate(()=>E.chooseTownReward(s,id,reward)),
   openAffairs:id=>cityDialog(id)
 });
 moments=createCampaignMoments({getPreference:()=>shell.getSettings().moments,getReducedMotion:()=>shell.getSettings().reducedMotion});

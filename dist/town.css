@@ -65,3 +65,16 @@
 @media(min-width:900px){.town-tray{justify-content:center}.town-detail{width:min(760px,100%);margin:0 auto}}
 @media(max-width:350px){.town-head dl{gap:10px}.town-head dd{font-size:14px}}
 @media(max-height:480px){.town-tray img,.town-tray span{display:none}.town-detail{min-height:44px}}
+
+/* Two rewards side by side, in place of the tray, when a town reaches a level. */
+.town-reward{padding:2px 14px 4px;text-align:center}
+.town-reward[hidden],.town-detail[hidden],.town-tray[hidden]{display:none}
+.town-reward h3{margin:0 0 8px;font-size:17px;line-height:1.2}
+.town-reward .is-problem{margin:0 0 8px;font-size:14px;color:#96432e}
+.town-reward>div{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:560px;margin:0 auto}
+.town-reward>div button{display:grid;justify-items:center;align-content:start;gap:3px;padding:10px 8px 12px;border:2px solid #b98a20;border-radius:12px;background:#fdf3d3;color:inherit;white-space:normal}
+.town-reward>div button:hover:not(:disabled){background:#f7e6ae}
+.town-reward>div span{font-size:30px;line-height:1.15}
+.town-reward strong{font-size:16px;line-height:1.2}
+.town-reward small{font-size:13px;line-height:1.35;color:#4b5943}
+.town-reward>button{min-height:44px;margin-top:4px;border:0;background:none;font-size:14px;text-decoration:underline}

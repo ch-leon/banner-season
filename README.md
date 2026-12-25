@@ -35,6 +35,8 @@ New games use the **core** rules, stored as `settings.rules`. Saves without that
 
 Delayed reports, independent appointments, strain illness, political plots and adult activities are paused in core games. Each has a switch in `dist/rules.mjs`. The numbers for the race are in one table in `dist/valley.mjs`.
 
+A town that reaches level 2, 3 or 4 offers two rewards and you keep one: a toll gate or a war chest, stone walls or a drill yard, a guildhall or veterans. The pick waits as long as you like. Yearly rewards stay with the town if it is captured. Their numbers are in `dist/town-rewards.mjs`, and `npm run balance -- 40 rewards` checks that neither side of a pair wins clearly more often.
+
 `npm run balance` plays full campaigns with five scripted players on 40 maps per difficulty and checks them against targets. Scripts expose weak numbers; they do not show whether the game is fun.
 
 ## Separate 3D art preview

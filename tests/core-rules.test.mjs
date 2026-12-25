@@ -198,6 +198,53 @@ test('damaged race records are rejected',()=>{
   }
 });
 
+// Fills a town with houses until it has this many buildings.
+const grow=(s,id,count)=>{s.gold=9999;while(E.townView(s,id).buildings.length<count)assert.equal(E.buildProject(s,id,'house'),true);};
+
+test('each new town level offers one pick of two, and waiting never blocks the year',()=>{
+  const s=quiet(core()),view=()=>E.townView(s,'willow-home');
+  assert.equal(view().pick,null);grow(s,'willow-home',7);
+  assert.equal(view().pick.level,2);assert.deepEqual(view().pick.options.map(r=>r.id),['toll-gate','war-chest']);
+  passYear(s);assert.equal(view().pick.level,2);
+  assert.equal(E.chooseTownReward(s,'willow-home','stone-walls'),false);
+  const gold=s.gold;assert.equal(E.chooseTownReward(s,'willow-home','war-chest'),true);assert.equal(s.gold,gold+40);
+  assert.equal(E.chooseTownReward(s,'willow-home','toll-gate'),false);
+  assert.equal(view().pick.level,3);assert.equal(E.chooseTownReward(s,'willow-home','drill-yard'),true);assert.equal(view().pick,null);
+  assert.equal(E.realmTownEffects(s,'willow-home').healing,15);
+  E.migrate(s);assert.deepEqual(view().rewards.map(r=>r.id),['war-chest','drill-yard']);assert.equal(view().pick,null);
+});
+
+test('clearing and rebuilding never offers a reward twice, and keeps one still waiting',()=>{
+  const s=quiet(core()),id='willow-home',clear=()=>E.removeBuilding(s,id,E.townView(s,id).buildings[0].tile);
+  grow(s,id,3);clear();assert.equal(E.townView(s,id).level,1);
+  E.migrate(s);assert.equal(E.townView(s,id).pick.level,2);
+  assert.equal(E.chooseTownReward(s,id,'war-chest'),true);grow(s,id,3);assert.equal(E.townView(s,id).pick,null);
+});
+
+test('yearly rewards belong to the town and leave with it',()=>{
+  const s=quiet(core()),id='willow-home',home=town(s,id);grow(s,id,7);
+  const gold=E.realmYearEffects(s,id).income,guard=E.realmYearEffects(s,id);
+  E.chooseTownReward(s,id,'toll-gate');E.chooseTownReward(s,id,'stone-walls');
+  assert.equal(E.realmYearEffects(s,id).income,gold+5);
+  assert.equal(E.realmYearEffects(s,id).guardCap,guard.guardCap+20);assert.equal(E.realmTownEffects(s,id).defense,4);
+  home.owner='cedar';assert.equal(E.realmYearEffects(s,id).income,0);assert.equal(E.chooseTownReward(s,id,'veterans'),false);
+  home.owner='you';assert.equal(E.realmYearEffects(s,id).income,gold+5);
+});
+
+test('veterans reach every standing army, once',()=>{
+  const s=quiet(core());grow(s,'willow-home',12);
+  for(const id of ['toll-gate','stone-walls','veterans'])assert.equal(E.chooseTownReward(s,'willow-home',id),true);
+  assert.equal(s.armies[0].veteran,3);assert.equal(E.townView(s,'willow-home').pick,null);E.migrate(s);
+});
+
+test('older rules have no level rewards and damaged records are rejected',()=>{
+  const old=E.fresh();old.enemies=[];grow(old,'willow-home',7);
+  assert.equal(E.townView(old,'willow-home').pick,null);assert.equal(old.realm.towns['willow-home'].peak,undefined);
+  for(const damage of [{peak:9},{peak:2,rewards:{2:'guildhall'}},{peak:1,rewards:{2:'war-chest'}},{peak:2,rewards:[]}]){
+    const s=core();Object.assign(s.realm.towns['willow-home'],damage);assert.throws(()=>E.migrate(s),/level rewards are invalid/);
+  }
+});
+
 test('short balance check: only expanding wins',()=>{
   const runs=(player,n)=>summarize(Array.from({length:n},(_,i)=>playCampaign(player,{seed:1000+i*7919})));
   const idle=runs('idle',8),home=runs('home',8),settler=runs('settler',8),builder=runs('builder',16);

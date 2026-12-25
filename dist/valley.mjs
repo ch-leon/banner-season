@@ -25,7 +25,7 @@ export const VALLEY=Object.freeze({
   truceStep:20,      // each treaty makes the next one dearer
   maxBanners:{gentle:3,standard:5,hard:5},
   garrisonLeft:25,   // strength an army leaves behind to hold a captured town
-  walls:{rivergate:55,fernhollow:70,stonewick:85,pinewatch:85,'cedar-keep':120,reedmere:120},
+  walls:{rivergate:70,fernhollow:90,stonewick:105,pinewatch:105,'cedar-keep':130,reedmere:130},
   siege:{gentle:17,standard:23,hard:27},
   rivalStrikes:2,    // attacks one rival banner makes on your armies each year
   wallsStrike:14,    // strength a banner loses storming walls your army holds

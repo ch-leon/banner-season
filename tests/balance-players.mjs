@@ -67,9 +67,21 @@ function recover(s,id){
   E.restArmy(s,id);
   for(let i=0;i<4&&army(s,id)?.hp<90;i++)if(!E.reinforce(s,id))break;
 }
-function build(s,reserve){
-  for(const id of ['market','granary','watchpost','infirmary'])
-    for(const c of mine(s))if(s.gold>=reserve&&E.projectInfo(s,c.id,id).allowed)E.buildProject(s,c.id,id);
+/** Builds what pays best for its cost, with one watchpost and infirmary each. */
+function build(s,reserve,side){
+  for(let i=0;i<20&&s.gold>=reserve;i++){
+    const options=mine(s).flatMap(c=>E.BUILDINGS.map(b=>({c,b,info:E.projectInfo(s,c.id,b.id)}))).filter(o=>o.info.allowed);
+    const worth=({info:{gain,cost}})=>(gain.gold+gain.healing/3+gain.defense/2+(gain.climateShield?1:0))/cost;
+    const best=options.sort((a,b)=>worth(b)-worth(a))[0];
+    if(!best||worth(best)<=0)break;
+    E.placeBuilding(s,best.c.id,best.b.id,best.info.tile);
+    claim(s,side);
+  }
+  claim(s,side);
+}
+/** Takes waiting town rewards. `side` maps a level to 0 or 1; towns differ otherwise. */
+function claim(s,side={}){
+  mine(s).forEach((c,i)=>{for(let pick;(pick=E.townView(s,c.id).pick);)if(!E.chooseTownReward(s,c.id,pick.options[side[pick.level]??i%2].id))return;});
 }
 function family(s,retireAt){
   if(!s.heir){
@@ -114,29 +126,29 @@ export const PLAYERS={
     if(s.year<=2&&goal.owner!=='you'){march(s,id,goal);strike(s,id,goal,false);}
   },
   /** Never attacks: builds, buys peace and keeps the banner on its own wall. */
-  home(s){
+  home(s,side){
     answer(s);family(s,50);
     for(const r of s.rivals)if(!peaceful(s,r.id))E.diplomacy(s,r.id,'alliance')||E.diplomacy(s,r.id,'truce');
-    build(s,40);
+    build(s,40,side);
     for(const a of [...s.armies])recover(s,a.id);
   },
   /** Attacks the nearest thing every year and never stops to recover. */
   rush(s){answer(s);campaign(s,{safe:false});},
   /** Expands with care, builds, recovers and hands the banner on. */
-  builder(s){
+  builder(s,side){
     answer(s);family(s,60);
     if(s.year>=2)raise(s,Math.min(3,1+Math.ceil(mine(s).length/2)));
-    campaign(s,{safe:true});build(s,45);
+    campaign(s,{safe:true});build(s,45,side);
   }
 };
 
 export const PLAY_SETTINGS={rules:'core',autoHeir:true,graceYears:3,freshMap:true,ambition:'unify',fog:false};
-export function playCampaign(player,options={},maxYears=60){
+export function playCampaign(player,options={},{maxYears=60,side}={}){
   const s=E.fresh({...PLAY_SETTINGS,...options});
   let stuck=0;
   while(!over(s)&&s.year<=maxYears){
     const year=s.year;
-    PLAYERS[player](s);
+    PLAYERS[player](s,side);
     if(!over(s))E.endYear(s);
     stuck=s.year===year?stuck+1:0;
     if(stuck>3&&!over(s))throw new Error(player+' is stuck in year '+s.year+': '+s.last);
