@@ -60,7 +60,7 @@ jobs:
           - group: core
             suites: test:browser test:browser:opening test:browser:cards test:browser:realm test:browser:town test:browser:feel
           - group: world
-            suites: test:browser:3d test:browser:campaign test:browser:touch test:browser:movement test:browser:battle
+            suites: test:browser:3d test:browser:campaign test:browser:touch test:browser:movement test:browser:battle test:browser:adventures
           - group: dynasty
             suites: test:browser:rollout test:browser:milestones test:browser:mortality test:browser:defence test:browser:review test:browser:common test:browser:governor test:browser:exploration test:browser:campaigners test:browser:illness test:browser:politics test:browser:initiatives
     env:
