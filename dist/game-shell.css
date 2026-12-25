@@ -68,7 +68,9 @@ html:has(.campaign-game),body.campaign-game{height:100%;overflow:hidden}
 .campaign-dock .army-tools .fine{width:100%;margin:2px 0 0;font-size:13px}
 .campaign-dock .route-card,.campaign-dock .route-buttons{display:none}
 .campaign-dock[data-sheet=army] .army-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.campaign-dock[data-sheet=army] .army-tools .fine{grid-column:1/-1}
+.campaign-dock[data-sheet=army] .army-tools .fine,.campaign-dock .army-tools .here-action{grid-column:1/-1}
+/* A blocked button lets the tap through, so the sheet can say why. */
+.campaign-dock button:disabled[title],#game-dialog button:disabled[title]{pointer-events:none}
 .campaign-dock[data-sheet=tile] .dock-army,.campaign-dock[data-sheet=tile] .army-switcher{display:none}
 .campaign-dock[data-sheet=tile] .route-card{display:flex;flex-direction:row;align-items:flex-start;justify-content:space-between;gap:10px;margin:0;padding:0;border:0;background:transparent}
 .campaign-dock .route-card strong{margin:2px 0 4px;font-size:18px;line-height:1.25}

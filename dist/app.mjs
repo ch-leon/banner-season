@@ -31,6 +31,12 @@ let zoom = 1;
 let dialogMode = null;
 let firstVisit = true;
 let lastFeedback = '';
+const PLACE_TEXT=Object.freeze({
+  ruin:'Choose up to three heroes for a dangerous expedition.',
+  shrine:'Recover strength and quiet troubled minds.',
+  watchtower:'Survey the surrounding country.',
+  caravan:'Escort the caravan and earn its gratitude.'
+});
 // Town garrisons always fight as an even mix.
 const GARRISON=Object.freeze({spear:34,bow:33,horse:33});
 let lastBattleStamp = '';
@@ -361,10 +367,11 @@ function renderKnown() {
   $('end-year').textContent = s.expedition ? 'Expedition' : s.event ? 'Decide event' : 'End year';
   const rulerArmy=s.armies.find(a=>a.leaderId===s.ruler);
   $('army-tools').innerHTML = (army ? [
+    ...hereActions(army, Boolean(appointed)),
     button('Formation & tactics', 'armyDialog', army.id, { disabled: busy || isEnded() }),
     button('Scout · 2 AP', 'scout', army.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || army.hp <= 0 || !s.map.some(t=>E.distance(t,army)<=4&&!s.explored.includes(`${t.x},${t.y}`)), reason: appointed?'This banner is under independent command.':armyUnavailable?'This commander is away or taking part in an expedition.':'Reveal a wider area around this army.' }),
-    button('Rest · 2 AP', 'restArmy', army.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || !nearHome(army) || army.restedYear === s.year || (E.activeIllness(commander)&&E.remotePerson(s,commander.id)) || (army.hp>=100&&!commander?.stress&&!commander?.injury&&!E.activeIllness(commander)), reason: E.activeIllness(commander)&&E.remotePerson(s,commander.id)?'Illness recovery requires physical presence; recall this commander.':appointed?'This banner is under independent command.':armyUnavailable?'This commander is away or taking part in an expedition.':'Once per year near a friendly town; restore strength and recover stress/injury.' }),
-    button(`Reinforce · ${E.reinforceCost(s)} ◈`, 'reinforce', army.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || s.gold < E.reinforceCost(s) || army.hp >= 100 || !nearHome(army), reason: appointed?'This banner is under independent command.':armyUnavailable?'This commander is away or taking part in an expedition.':`${E.reinforceCost(s)} gold + 2 AP; near a friendly town, restore 35 strength.` })
+    button('Rest · 2 AP', 'restArmy', army.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || !nearHome(army) || army.restedYear === s.year || (E.activeIllness(commander)&&E.remotePerson(s,commander.id)) || (army.hp>=100&&!commander?.stress&&!commander?.injury&&!E.activeIllness(commander)), reason: E.activeIllness(commander)&&E.remotePerson(s,commander.id)?'Illness recovery requires physical presence; recall this commander.':appointed?'This banner is under independent command.':armyUnavailable?'This commander is away or taking part in an expedition.':shortfall(army)||(army.restedYear===s.year?'This banner has already rested this year.':army.hp>=100?'This banner is already at full strength.':'Restore strength and recover from stress and wounds, once a year.') }),
+    button(`Reinforce · ${E.reinforceCost(s)} ◈`, 'reinforce', army.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || s.gold < E.reinforceCost(s) || army.hp >= 100 || !nearHome(army), reason: appointed?'This banner is under independent command.':armyUnavailable?'This commander is away or taking part in an expedition.':shortfall(army)||(army.hp>=100?'This banner is already at full strength.':s.gold<E.reinforceCost(s)?`You need ${E.reinforceCost(s)} gold.`:'Restore 35 strength.') })
   ].join('') : '') + (!E.systemOn(s,'appointments')?'':button('Wait · ruler 1 AP', 'waitSchedule', '', {disabled:busy||isEnded()||!hasCampaign()||!rulerArmy||rulerArmy.ap<1||Boolean(s.expedition)||Boolean(s.event),reason:'Advance one shared action step for appointed banners and rivals; the ruler spends 1 AP.'})) + (appointed?`<p class="fine">This banner acts under its appointment. ${button('View responsibility','appointmentDialog',army.leaderId,{disabled:busy})}</p>`:'') + (army?knowledgeMarkup('armies',army.id):'');
   // A chosen tile has its own words; only a direct answer belongs beside it.
   $('status').textContent = lastFeedback || (sheet==='tile'&&!busy?'':s.last) || '';
@@ -384,9 +391,19 @@ function renderKnown() {
     tab.classList.toggle('active', name === activeTab);
     tab.setAttribute('aria-selected', String(name === activeTab));
   }
-  shell?.update({state:s,busy,hasCampaign:hasCampaign(),saveBlocked,notificationCount:Number(isEnded()||(s.campaign.won&&!s.campaign.continued))+Number(Boolean(s.event))+Number(Boolean(s.expedition))+Number(Boolean(E.storyView(s)?.ready))+unlockNotices.length+noticesView(s).filter(n=>!n.read).length});
+  shell?.update({state:s,busy,hasCampaign:hasCampaign(),saveBlocked,notificationCount:Number(isEnded()||(s.campaign.won&&!s.campaign.continued))+Number(Boolean(s.event))+Number(Boolean(s.expedition))+Number(Boolean(E.storyView(s)?.ready))+Number(unlockNotices.length>0)+noticesView(s).filter(n=>!n.read&&n.year===s.year&&n.priority>=3).length});
 }
 
+const shortfall=army=>army.ap<2?'This needs 2 action points. They return next year.':!nearHome(army)?'Move to one of your towns, or beside it, first.':'';
+// A banner covers the place it stands on, so its own sheet offers what is here.
+function hereActions(army,appointed) {
+  const known=p=>!s.settings.fog||s.explored.includes(`${p.x},${p.y}`),here=s.cities.find(c=>c.owner==='you'&&E.distance(c,army)===0);
+  const places=appointed?[]:s.pois.filter(p=>!p.done&&known(p)&&E.distance(p,army)<=1);
+  return [
+    ...(here?[button(`Enter ${here.name}`,'openTown',here.id,{disabled:busy||isEnded(),primary:true,className:'here-action'})]:[]),
+    ...places.map(p=>button(p.type==='ruin'?`Plan expedition into ${p.name} · 2 AP`:`Visit ${p.name} · 2 AP`,p.type==='ruin'?'planExpedition':'visit',p.id,{disabled:busy||isEnded()||army.ap<2||Boolean(s.expedition),reason:'This needs 2 action points. They return next year.',primary:!here,className:'here-action'}))
+  ];
+}
 const giftLine=city=>{const gift=E.townGift(s,city?.id);return gift?`<p class="town-gift" data-town-gift="${esc(gift.id)}"><strong>${esc(gift.name)}.</strong> ${esc(gift.detail)}${city.owner==='you'?'':' Yours while you hold this town.'}</p>`:'';};
 function renderRoute(preview) {
   const appointed=appointmentForArmy(currentArmy()?.id);
@@ -400,6 +417,8 @@ function renderRoute(preview) {
     $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.kind==='attack'?matchupMarkup(currentArmy()?.troops,s.enemies.find(e=>e.x===selectedTile.x&&e.y===selectedTile.y)?.troops||(city?GARRISON:null)):''}${preview.dealt !== undefined && preview.kind!=='attack' ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} / ${currentArmy()?.ap||0} AP available${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
   } else if (known && city?.owner === 'you') {
     $('route-info').innerHTML = `<strong>${esc(city.name)}</strong><p>Your town. Enter it to place buildings and watch it grow.</p>`;
+  } else if (known && poi && !poi.done && currentArmy() && E.distance(poi,currentArmy())===0) {
+    $('route-info').innerHTML = `<strong>${esc(poi.name)}</strong><p>Your banner is here. ${esc(PLACE_TEXT[poi.type]||'')}</p>`;
   } else if (selectedTile) {
     const revealed = s.explored.includes(`${selectedTile.x},${selectedTile.y}`) || !s.settings.fog;
     $('route-info').innerHTML = `<strong>${revealed ? esc(city?.name || poi?.name || titleCase(tile?.terrain || 'Tile')) : 'Unexplored country'}</strong><p>${isEnded() ? 'Continue the campaign or start a new household.' : revealed && (currentArmy()?.ap||0) < 2 ? 'No available route. This banner needs more action points; they return next year.' : revealed ? 'No available route with this army. Try a closer tile, a different army or a new year.' : 'Move to the edge of known territory or scout to discover this land.'}</p>`;
@@ -410,13 +429,13 @@ function renderRoute(preview) {
   if(appointed)$('route-info').innerHTML='<strong>An independent command</strong><p>Revise their direction, request an account or recall this banner from Household. Its commander chooses immediate actions.</p>';
   $('confirm-route').disabled = busy || isEnded() || !hasCampaign() || !preview || Boolean(s.expedition) || Boolean(appointed);
   $('confirm-route').textContent = preview ? `${!known?'Explore':preview.kind === 'attack' ? 'Attack' : preview.kind === 'march' ? 'March' : 'Travel'} · ${preview.cost} AP` : 'Out of reach';
-  $('confirm-route').hidden = busy || (!preview && known && city?.owner === 'you');
+  $('confirm-route').hidden = busy || (!preview && known && (city?.owner === 'you' || Boolean(poi && !poi.done && currentArmy() && E.distance(poi,currentArmy())===0)));
   $('cancel-route').hidden = !busy;
   const actions=[];
   if(known&&city)actions.push(city.owner==='you'?button(`Enter ${city.name}${E.townView(E.knowledgeView(s),city.id)?.pick?' · pick a reward':''}`,'openTown',city.id,{disabled:busy||isEnded(),primary:!preview}):button(`Inspect ${city.name}`,'cityDialog',city.id,{disabled:busy}));
   if(known&&poi&&!poi.done){
     const near=currentArmy()&&E.distance(poi,currentArmy())<=1;
-    actions.push(button(poi.type==='ruin'?'Plan expedition':'Visit '+poi.name,poi.type==='ruin'?'planExpedition':'visit',poi.id,{disabled:busy||Boolean(appointed)||!near||currentArmy()?.ap<2||Boolean(s.expedition),reason:appointed?'Appointed commanders choose their own immediate actions.':near?'Requires 2 action points.':'Move an army beside this landmark.'}));
+    actions.push(button(poi.type==='ruin'?'Plan expedition':'Visit '+poi.name,poi.type==='ruin'?'planExpedition':'visit',poi.id,{disabled:busy||Boolean(appointed)||!near||currentArmy()?.ap<2||Boolean(s.expedition),primary:!preview&&city?.owner!=='you',reason:appointed?'Appointed commanders choose their own immediate actions.':near?'This needs 2 action points. They return next year.':'Move an army beside this landmark.'}));
   }
   $('context-actions').innerHTML=actions.join('');
 }
@@ -436,7 +455,7 @@ function renderNearby() {
   const armyUnavailable=Boolean(army&&(appointmentForArmy(army.id)||s.expedition?.armyId===army.id||s.expedition?.party?.includes(army.leaderId)||E.person(s,army.leaderId)?.awayUntil>=s.year));
   if (!army) { $('nearby').innerHTML = ''; return; }
   const nearby = s.pois.filter(p => E.distance(p, army) <= 1 && !p.done && (!s.settings.fog||s.explored.includes(`${p.x},${p.y}`)));
-  $('nearby').innerHTML = nearby.map(p => `<article class="quest-card"><div class="eyebrow">${esc(titleCase(p.type))} · NEARBY</div><h3>${esc(p.name)}</h3><p>${p.type === 'ruin' ? 'Choose up to three heroes for a dangerous expedition.' : p.type === 'shrine' ? 'Recover strength and quiet troubled minds.' : p.type === 'watchtower' ? 'Survey the surrounding country.' : 'Escort the caravan and earn its gratitude.'}</p>${button(p.type === 'ruin' ? 'Plan expedition · 2 AP' : 'Visit · 2 AP', p.type === 'ruin' ? 'planExpedition' : 'visit', p.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || Boolean(s.expedition) })}</article>`).join('');
+  $('nearby').innerHTML = nearby.map(p => `<article class="quest-card"><div class="eyebrow">${esc(titleCase(p.type))} · NEARBY</div><h3>${esc(p.name)}</h3><p>${esc(PLACE_TEXT[p.type]||'')}</p>${button(p.type === 'ruin' ? 'Plan expedition · 2 AP' : 'Visit · 2 AP', p.type === 'ruin' ? 'planExpedition' : 'visit', p.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || Boolean(s.expedition) })}</article>`).join('');
 }
 
 function personalGoalMarkup(p) {
@@ -503,7 +522,7 @@ function appointmentsMarkup() {
     const priority=campaigner?a.priority==='preserve'?'Preserve the company':'Press the objective':explorer?a.priority==='discoveries'?'Investigate discoveries':'Survey the area':a.priority==='people'?'Protect people':governor?'Strengthen town':'Hold town';
     return `<article class="appointment-card" data-responsibility-kind="${esc(a.kind)}"><strong>${esc(named(a.personId))} · ${role}${esc(target)}</strong><p class="fine">${esc(titleCase(a.status))} · ${esc(priority)} · ${esc(a.risk)} risk${pending?`<br>Direction sent in year ${pending.dispatchYear}; estimated delivery year ${pending.arrivalYear}.`:''}</p>${explorer?`<p class="fine">${esc(explorationObjectiveLabel(a.objective))}</p>`:''}${governor||explorer||campaigner?knowledgeMarkup('appointments',a.id):''}${button('View responsibility','appointmentDialog',a.personId,{disabled:busy})}</article>`;
   }).join('');
-  return fold('responsibilities','Responsibilities',items.length?`${items.length} active`:'None yet',`<section class="appointment-panel" aria-label="Household responsibilities"><p>Send a relative to govern, defend, explore or campaign. They choose their own route and spending.</p>${cards||'<p class="fine">No responsibilities have been assigned.</p>'}<div class="card-actions">${candidates.map(p=>`${button(`Appoint ${p.name}`,'appointmentDialog',p.id,{disabled:busy||isEnded()})}${button(`Send ${p.name} to explore`,'explorationDialog',p.id,{disabled:busy||isEnded()})}${button(`Send ${p.name} on campaign`,'militaryCampaignDialog',p.id,{disabled:busy||isEnded()})}`).join('')}${governors.map(p=>button(`Appoint ${p.name} as governor`,'governorDialog',p.id,{disabled:busy||isEnded()})).join('')}${button('Raise a relative’s army · 25 gold + 1 court','recruitDialog','',{disabled:busy||isEnded()})}${button(`Received reports · ${reports.length}`,'reportsDialog','',{disabled:busy})}</div><p class="fine">Remote directions normally take one year; disruption can extend delivery to two. Reports describe what was known when dispatched.</p></section>`);
+  return fold('responsibilities','Responsibilities',items.length?`${items.length} active`:'None yet',`<section class="appointment-panel" aria-label="Household responsibilities"><p>Send a relative to govern, defend, explore or campaign. They choose their own route and spending.</p>${cards||'<p class="fine">No responsibilities have been assigned.</p>'}<div class="card-actions">${candidates.map(p=>`${button(`Appoint ${p.name}`,'appointmentDialog',p.id,{disabled:busy||isEnded()})}${button(`Send ${p.name} to explore`,'explorationDialog',p.id,{disabled:busy||isEnded()})}${button(`Send ${p.name} on campaign`,'militaryCampaignDialog',p.id,{disabled:busy||isEnded()})}`).join('')}${governors.map(p=>button(`Appoint ${p.name} as governor`,'governorDialog',p.id,{disabled:busy||isEnded()})).join('')}${button('Raise a relative’s army','recruitDialog','',{disabled:busy||isEnded()})}${button(`Received reports · ${reports.length}`,'reportsDialog','',{disabled:busy})}</div><p class="fine">Remote directions normally take one year; disruption can extend delivery to two. Reports describe what was known when dispatched.</p></section>`);
 }
 
 function directionPrice(estimate) {
@@ -876,15 +895,24 @@ function armyDialog() {
   const a = currentArmy(); if (!a) return;
   const appointed=appointmentForArmy(a.id);
   const unavailable=Boolean(appointmentForArmy(a.id)||s.expedition?.armyId===a.id||s.expedition?.party?.includes(a.leaderId)||E.person(s,a.leaderId)?.awayUntil>=s.year);
-  showDialog('army', `${named(a.leaderId)}’s army`, `${knowledgeMarkup('armies',a.id)}${appointed?`<p class="warning">This commander chooses immediate actions under their appointment.</p>${button('Manage responsibility','appointmentDialog',a.leaderId,{disabled:busy})}`:''}<div class="stat-grid"><div class="stat"><strong>${a.hp}</strong><small>Strength</small></div><div class="stat"><strong>${a.ap}</strong><small>Action points</small></div><div class="stat"><strong>${a.veteran}</strong><small>Veteran rank</small></div></div><h3>Composition</h3><p>Spears resist cavalry, bows pressure spears, and cavalry reach bow formations. Terrain and your commander also shape the outcome.</p><div class="stat-grid">${Object.entries(a.troops).map(([type, amount]) => `<div class="stat"><strong>${amount}</strong><small>${titleCase(type)}</small></div>`).join('')}</div><div class="card-actions">${['balanced','spear','bow','horse'].map(type => button(`${titleCase(type)} · 8 ◈`, 'setTroops', a.id, { arg: type, disabled: busy || isEnded() || unavailable || s.gold < 8 || !nearHome(a), reason: appointed?'This banner is under independent command.':unavailable?'This commander is away or taking part in an expedition.':'Reorganise near a friendly town.' })).join('')}</div><p class="fine">Composition represents troop shares. Army strength determines how many remain fit to fight.</p><h3>Standing orders</h3><label>Retreat when strength falls below<select id="retreat-threshold">${[0,25,40].map(n => `<option value="${n}" ${a.retreatAt === n ? 'selected' : ''}>${n===0?'Never retreat automatically':n+'% strength'}</option>`).join('')}</select></label>${button('Set retreat order', 'retreatSelected', a.id, { disabled: busy || isEnded() || unavailable })}<p class="fine">Earlier retreat can keep your commander out of critical danger. A fatal blow can still kill before they escape. Avoid getting cut off from friendly settlements.</p>`, 'COMMAND & PREPARATION', a.id);
+  showDialog('army', `${named(a.leaderId)}’s army`, `${knowledgeMarkup('armies',a.id)}${appointed?`<p class="warning">This commander chooses immediate actions under their appointment.</p>${button('Manage responsibility','appointmentDialog',a.leaderId,{disabled:busy})}`:''}<div class="stat-grid"><div class="stat"><strong>${a.hp}</strong><small>Strength</small></div><div class="stat"><strong>${a.ap}</strong><small>Action points</small></div><div class="stat"><strong>${a.veteran}</strong><small>Veteran rank</small></div></div><h3>Composition</h3><p>Spears beat horses, horses beat bows and bows beat spears. Matching the enemy well can add half again to your damage.</p><div class="stat-grid">${Object.entries(a.troops).map(([type, amount]) => `<div class="stat"><strong>${amount}</strong><small>${titleCase(type)}</small></div>`).join('')}</div><div class="card-actions">${['balanced','spear','bow','horse'].map(type => button(`${titleCase(type)} · 8 ◈`, 'setTroops', a.id, { arg: type, disabled: busy || isEnded() || unavailable || s.gold < 8 || !nearHome(a), reason: appointed?'This banner is under independent command.':unavailable?'This commander is away or taking part in an expedition.':'Troops can only change in or beside one of your towns, for 8 gold.' })).join('')}</div><p class="fine">Composition represents troop shares. Army strength determines how many remain fit to fight.</p><h3>Standing orders</h3><label>Retreat when strength falls below<select id="retreat-threshold">${[0,25,40].map(n => `<option value="${n}" ${a.retreatAt === n ? 'selected' : ''}>${n===0?'Never retreat automatically':n+'% strength'}</option>`).join('')}</select></label>${button('Set retreat order', 'retreatSelected', a.id, { disabled: busy || isEnded() || unavailable })}<p class="fine">Earlier retreat can keep your commander out of critical danger. A fatal blow can still kill before they escape. Avoid getting cut off from friendly settlements.</p>`, 'COMMAND & PREPARATION', a.id);
 }
 
 function recruitDialog() {
   const available = s.people.filter(p => living(p) && !p.exiled && !(p.awayUntil>=s.year) && !E.remotePerson(s,p.id) && !s.expedition?.party?.includes(p.id) && p.age >= 18 && ['Child','Commander'].includes(p.role) && !appointmentForPerson(p.id) && !s.armies.some(a => a.leaderId === p.id));
-  const towns = s.cities.filter(c => c.owner === 'you' && !s.armies.some(a => a.x === c.x && a.y === c.y));
-  showDialog('recruit', 'Raise a family banner', `<p>Give an adult relative command of an army. Recruitment costs <strong>${E.bannerCost(s)} gold and one court decision</strong>.${E.isCore(s)?` Every banner after your ruler’s own also costs ${E.VALLEY.bannerUpkeep} gold a year.`:''}</p><div class="form-grid"><label>Commander<select id="recruit-person">${available.map(p => `<option value="${esc(p.id)}">${esc(p.name)} · martial ${p.attrs.martial} · leadership ${p.attrs.leadership}</option>`).join('') || '<option value="">No eligible adult</option>'}</select></label><label>Recruit at<select id="recruit-city">${towns.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') || '<option value="">No unoccupied friendly town</option>'}</select></label></div><p class="fine">The adult child or appointed commander must be present with the court, within one tile of the recruiting town, and not already leading an army. A travelling adult must return before recruitment. The town’s tile must be free.</p>${button('Raise army · 25 ◈ + 1 court', 'recruitSelected', '', { primary: true, disabled: busy || isEnded() || !available.length || !towns.length || s.gold < 25 || s.court < 1 })}`, 'A NEW COMMAND');
-  const updateRecruit=()=>withKnowledge(()=>{const p=E.person(s,$('recruit-person').value),town=s.cities.find(c=>c.id===$('recruit-city').value),at=p&&E.personLocation(s,p.id),near=Boolean(at&&town&&E.distance(at,town)<=1);const control=document.querySelector('[data-action="recruitSelected"]');if(control){control.disabled=busy||isEnded()||!near||s.gold<E.bannerCost(s)||s.court<1;control.title=near?`${E.bannerCost(s)} gold and 1 court decision.`:'The chosen adult must be physically within one tile of this town.';}});
-  $('recruit-person').addEventListener('change',updateRecruit);$('recruit-city').addEventListener('change',updateRecruit);updateRecruit();
+  // Relatives travel with the court, so only towns beside them can muster.
+  const townsFor=id=>{const at=id&&E.personLocation(s,id);return at?s.cities.filter(c=>c.owner==='you'&&E.distance(at,c)<=1):[];};
+  const price=E.bannerCost(s),upkeep=E.isCore(s)?` Every banner after your ruler’s own also costs ${E.VALLEY.bannerUpkeep} gold a year.`:'';
+  const first=available.find(p=>townsFor(p.id).length)||available[0];
+  showDialog('recruit', 'Raise a family banner', `<p>Give an adult relative command of an army. It costs <strong>${price} gold and one court decision</strong>.${upkeep}</p><div class="form-grid"><label>Commander<select id="recruit-person">${available.map(p => `<option value="${esc(p.id)}" ${p===first?'selected':''}>${esc(p.name)} · martial ${p.attrs.martial} · leadership ${p.attrs.leadership}</option>`).join('') || '<option value="">No eligible adult</option>'}</select></label><label>Recruit at<select id="recruit-city"></select></label></div><p class="warning" id="recruit-reason" role="status" hidden></p>${button(`Raise army · ${price} ◈ + 1 court`, 'recruitSelected', '', { primary: true, disabled: true })}`, 'A NEW COMMAND');
+  const updateRecruit=()=>withKnowledge(()=>{
+    const p=E.person(s,$('recruit-person').value),towns=townsFor(p?.id),picked=$('recruit-city').value;
+    $('recruit-city').innerHTML=towns.map(c=>`<option value="${esc(c.id)}" ${c.id===picked?'selected':''}>${esc(c.name)}</option>`).join('')||'<option value="">No town nearby</option>';
+    const reason=!p?'No adult relative is free to lead. Children can lead from 18.':!towns.length?`${p.name} travels with ${E.ruler(s).name}. Bring ${E.ruler(s).name}’s banner to one of your towns, or beside it, first.`:s.gold<price?`You need ${price} gold.`:s.court<1?'You have no court decisions left this year.':'';
+    $('recruit-reason').textContent=reason;$('recruit-reason').hidden=!reason;
+    const control=document.querySelector('[data-action="recruitSelected"]');if(control)control.disabled=busy||isEnded()||Boolean(reason);
+  });
+  $('recruit-person').addEventListener('change',updateRecruit);updateRecruit();
 }
 
 function cityDialog(id) {
@@ -944,7 +972,7 @@ function summaryDialog() {
 }
 function campaignDialog() {
   const victory = s.campaign.won && !s.campaign.defeated;
-  showDialog('campaign', victory ? 'An ambition fulfilled.' : 'A dynasty remembered.', `<p>${esc(s.campaign.reason)}</p><pre class="campaign-summary">${esc(E.campaignSummary(s))}</pre><div class="dialog-actions">${button('Download chronicle', 'downloadChronicle')}${victory ? button('Continue the family story', 'continueCampaign', '', { primary: true }) : ''}${button('Begin another dynasty', 'setupDialog')}</div>`, 'YOUR LEGACY');
+  showDialog('campaign', victory ? 'An ambition fulfilled.' : 'A dynasty remembered.', `<p>${esc(s.campaign.reason)}</p><pre class="campaign-summary">${esc(E.campaignSummary(s))}</pre><div class="dialog-actions">${button('Download chronicle', 'downloadChronicle')}${victory ? button('Continue the family story', 'continueCampaign', '', { primary: true }) : ''}${button('Play again', 'quickStart', '', { primary: !victory })}${button('Custom game', 'setupDialog')}</div>`, 'YOUR LEGACY');
 }
 
 function helpDialog() {
@@ -1044,7 +1072,8 @@ async function confirmJourney(){
       if(danger&&i<route.length-1){lastFeedback='Journey paused: a rival is nearby. Review your next move.';break;}
     }
     const arrived=E.knowledgeView(s).armies.find(a=>a.id===armyId);
-    selectedTile=initial.arrive&&arrived&&E.distance(arrived,initial.arrive)<=1&&arrived.leaderId===commanderId?initial.arrive:null;if(selectedTile)view?.focus(selectedTile.x,selectedTile.y,sheetLift());E.evaluatePersonalGoals(s);recordNotices(s,before.state);render();await presentMoment(before,null,shown);
+    const goal=initial.arrive||(initial.kind==='visit'?route.at(-1):null);
+    selectedTile=goal&&arrived&&E.distance(arrived,goal)<=(initial.arrive?1:0)&&arrived.leaderId===commanderId?{x:goal.x,y:goal.y}:null;if(selectedTile)view?.focus(selectedTile.x,selectedTile.y,sheetLift());E.evaluatePersonalGoals(s);recordNotices(s,before.state);render();await presentMoment(before,null,shown);
   }finally{busy=false;render();if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();}
 }
 async function endYear(){
@@ -1219,6 +1248,16 @@ function selectMapTile(x,y,metadata={}){
   if(metadata.armyId&&E.selectArmy(s,metadata.armyId)){armySheet=!selectedTile?!armySheet:true;selectedTile=null;}
   else {selectedTile={x,y};armySheet=false;}lastFeedback='';render();
 }
+
+// A phone has no hover, so tapping a blocked button says why it is blocked.
+let pressedAt=null;
+document.addEventListener('pointerdown',event=>{pressedAt={x:event.clientX,y:event.clientY};});
+document.addEventListener('pointerup',event=>{
+  const {clientX:x,clientY:y}=event,area=event.target.closest?.('#campaign-dock,#game-dialog');
+  if(!area||busy||!pressedAt||Math.hypot(x-pressedAt.x,y-pressedAt.y)>7)return;
+  const blocked=[...area.querySelectorAll('button:disabled[title]')].find(b=>{const r=b.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;});
+  if(blocked?.title)feedback(blocked.title);
+});
 
 // Synchronous presentation boundary: never pass world truth to a UI reader.
 personDialog=((read)=>(...args)=>withKnowledge(read,...args))(personDialog);

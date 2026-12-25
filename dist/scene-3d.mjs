@@ -1,5 +1,5 @@
 import {knowledgeLabel} from './knowledge.mjs';
-import {movementOverlay} from './movement-overlay.mjs';
+import {holdsGround,movementOverlay} from './movement-overlay.mjs';
 import * as THREE from './vendor/three.module.js';
 import {palette, makeTile, makeTree, makeRocks, makeTown, makeBridge, makeHero, animateHero, disposeModels} from './models-3d.mjs';
 import {settlementInfluence,settlementColor,settlementOwnerLabel} from './map-view.mjs';
@@ -408,7 +408,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     }
   }
   function updateOverlays(s, {selected=null,route=[],reachable=[],preview=null}) {
-    movementOptions={selected,route,preview,army:(s.armies||[]).find(a=>a.id===s.selectedArmy)};
+    movementOptions={selected,route,preview,friendly:holdsGround(s,selected),army:(s.armies||[]).find(a=>a.id===s.selectedArmy)};
     scene.remove(overlays);disposeModels(overlays);overlays=new THREE.Group();scene.add(overlays);activeRing=null;
     const discGeometry=new THREE.CircleGeometry(.045,12);
     const discMaterial=new THREE.MeshBasicMaterial({color:0x457d61,transparent:true,opacity:.5,depthWrite:false});
