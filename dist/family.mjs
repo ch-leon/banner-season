@@ -6,6 +6,7 @@ import {cancelPendingAppointmentOrders,endUnavailableCommand,appointmentForPerso
 import {ensureLegacy, recordCardEvent} from './cards.mjs';
 import {woundDeathRisk, ruthless} from './mortality.mjs';
 import {activeIllness, advanceIllness, planIllnessCare} from './illness.mjs';
+import {systemOn} from './rules.mjs';
 import {activePoliticalThreat, beginPoliticalThreat, advancePoliticalThreat, planPoliticalProtection} from './political-threat.mjs';
 import {stewardshipSuccessionSnapshot, recordStewardshipSuccession, invalidateStewardship} from './campaign.mjs';
 import {
@@ -818,7 +819,7 @@ export function yearFamily(s) {
       }
       if (p.age >= 6 && p.age < 18 && p.age % 3 === 0) grow(p, p.education);
       const prior = p.illness && structuredClone(p.illness);
-      const outcome = advanceIllness(s,p,{stressAtTransition:p.stress});
+      const outcome = systemOn(s,'illness') ? advanceIllness(s,p,{stressAtTransition:p.stress}) : {death:false};
       if (outcome.death) {
         // No intermediate fatal/living report: the nested common death event
         // seals the terminal illness and person lifecycle together.
@@ -924,7 +925,7 @@ export function yearFamily(s) {
     if (wound.risk && person(s, wound.id)?.role !== 'Deceased' && rnd(s) * 100 < wound.risk) resolveDeath(s, wound.id, 'wounds');
     if (!canPlay(s) || s.ruler!==oldRulerId || s.generation!==initialGeneration) return;
   }
-  for(const p of [...living(s)].sort((a,b)=>Number(a.id===oldRulerId)-Number(b.id===oldRulerId))) {
+  if(systemOn(s,'politics'))for(const p of [...living(s)].sort((a,b)=>Number(a.id===oldRulerId)-Number(b.id===oldRulerId))) {
     const location=personLocation(s,p.id),observation=beginObservation(s,{source:p.id,location});
     try {
       const prior=p.politicalThreat&&structuredClone(p.politicalThreat);

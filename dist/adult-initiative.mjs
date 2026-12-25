@@ -6,11 +6,12 @@ import {person,distance,clamp,note,canPlay} from './core.mjs';
 import {createInitiative,validInitiative,initiativeAction,applyInitiativeAction,rejectInitiativeAction,resetInitiativeYear,grantInitiativeFunds,refundInitiativeFunds,pauseInitiative,resumeInitiative} from './initiatives.mjs';
 import {personLocation,remotePerson,observe,beginObservation,endObservation,observeCharacterKnowledge,characterKnowledgeView} from './knowledge.mjs';
 import {activeIllness} from './illness.mjs';
+import {systemOn} from './rules.mjs';
 
 const living=p=>p&&!['Deceased','Rebel','Exiled'].includes(p.role)&&!p.exiled;
 const assignment=(s,id)=>s.appointments?.items.find(a=>a.personId===id&&a.status!=='ended');
 export function adultInitiativeEligible(s,p){
-  return Boolean(living(p)&&p.age>=18&&p.id!==s.ruler&&['Child','Commander'].includes(p.role)&&!(p.awayUntil>=s.year)&&!p.guestOf&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id)&&!assignment(s,p.id)&&!s.expedition?.party?.includes(p.id));
+  return systemOn(s,'initiatives')&&Boolean(living(p)&&p.age>=18&&p.id!==s.ruler&&['Child','Commander'].includes(p.role)&&!(p.awayUntil>=s.year)&&!p.guestOf&&!s.armies.some(a=>a.leaderId===p.id)&&!s.cities.some(c=>c.governorId===p.id)&&!assignment(s,p.id)&&!s.expedition?.party?.includes(p.id));
 }
 function remainingPersonalTime(s,p){return Math.min(p.initiative?.actor.year===s.year?p.initiative.actor.ap:4,remainingPersonalActions(s,p));}
 function start(s,p){

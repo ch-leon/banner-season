@@ -22,6 +22,21 @@ New campaigns offer **Standard (11×11)** and **Large (17×17)** maps. Standard 
 
 Presentation settings use `banner-season-ui-v1`. Opening the collection before starting a campaign does not create a campaign save. Existing saves and collection unlocks remain compatible, and successful new-game/import flows return directly to play.
 
+## Core rules and the race for the valley
+
+New games use the **core** rules, stored as `settings.rules`. Saves without that setting load as `classic` and keep every system they started with.
+
+- **Eight towns.** Hold six before a rival house does. The other ambitions remain in Custom game; three generations also asks for four towns.
+- **Every town teaches something** while you hold it, such as stronger bows or cheaper reinforcements. Tap a town to see its gift before attacking.
+- **Rivals race you.** Houses take villages, raise banners as they grow, and win at six towns, at least two years after a warning.
+- **Peace buys time.** Each treaty with a house costs more than the last, and a house at peace still takes villages.
+- **Walls matter.** A banner inside your own town is sheltered while its garrison stands. Taking a town leaves some of your strength behind.
+- **A fallen ruler is not a fallen family.** The heir gathers the survivors at a friendly town and the fighting stops for that year.
+
+Delayed reports, independent appointments, strain illness, political plots and adult activities are paused in core games. Each has a switch in `dist/rules.mjs`. The numbers for the race are in one table in `dist/valley.mjs`.
+
+`npm run balance` plays full campaigns with five scripted players on 40 maps per difficulty and checks them against targets. Scripts expose weak numbers; they do not show whether the game is fun.
+
 ## Separate 3D art preview
 
 Open `preview-3d.html` locally, or use **Visit the separate 3D art study** in the main menu. This is a separate, temporary playground for the first low-poly art direction. It uses the existing game rules for tile movement, action points, combat forecasts, rivals and yearly aging. Its map, family and treasury live only in memory: reload/reset starts fresh, and the campaign/card save keys are never read or written. Only presentation preferences use `banner-season-3d-preferences-v1`.

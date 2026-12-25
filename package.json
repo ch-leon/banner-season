@@ -8,6 +8,8 @@
   },
   "scripts": {
     "test": "node test.mjs",
+    "balance": "node tests/balance.mjs",
+    "test:core": "node --test tests/core-rules.test.mjs",
     "test:cards": "node tests/cards.test.mjs",
     "test:browser": "node tests/browser-qa.mjs",
     "test:browser:opening": "node tests/opening-browser.mjs",

@@ -1,6 +1,8 @@
 import {knowledgeView} from './knowledge.mjs';
 import {BUILDINGS} from './realm.mjs';
 import {personalGoalsView} from './personal-goals.mjs';
+import {isCore} from './rules.mjs';
+import {valleyRace} from './valley.mjs';
 
 const LIMIT=80;
 const PANELS=new Set(['household','realm','diplomacy','chronicle','journal']);
@@ -63,11 +65,14 @@ export function recordNotices(s,before){
     const old=oldCities.get(c.id),to=target('city',c.id);
     if(!old||!(visible(s,c)||visible(before,old)))continue;
     if(c.owner!==old.owner)add('capture',c.owner==='you'?`${c.name} joins your realm`:old.owner==='you'?`${c.name} is lost`:`A new banner over ${c.name}`,c.owner==='you'?'Review its governor, projects and defences.':old.owner==='you'?'Your household no longer controls this settlement.':'The settlement has changed hands.',to,3,`${old.owner}:${c.owner}`);
+    if(isCore(s)&&c.owner==='you'&&old.owner==='you'&&c.guard<old.guard)add('capture',`${c.name} is under attack`,`${c.guard} garrison left. March a banner there before it falls.`,to,3,c.guard);
     if(c.owner==='you')for(const id of s.realm?.towns?.[c.id]?.built||[]){if(!(before.realm?.towns?.[c.id]?.built||[]).includes(id))add('project',`${c.name} completes its ${BUILDINGS.find(b=>b.id===id)?.name||id}`,'The completed project now benefits this town while it remains under your banner.',to,2,id);}
   }
   if(s.event&&(!before.event||s.event.id!==before.event.id||s.year!==before.year))add('decision',s.event.title||'A household decision awaits','Open the Journal to resolve this year’s household event.',target('panel','journal'),2,s.event.id||'event');
   const story=s.stories?.active,oldStory=before.stories?.active;
   if(story&&(!oldStory||story.id!==oldStory.id||story.stage!==oldStory.stage))add('decision','A chapter of your realm unfolds','The Journal contains the next part of this story.',target('panel','journal'),1,`${story.id}:${story.stage}`);
+  const race=valleyRace(s);
+  if(s.campaign.race&&s.campaign.race.houseId!==before.campaign?.race?.houseId)add('decision',`${race.leader.name} is winning the valley`,`They hold ${race.leader.towns} of ${race.total} towns. At ${race.target} the campaign is lost. Take a town from them.`,target('panel','diplomacy'),3,'race');
   if(s.year!==before.year)add('year',`Year ${s.year}: the realm’s outlook`,`Treasury ${Math.floor(before.gold)} → ${Math.floor(s.gold)} gold. ${s.cities.filter(c=>c.owner==='you').length} friendly settlements. Review projects, weather and the council.`,target('panel','realm'),1);
   s.notices=s.notices.slice(0,LIMIT);
   return s.notices;
