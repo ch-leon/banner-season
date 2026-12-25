@@ -3,16 +3,18 @@ import {BUILDINGS} from './realm.mjs';
 import {personalGoalsView} from './personal-goals.mjs';
 import {isCore} from './rules.mjs';
 import {valleyRace} from './valley.mjs';
+import {missionsView} from './missions.mjs';
 
 const LIMIT=80;
 const PANELS=new Set(['household','realm','diplomacy','chronicle','journal']);
-const KINDS=new Set(['family','learning','appointment','succession','claim','capture','project','decision','year','goal']);
+const KINDS=new Set(['family','learning','appointment','succession','claim','capture','project','decision','year','goal','mission']);
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const text=(x,max)=>typeof x==='string'&&x.length>0&&x.length<=max;
 const visible=(s,c)=>c.owner==='you'||!s.settings?.fog||(s.explored||[]).includes(`${c.x},${c.y}`);
 const alive=p=>p.role!=='Deceased';
 const target=(type,id)=>({type,id});
-function validTarget(s,t){return obj(t)&&text(t.id,200)&&(t.type==='panel'?PANELS.has(t.id):t.type==='person'?(s.people||[]).some(p=>p.id===t.id):t.type==='city'?(s.cities||[]).some(c=>c.id===t.id):false);}
+const place=p=>target('place',`${p.x},${p.y}`);
+function validTarget(s,t){return obj(t)&&text(t.id,200)&&(t.type==='panel'?PANELS.has(t.id):t.type==='person'?(s.people||[]).some(p=>p.id===t.id):t.type==='city'?(s.cities||[]).some(c=>c.id===t.id):t.type==='place'?(s.map||[]).some(m=>`${m.x},${m.y}`===t.id):false);}
 function valid(s,n){return obj(n)&&text(n.id,200)&&Number.isInteger(n.year)&&n.year>=1&&n.year<=s.year&&KINDS.has(n.kind)&&text(n.title,250)&&typeof n.detail==='string'&&n.detail.length<=1000&&[1,2,3].includes(n.priority)&&typeof n.read==='boolean'&&validTarget(s,n.target);}
 export function ensureNotices(s,{validate=false}={}){
   if(s.notices===undefined){s.notices=[];return s.notices;}
@@ -71,6 +73,8 @@ export function recordNotices(s,before){
   if(s.event&&(!before.event||s.event.id!==before.event.id||s.year!==before.year))add('decision',s.event.title||'A household decision awaits','Open the Journal to resolve this year’s household event.',target('panel','journal'),2,s.event.id||'event');
   const story=s.stories?.active,oldStory=before.stories?.active;
   if(story&&(!oldStory||story.id!==oldStory.id||story.stage!==oldStory.stage))add('decision','A chapter of your realm unfolds','The Journal contains the next part of this story.',target('panel','journal'),1,`${story.id}:${story.stage}`);
+  for(const m of missionsView(s))if(!before.missions?.open?.some(o=>o.id===m.id))add('mission',m.title,`${m.text} Reward: ${m.reward}. ${m.deadline}.`,place(m),2,m.id);
+  if(isCore(s))for(const p of s.pois||[])if(p.type==='ruin'&&!p.done&&before.pois?.find(o=>o.id===p.id)?.done&&visible(s,p))add('mission',`${p.name} is open again`,'A new way down, and stronger guards.',place(p),2);
   const race=valleyRace(s);
   if(s.campaign.race&&s.campaign.race.houseId!==before.campaign?.race?.houseId)add('decision',`${race.leader.name} is winning the valley`,`They hold ${race.leader.towns} of ${race.total} towns. At ${race.target} the campaign is lost. Take a town from them.`,target('panel','diplomacy'),3,'race');
   if(s.year!==before.year)add('year',`Year ${s.year}: the realm’s outlook`,`Treasury ${Math.floor(before.gold)} → ${Math.floor(s.gold)} gold. ${s.cities.filter(c=>c.owner==='you').length} friendly settlements. Review projects, weather and the council.`,target('panel','realm'),1);

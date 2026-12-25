@@ -35,6 +35,7 @@ if(!isMainThread){
     ['Rushing without recovering wins less than a third',every(d=>at(d,'rush').winRate<1/3)],
     ['Building and expanding wins 60 to 85% on Standard',builder.winRate>=.6&&builder.winRate<=.85],
     ['Standard wins start no earlier than year 8, with a median in years 12 to 30',builder.firstWin>=8&&builder.winYear>=12&&builder.winYear<=30],
+    ['Missions and dungeons are worth it but not needed: within 15 points of the builder on Standard',Math.abs(at('standard','adventurer').winRate-builder.winRate)<=.15],
     ['Gentle is easier than Standard, and Hard is harder',at('gentle','builder').winRate>builder.winRate&&builder.winRate>at('hard','builder').winRate]
   ];
   console.log('');

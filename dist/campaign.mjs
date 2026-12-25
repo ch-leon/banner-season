@@ -68,6 +68,7 @@ function quest(s,id) {
   note(s,`Ambition fulfilled: ${q.title}. +${q.reward} gold.`, 'milestone');
 }
 
+export {quest as completeQuest};
 function actionResult(allowed, reason, cost, label) {return {allowed:Boolean(allowed),reason:allowed?'':reason,cost,label};}
 export function campaignActionInfo(s, action, target) {
   if(!canPlay(s))return actionResult(false,'Continue or start a new campaign.','','Campaign ended');
@@ -86,6 +87,8 @@ export function campaignActionInfo(s, action, target) {
   if(a&&s.expedition?.armyId===a.id&&['visit','expedition'].includes(action))return actionResult(false,'Return this army’s household expedition before starting another exploration action.','','Expedition in progress');
   const poi=s.pois.find(p=>p.id===(typeof target==='string'?target:target?.poiId));
   if(action==='visit')return actionResult(poi&&!poi.done&&poi.type!=='ruin'&&nearby(s,poi,a)&&a.ap>=2,!poi?'Choose a landmark.':poi.done?'This landmark is already visited.':!nearby(s,poi,a)?'Move an army beside this landmark.':'Requires 2 action points.','2 action points','Visit landmark');
+  if(isCore(s)&&action==='expedition')return actionResult(false,'Enter this ruin as a dungeon.','','Enter the ruin');
+  if(isCore(s)&&s.expedition?.dungeon&&['push','return'].includes(action))return actionResult(false,'This banner is in a dungeon.','','In a dungeon');
   if(action==='expedition') {
     const ids=target?.partyIds||[];const party=ids.map(id=>person(s,id));
     const valid=ids.length>=1&&ids.length<=3&&new Set(ids).size===ids.length&&party.every(p=>available(s,p)&&!s.armies.some(a=>a.leaderId===p.id&&appointmentFor(s,a.id))&&p.age>=18&&!p.injury&&p.stress<90);

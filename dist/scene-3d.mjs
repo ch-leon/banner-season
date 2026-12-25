@@ -2,6 +2,8 @@ import {knowledgeLabel} from './knowledge.mjs';
 import {movementOverlay} from './movement-overlay.mjs';
 import * as THREE from './vendor/three.module.js';
 import {palette, makeTile, makeTree, makeRocks, makeTown, makeBridge, makeHero, animateHero, disposeModels} from './models-3d.mjs';
+import {createMissionMarkers} from './mission-markers.mjs';
+import {missionsView} from './missions.mjs';
 import {settlementInfluence,settlementColor,settlementOwnerLabel} from './map-view.mjs';
 
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -321,11 +323,13 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     }
     for(const[id,record]of landmarks)if(!retained.has(id)){landmarkLayer.remove(record.model);disposeModels(record.model);landmarks.delete(id);}
   }
+  const missionMarkers=createMissionMarkers({layer:landmarkLayer,world,floorY,isKnown});
   function updateMetadata(s) {
     tileMetadata=new Map();tileLabels=new Map();
     const describe=(x,y,id,value,label)=>{const k=key(x,y),metadata=tileMetadata.get(k)||{};metadata[id]=value;tileMetadata.set(k,metadata);const previous=tileLabels.get(k);tileLabels.set(k,previous?`${previous} · ${label}`:label);};
     for(const c of s.cities||[])if(isKnown(c.x,c.y))describe(c.x,c.y,'cityId',c.id,[c.name,knowledgeLabel(s,'cities',c.id)].filter(Boolean).join(' · '));
     for(const poi of s.pois||[])if(isKnown(poi.x,poi.y))describe(poi.x,poi.y,'poiId',poi.id,`${poi.name} · ${poi.type}${poi.done?' · visited':''}`);
+    for(const m of missionsView(s))if(!m.travelling&&isKnown(m.x,m.y))describe(m.x,m.y,'missionId',m.id,`${m.title} · mission`);
     for(const army of s.armies||[])if(army.hp>0){const commander=(s.people||[]).find(p=>p.id===army.leaderId);describe(army.x,army.y,'armyId',army.id,`${commander?.name||'Friendly'} army${s.knowledge?' · '+knowledgeLabel(s,'armies',army.id):''}`);}
   }
   function updateInfluence(s) {
@@ -350,10 +354,11 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       name.style.cssText='display:block;overflow:hidden;text-overflow:ellipsis;';
       detail.style.cssText=`display:block;font:12px/1.2 Arial,sans-serif;margin-top:3px;color:${settlementColor(owner||'neutral')};`;
       node.append(name,detail);labelLayer.append(node);
-      const symbol=kind==='city'?'':({ruin:'◇',shrine:'✣',watchtower:'△',caravan:'▣'}[item.type]||'◇');
-      labelRecords.push({node,name,detail,id:item.id,kind,x:item.x,y:item.y,text:item.name,symbol,owner,caption:kind==='city'?settlementOwnerLabel(s,owner)+(s.knowledge?.observed?.[`cities:${item.id}`]?` · Year ${s.knowledge.observed[`cities:${item.id}`].year}`:''):item.done?'Visited':item.type,done:Boolean(item.done)});
+      const symbol=kind==='city'?'':({ruin:'◇',shrine:'✣',watchtower:'△',caravan:'▣',Mission:'!'}[item.type]||'◇');
+      labelRecords.push({node,name,detail,id:item.id,kind,x:item.x,y:item.y,text:item.name,symbol,owner,caption:kind==='city'?settlementOwnerLabel(s,owner)+(s.knowledge?.observed?.[`cities:${item.id}`]?` · Year ${s.knowledge.observed[`cities:${item.id}`].year}`:''):item.type==='ruin'&&item.dungeon?item.done?`Opens year ${item.dungeon.opens}`:'Dungeon':item.done?'Visited':item.type,done:Boolean(item.done)});
     };
     for(const city of [...(s.cities||[])].sort((a,b)=>Number(b.owner==='you')-Number(a.owner==='you')))if(isKnown(city.x,city.y))add(city,'city',city.owner);
+    for(const m of missionsView(s))if(!m.travelling&&isKnown(m.x,m.y))add({id:m.id,x:m.x,y:m.y,name:m.title,type:'Mission'},'landmark');
     for(const poi of s.pois||[])if(isKnown(poi.x,poi.y))add(poi,'landmark');
   }
   function layoutLabels() {
@@ -443,7 +448,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     // board, including its cache key or the clearing beneath a landmark.
     const signature = `${s.mapSize}|${s.map.map(t=>isKnown(t.x,t.y)?`${t.x},${t.y},${t.terrain},${t.road?1:0},${t.bridge?1:0}`:`${t.x},${t.y},unknown`).join(';')}|${[...(s.cities||[]),...(s.pois||[])].filter(c=>isKnown(c.x,c.y)).map(c=>`${c.id},${c.x},${c.y}`).join(';')}`;
     if (signature!==boardKey) {boardKey=signature;buildBoard(s);}
-    updateTowns(s);updateLandmarks(s);updateEntities(s);updateMetadata(s);updateInfluence(s);updateLabels(s);updateOverlays(s,options);
+    updateTowns(s);updateLandmarks(s);updateEntities(s);missionMarkers.update(missionsView(s),id=>entities.get(id)?.model);updateMetadata(s);updateInfluence(s);updateLabels(s);updateOverlays(s,options);
     hover.visible=false;canvas.removeAttribute('title');
     renderNow();
     return true;

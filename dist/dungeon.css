@@ -1,0 +1,53 @@
+/* The dungeon: a dark stage above, two doors under the thumb. */
+.dungeon-screen{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;color:#f4eeda;background:#18272a;overflow:hidden}
+.dungeon-screen[open]{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+.dungeon-screen::backdrop{background:#0f1b1d}
+.dungeon-head{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 14px 8px}
+.dungeon-head>div{flex:1;min-width:0}
+.dungeon-head h2{margin:0 0 7px;font-size:19px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dungeon-head dl{display:flex;gap:14px;margin:0;text-align:right}
+.dungeon-head dt{font-size:12px;color:#b4c4bd}
+.dungeon-head dd{margin:0;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.dungeon-path{display:flex;align-items:center;gap:7px;margin:0;padding:0;list-style:none}
+.dungeon-path li{width:11px;height:11px;border-radius:50%;background:#42565a}
+.dungeon-path .is-done{background:#e2bd65}
+.dungeon-path .is-here{background:#f4eeda;box-shadow:0 0 0 3px #f4eeda44}
+.dungeon-path .is-guardian{width:14px;height:14px;border-radius:3px;transform:rotate(45deg)}
+.dungeon-stage{position:relative;min-height:0;overflow:hidden}
+.dungeon-canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.dungeon-toast{position:absolute;left:50%;top:10px;z-index:2;margin:0;width:max-content;max-width:calc(100% - 28px);padding:9px 16px;border-radius:12px;background:#f4eeda;color:#24332f;font-size:16px;font-weight:600;line-height:1.3;opacity:0;transform:translate(-50%,0);pointer-events:none}
+.dungeon-toast.is-shown{animation:dungeon-toast 4s ease-out both}
+@keyframes dungeon-toast{0%{opacity:0;transform:translate(-50%,-12px)}7%,88%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+.dungeon-sheet{padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#22363a;text-align:center}
+.dungeon-sheet>*{max-width:600px;margin-left:auto;margin-right:auto}
+.dungeon-sheet h3{margin:2px auto 10px;font-size:18px;line-height:1.25}
+.dungeon-below{margin:0 auto 9px;font-size:14px;line-height:1.35;color:#c9d5cd}
+.dungeon-doors{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dungeon-doors[data-count="1"]{grid-template-columns:1fr}
+.dungeon-screen button{min-height:48px;border-radius:12px;font-size:16px}
+.dungeon-card{display:grid;justify-items:center;align-content:start;gap:3px;padding:10px 6px 12px;border:2px solid #cbb483;background:#f8f0d8;color:#24332f;white-space:normal}
+.dungeon-card:hover:not(:disabled){background:#fff9e6}
+.dungeon-card:disabled{opacity:.55}
+.dungeon-card strong{font-size:17px;line-height:1.2}
+.dungeon-card b{font-size:15px;color:#6b4a08}
+.dungeon-card small{font-size:14px;line-height:1.3;color:#4b5a52}
+.dungeon-card small[data-good=true]{color:#1f6a5b;font-weight:600}
+.dungeon-card small[data-good=false],.dungeon-card .is-danger{color:#9b3f29;font-weight:600}
+.dungeon-icon{display:block;height:30px;font-size:26px;line-height:30px}
+.dungeon-icon svg{width:30px;height:30px;fill:none;stroke:#8c4632;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dungeon-card.is-treasure{border-color:#e2bd65;background:#fdf3d3}
+.dungeon-leave{display:block;width:100%;margin-top:10px;border:1px solid #6d8583;background:transparent;color:#f4eeda}
+.dungeon-leave:hover:not(:disabled){background:#ffffff14}
+.dungeon-leave.primary,.dungeon-end .primary{border-color:#e2bd65;background:#e2bd65;color:#2b2613}
+.dungeon-end h3{font-size:24px;margin:4px 0}
+.dungeon-end[data-driven=true] h3{color:#f0a48f}
+.dungeon-end p{margin:0 0 14px;font-size:16px;line-height:1.4}
+.dungeon-end button{width:100%}
+.dungeon-screen button:focus-visible{outline:3px solid #8fe4e0;outline-offset:2px}
+@media(max-height:560px){.dungeon-icon{display:none}.dungeon-below{margin-bottom:5px}}
+@media(prefers-reduced-motion:reduce){.dungeon-toast.is-shown{animation:none;opacity:1}}
+/* Mission and ruin lines on the map's tile sheet. */
+.campaign-dock .adventure-line{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;margin-top:5px;font-size:14px;line-height:1.35}
+.campaign-dock .adventure-line b{color:#6b4a08}
+.adventure-line svg{flex:none;width:20px;height:20px;fill:none;stroke:#a6513d;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.adventure-line span{flex:1}

@@ -1,3 +1,4 @@
+import {missionsView} from './missions.mjs';
 import {knowledgeLabel} from './knowledge.mjs';
 import {movementOverlay} from './movement-overlay.mjs';
 /* Original SVG tabletop art. Rendering has no side effects or game rules. */
@@ -92,17 +93,18 @@ export function renderMap(s, options = {}) {
   const tileMap = new Map(map.map(t=>[key(t.x,t.y),t]));
   const cities = new Map((s.cities||[]).map(c=>[key(c.x,c.y),c]));
   const pois = new Map((s.pois||[]).map(p=>[key(p.x,p.y),p]));
+  const missions=new Map(missionsView(s).filter(m=>!m.travelling).map(m=>[key(m.x,m.y),m]));
   const tiles = [...map].sort((a,b)=>(a.x+a.y)-(b.x+b.y)||a.x-b.x);
   const tileShapes = [], objects = [], labels = [];
   const influence=settlementInfluence(s,visible);
   const influenceArt=`<g class="map-settlement-influence" pointer-events="none" aria-label="Settlement influence"><title>Settlement influence · visual neighbourhoods of discovered towns</title>${influence.edges.map(edge=>{const a=point(edge.a.x,edge.a.y),b=point(edge.b.x,edge.b.y);return `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="${ownerColor(edge.owner)}" stroke-width="2.2" stroke-dasharray="5 3" opacity=".75" fill="none"/>`;}).join('')}</g>`;
   const colors = {plain:['#d2dbae','#c7d3a2'],forest:['#a5bb8e','#a0b487'],mountain:['#b7c2a5','#b2bea1'],water:['#a0c0b8','#98b9b2']};
   for (const tile of tiles) {
-    const p = point(tile.x,tile.y), known = visible(tile.x,tile.y), city=cities.get(key(tile.x,tile.y)), poi=pois.get(key(tile.x,tile.y));
+    const p = point(tile.x,tile.y), known = visible(tile.x,tile.y), city=cities.get(key(tile.x,tile.y)), poi=pois.get(key(tile.x,tile.y)), mission=missions.get(key(tile.x,tile.y));
     const available = known && reach.has(key(tile.x,tile.y)) && !options.busy;
     const isSelected=selected?.x===tile.x&&selected?.y===tile.y;
     const fill = known ? (colors[tile.terrain]||colors.plain)[(tile.x+tile.y)%2] : ((tile.x+tile.y)%2?'#c6cec0':'#ccd3c5');
-    const name = known ? [city?.name||poi?.name||tile.terrain,city?knowledgeLabel(s,'cities',city.id):null,tile.road?'road':null,available?`${reach.get(key(tile.x,tile.y))} action points`:null].filter(Boolean).join(', ') : 'Unexplored land';
+    const name = known ? [city?.name||poi?.name||mission?.title||tile.terrain,city?knowledgeLabel(s,'cities',city.id):null,tile.road?'road':null,available?`${reach.get(key(tile.x,tile.y))} action points`:null].filter(Boolean).join(', ') : 'Unexplored land';
     tileShapes.push(`<g class="map-tile ${available?'reachable':''} ${isSelected?'is-selected':''} ${known?'':'fog-tile'}" data-x="${tile.x}" data-y="${tile.y}" role="button" tabindex="${known?'0':'-1'}" aria-label="${escape(name)}, column ${tile.x+1}, row ${tile.y+1}"><title>${escape(name)}</title><path d="M${p.x-38} ${p.y}l38 24 38-24v11l-38 24-38-24Z" fill="${known?(tile.terrain==='water'?'#84a69b':'#a3b18b'):'#aebca9'}"/><path class="tile-face" d="${diamond(p)}" fill="${fill}" stroke="${isSelected?'#b78b35':available?'#d3ab62':known?'#b7c69b':'#bec8b6'}" stroke-width="${isSelected?3:available?1.8:.8}"/>`);
     if (known && tile.road) {
       for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
@@ -125,6 +127,7 @@ export function renderMap(s, options = {}) {
     else if(tile.terrain==='mountain') art=mountain(p,(tile.x+tile.y)%2);
     else if(tile.terrain==='plain'&&!tile.road&&(tile.x*3+tile.y*7)%9===1) art=`<path d="M${p.x-6} ${p.y+4}l-3-5m3 5 2-7m5 10 2-5" stroke="#92a577" stroke-width="1.5"/>`;
     if(art) objects.push(`<g class="map-decoration" pointer-events="none">${art}</g>`);
+    if(mission) labels.push(`<g class="map-location-label" pointer-events="none"><circle cx="${p.x}" cy="${p.y-8}" r="13" fill="#f2b632" stroke="#6b4a08"/><text x="${p.x}" y="${p.y-2}" text-anchor="middle" style="font-size:17px">!</text><text x="${p.x}" y="${p.y+33}" text-anchor="middle">${escape(mission.title)}</text></g>`);
     if(city||poi) {
       const title=city?.name||poi?.name;
       const symbol=poi?({ruin:'◇',shrine:'✣',watchtower:'△',caravan:'▣'}[poi.type]||'◇'):'';

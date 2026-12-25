@@ -7,6 +7,8 @@ import {createBattleStage,matchupMarkup} from './battle-stage.mjs';
 import {recordNotices,noticesView,markNoticeRead} from './notices.mjs';
 import {currentGoal} from './guide.mjs';
 import {createTownScreen} from './town-screen.mjs';
+import {createDungeonScreen} from './dungeon-screen.mjs';
+import {adventureSheet,adventureJournal,missionAt} from './adventure-sheet.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'banner-season-dynasties-v2';
@@ -36,7 +38,7 @@ const GARRISON=Object.freeze({spear:34,bow:33,horse:33});
 let lastBattleStamp = '';
 let battleUntil = 0;
 let saveBlocked = false;
-let shell=null, view=null, moments=null, battles=null, townScreen=null;
+let shell=null, view=null, moments=null, battles=null, townScreen=null, dungeon=null;
 let dialogReturnTarget=null;
 const hasCampaign=()=>!firstVisit&&!saveBlocked;
 const openFolds = new Set();
@@ -290,8 +292,8 @@ function approachPreview({x,y}) {
   const army=currentArmy(),known=!s.settings.fog||s.explored.includes(`${x},${y}`);
   if(!known||E.distance(army,{x,y})<=1)return null;
   const same=item=>item.x===x&&item.y===y;
-  const enemy=s.enemies.find(e=>e.hp>0&&same(e)),city=s.cities.find(same),poi=s.pois.find(p=>same(p)&&!p.done);
-  const target=enemy||city||poi;if(!target||(city?.owner==='you'&&!enemy))return null;
+  const enemy=s.enemies.find(e=>e.hp>0&&same(e)),city=s.cities.find(same),poi=s.pois.find(p=>same(p)&&!p.done),mission=missionAt(s,{x,y});
+  const target=enemy||city||poi||(mission&&{x,y,name:mission.title});if(!target||(city?.owner==='you'&&!enemy))return null;
   const here=E.distance(army,target);
   const options=E.reachable(s).filter(t=>E.distance(t,target)<here).map(t=>({t,preview:E.preview(s,t.x,t.y)})).filter(o=>o.preview?.path);
   const best=options.sort((a,b)=>E.distance(a.t,target)-E.distance(b.t,target)||a.preview.cost-b.preview.cost)[0];
@@ -358,7 +360,7 @@ function renderKnown() {
   $('restart').disabled = busy;
   $('end-year').disabled = busy || isEnded() || !hasCampaign();
   $('end-year').title = s.expedition ? 'Return from the expedition before ending the year.' : s.event ? 'Resolve the current household event before the next year.' : `Rivals finish their actions. Everyone ages one year.${illness.active?' '+illness.description:''}${political.active?` Political threat: ${political.overdue?'outcome unconfirmed; read an updated account.':`opportunity Year ${political.outcomeYear}; inspect the dated warning and response choices.`}`:''}`;
-  $('end-year').textContent = s.expedition ? 'Expedition' : s.event ? 'Decide event' : 'End year';
+  $('end-year').textContent = s.expedition ? s.expedition.dungeon ? 'Dungeon' : 'Expedition' : s.event ? 'Decide event' : 'End year';
   const rulerArmy=s.armies.find(a=>a.leaderId===s.ruler);
   $('army-tools').innerHTML = (army ? [
     button('Formation & tactics', 'armyDialog', army.id, { disabled: busy || isEnded() }),
@@ -418,6 +420,14 @@ function renderRoute(preview) {
     const near=currentArmy()&&E.distance(poi,currentArmy())<=1;
     actions.push(button(poi.type==='ruin'?'Plan expedition':'Visit '+poi.name,poi.type==='ruin'?'planExpedition':'visit',poi.id,{disabled:busy||Boolean(appointed)||!near||currentArmy()?.ap<2||Boolean(s.expedition),reason:appointed?'Appointed commanders choose their own immediate actions.':near?'Requires 2 action points.':'Move an army beside this landmark.'}));
   }
+  const quest=!appointed&&adventureSheet(s,selectedTile,currentArmy(),Boolean(preview));
+  if(quest){
+    // A quest tile keeps the route's price and says what the place itself offers.
+    $('route-info').innerHTML=quest.html+(preview&&!quest.allowed?`<small>${preview.cost} / ${currentArmy()?.ap||0} AP to ${preview.kind==='march'?'come closer':'march there'}</small>`:'');
+    actions.length=0;if(quest.action&&(quest.allowed||!preview))actions.push(button(quest.label,quest.action,quest.id,{disabled:busy||isEnded()||!quest.allowed,reason:quest.reason,primary:true}));
+    if(quest.allowed&&quest.extra)actions.push(button(quest.extra.label,quest.action,quest.id,{arg:quest.extra.arg,disabled:busy||isEnded()||!quest.extra.allowed,reason:quest.extra.reason}));
+    $('confirm-route').hidden=busy||!preview||quest.allowed===true;
+  }
   $('context-actions').innerHTML=actions.join('');
 }
 
@@ -426,7 +436,8 @@ function renderEventBanner() {
   const expedition = s.expedition;
   const visible = Boolean(event || expedition || (s.campaign.won && !s.campaign.continued) || isEnded());
   $('event-banner').hidden = !visible;
-  if (expedition) $('event-banner').innerHTML = `<div><strong>An expedition is underway</strong><p>Depth ${expedition.depth}. Return safely or press farther into the ruins.</p></div>${button('Open expedition', 'expeditionDialog')}`;
+  if (expedition?.dungeon) $('event-banner').innerHTML = `<div><strong>Your banner is underground</strong><p>Go on or climb out before the year ends.</p></div>${button('Return to the dungeon', 'expeditionDialog')}`;
+  else if (expedition) $('event-banner').innerHTML = `<div><strong>An expedition is underway</strong><p>Depth ${expedition.depth}. Return safely or press farther into the ruins.</p></div>${button('Open expedition', 'expeditionDialog')}`;
   else if (isEnded() || (s.campaign.won && !s.campaign.continued)) $('event-banner').innerHTML = `<div><strong>${s.campaign.won && !s.campaign.defeated ? 'Your ambition is fulfilled' : 'Your dynasty’s chapter ends'}</strong><p>${esc(s.campaign.reason)}</p></div>${button('View your legacy', 'campaignDialog')}`;
   else if (event) $('event-banner').innerHTML = `<div><small class="eyebrow">A HOUSEHOLD DECISION</small><strong>${esc(event.title)}</strong><p>${esc(event.text)}</p></div>${button('Make a choice', 'eventDialog')}`;
 }
@@ -435,7 +446,7 @@ function renderNearby() {
   const army = currentArmy();
   const armyUnavailable=Boolean(army&&(appointmentForArmy(army.id)||s.expedition?.armyId===army.id||s.expedition?.party?.includes(army.leaderId)||E.person(s,army.leaderId)?.awayUntil>=s.year));
   if (!army) { $('nearby').innerHTML = ''; return; }
-  const nearby = s.pois.filter(p => E.distance(p, army) <= 1 && !p.done && (!s.settings.fog||s.explored.includes(`${p.x},${p.y}`)));
+  const nearby = s.pois.filter(p => !(E.isCore(s) && p.type === 'ruin') && E.distance(p, army) <= 1 && !p.done && (!s.settings.fog||s.explored.includes(`${p.x},${p.y}`)));
   $('nearby').innerHTML = nearby.map(p => `<article class="quest-card"><div class="eyebrow">${esc(titleCase(p.type))} · NEARBY</div><h3>${esc(p.name)}</h3><p>${p.type === 'ruin' ? 'Choose up to three heroes for a dangerous expedition.' : p.type === 'shrine' ? 'Recover strength and quiet troubled minds.' : p.type === 'watchtower' ? 'Survey the surrounding country.' : 'Escort the caravan and earn its gratitude.'}</p>${button(p.type === 'ruin' ? 'Plan expedition · 2 AP' : 'Visit · 2 AP', p.type === 'ruin' ? 'planExpedition' : 'visit', p.id, { disabled: busy || isEnded() || armyUnavailable || army.ap < 2 || Boolean(s.expedition) })}</article>`).join('');
 }
 
@@ -636,7 +647,7 @@ function successionDialog() {
 }
 function noticesMarkup(records,context='journal') {
   if(!records.length)return context==='year'?'':'<p class="fine">News will gather here as your household and realm change.</p>';
-  return `<div class="linked-notices" data-notice-context="${esc(context)}">${records.map(notice=>`<article class="linked-notice ${notice.read?'is-read':'is-unread'}" data-notice-id="${esc(notice.id)}"><div><small>YEAR ${notice.year} · ${esc(titleCase(notice.kind))}${notice.read?' · READ':''}</small><strong>${esc(notice.title)}</strong><p>${esc(notice.detail)}</p></div>${button(notice.target?.type==='person'?'View person':notice.target?.type==='city'?'View town':'Review','openNotice',notice.id,{disabled:busy})}</article>`).join('')}</div>`;
+  return `<div class="linked-notices" data-notice-context="${esc(context)}">${records.map(notice=>`<article class="linked-notice ${notice.read?'is-read':'is-unread'}" data-notice-id="${esc(notice.id)}"><div><small>YEAR ${notice.year} · ${esc(titleCase(notice.kind))}${notice.read?' · READ':''}</small><strong>${esc(notice.title)}</strong><p>${esc(notice.detail)}</p></div>${button(notice.target?.type==='person'?'View person':notice.target?.type==='city'?'View town':notice.target?.type==='place'?'Show on map':'Review','openNotice',notice.id,{disabled:busy})}</article>`).join('')}</div>`;
 }
 function renderLinkedNotices() {
   const notices=noticesView(s);
@@ -645,6 +656,7 @@ function renderLinkedNotices() {
   $('board-alerts').hidden=!hasCampaign()||!pending.length;
   $('board-alerts').innerHTML=pending.map(n=>`<button class="board-alert priority-${n.priority}" data-action="focusNotice" data-id="${esc(n.id)}" ${busy?'disabled':''} title="${esc(n.detail)}"><span aria-hidden="true">${n.priority>=3?'!':'◇'}</span><span>${esc(n.title)}</span><span aria-hidden="true">→</span></button>`).join('');
 }
+function showPlace(x,y){selectedTile={x,y};closeDialog({restore:false});shell.closeAll();render();view?.focus(x,y,sheetLift());}
 function openLinkedNotice(id,focusMap=false) {
   const notice=noticesView(s).find(n=>n.id===id);if(!notice)return;
   markNoticeRead(s,id);render();
@@ -663,6 +675,7 @@ function openLinkedNotice(id,focusMap=false) {
       return;
     }
   }
+  if(target?.type==='place'){const [x,y]=target.id.split(',').map(Number);showPlace(x,y);return;}
   closeDialog({restore:false});shell.openPanel(target?.type==='panel'&&['household','realm','diplomacy','journal','chronicle'].includes(target.id)?target.id:'journal');
 }
 
@@ -765,7 +778,7 @@ function renderDiplomacy(){
   $('panel-diplomacy').innerHTML=`<div class="side-heading"><div class="eyebrow">NEIGHBOURING HOUSES</div><h2>Banners beyond your borders.</h2></div><div class="section-label">RIVAL DYNASTIES</div>${s.rivals.map(r => `<article class="rival-card"><div class="card-heading"><h3>${esc(r.name)}</h3><span class="chip ${r.relation < 0 ? 'danger' : ''}">${r.relation >= 0 ? 'Friendly' : 'Wary'} · ${r.relation}</span></div><p><strong>${esc(r.ruler.name)}, ${r.ruler.age}</strong> · ${esc(r.ruler.trait)}</p><p class="fine">Heir: ${esc(r.heir.name)}, ${r.heir.age}<br>${esc(r.goal)}${r.truceUntil >= s.year ? `<br>Peace holds through year ${r.truceUntil}.` : '<br>No truce is in force.'}</p>${button('Open diplomacy', 'diplomacyDialog', r.id)}</article>`).join('')}`;
 }
 function renderJournalQuests(){
-  $('journal-quests').innerHTML=`<div class="section-label">OPPORTUNITIES</div>${s.quests.map(q => `<article class="quest-card"><strong>${q.done ? '✓ ' : ''}${esc(q.title)}</strong><p>${esc(q.description)}</p><small>${q.done ? 'Completed' : `Reward: ${esc(typeof q.reward === 'object' ? Object.entries(q.reward).map(([k,v])=>v+' '+k).join(', ') : q.reward+' gold')}`}</small></article>`).join('')}`;
+  $('journal-quests').innerHTML=`${adventureJournal(s,button)}<div class="section-label">OPPORTUNITIES</div>${s.quests.map(q => `<article class="quest-card"><strong>${q.done ? '✓ ' : ''}${esc(q.title)}</strong><p>${esc(q.description)}</p><small>${q.done ? 'Completed' : `Reward: ${esc(typeof q.reward === 'object' ? Object.entries(q.reward).map(([k,v])=>v+' '+k).join(', ') : q.reward+' gold')}`}</small></article>`).join('')}`;
 }
 
 function renderChronicle() {
@@ -919,6 +932,7 @@ function planExpedition(id) {
 
 function expeditionDialog() {
   const ex = s.expedition; if (!ex) { closeDialog(); return; }
+  if (ex.dungeon) { closeDialog({restore:false});shell.closeAll();dungeon.open(); return; }
   const a = s.armies.find(a => a.id === ex.armyId);
   const poi = s.pois.find(p => p.id === ex.poiId);
   showDialog('expedition', poi?.name || 'Into the ruins', `<div class="stat-grid"><div class="stat"><strong>${ex.depth}</strong><small>Depth reached</small></div><div class="stat"><strong>${esc(typeof ex.loot === 'number' ? ex.loot : JSON.stringify(ex.loot))}</strong><small>Loot carried</small></div><div class="stat"><strong>${a?.ap || 0}</strong><small>Actions remaining</small></div></div><p>The farther you go, the more your party risks. Returning secures what you have found.</p>${E.ruthless(s) && ex.depth < 4 ? `<p class="warning" id="expedition-death-risk">Next chamber: ${E.expeditionForecast(s).danger}% trap risk; ${E.expeditionForecast(s).deathRisk}% chance of a party member dying. A death ends the expedition and loses its unbanked treasure.</p>` : ''}${!E.campaignActionInfo(s,'push').allowed?`<p class="fine">${esc(E.campaignActionInfo(s,'push').reason)}</p>`:''}<div class="party-picker">${ex.party.map(id => { const p = E.person(s,id); return p ? `<div class="party-choice">${portrait(p)}<div><strong>${esc(p.name)}</strong><small>Stress ${p.stress}${p.injury ? ` · Injury ${p.injury} years` : ''}</small></div></div>` : ''; }).join('')}</div><p class="status">${esc(s.last)}</p><div class="dialog-actions">${button('Return with discoveries', 'expeditionChoice', '', { arg: 'return', primary: true, disabled: busy })}${button('Push deeper · 1 AP', 'expeditionChoice', '', { arg: 'push', disabled: busy || !E.campaignActionInfo(s,'push').allowed, reason:E.campaignActionInfo(s,'push').reason })}</div>`, 'RISK & REWARD');
@@ -1139,6 +1153,9 @@ async function handleAction(action, id, rawArg) {
     case 'armyDialog': armyDialog(); return;
     case 'recruitDialog': recruitDialog(); return;
     case 'planExpedition': planExpedition(id); return;
+    case 'enterDungeon': if(await mutate(()=>E.enterDungeon(s,id,s.selectedArmy,{healers:arg==='healers'}),{response:true})&&s.expedition){selectedTile=null;render();dungeon.open();}return;
+    case 'doMission': if(await mutate(()=>E.doMission(s,id),{response:true})){selectedTile=null;render();}return;
+    case 'showPlace': showPlace(...id.split(',').map(Number));return;
     case 'expeditionDialog': expeditionDialog(); return;
     case 'eventDialog': eventDialog(); return;
     case 'yearDialog': yearDialog(); return;
@@ -1299,8 +1316,15 @@ townScreen=createTownScreen({
   place:(id,kind,tile)=>mutate(()=>E.placeBuilding(s,id,kind,tile)),remove:(id,tile)=>mutate(()=>E.removeBuilding(s,id,tile)),choose:(id,reward)=>mutate(()=>E.chooseTownReward(s,id,reward)),
   openAffairs:id=>cityDialog(id)
 });
+// Rivals answer each chamber, as they do each step on the map.
+const dungeonOrder=async(fn,options)=>{let result=false;await mutate(()=>{result=fn();return Boolean(result);},options);return result;};
+dungeon=createDungeonScreen({
+  getView:()=>E.dungeonView(s),describe:E.describe,getSettings:()=>shell.getSettings(),
+  open:id=>dungeonOrder(()=>E.openDoor(s,id),{response:true}),take:id=>dungeonOrder(()=>E.takeTreasure(s,id)),leave:()=>dungeonOrder(()=>E.leaveDungeon(s)),heal:()=>dungeonOrder(()=>E.useHealers(s)),
+  onClose:()=>{if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();}
+});
 moments=createCampaignMoments({getPreference:()=>shell.getSettings().moments,getReducedMotion:()=>shell.getSettings().reducedMotion});
 battles=createBattleStage({getReducedMotion:()=>shell.getSettings().reducedMotion});
-window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics(),town:townScreen.getDiagnostics()})});
+window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics(),town:townScreen.getDiagnostics(),dungeon:dungeon.getDiagnostics()})});
 window.addEventListener('pagehide',()=>{battles?.dispose();moments?.dispose();view?.dispose();shell?.dispose();});
 syncCards(false);render();shell.openMainMenu();
