@@ -60,3 +60,4 @@ import './tests/initiative-reconciliation.test.mjs';
 import './tests/core-rules.test.mjs';
 
 import './tests/opening.test.mjs';
+import './tests/adventures.test.mjs';

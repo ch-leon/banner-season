@@ -145,7 +145,9 @@ export function renderMap(s, options = {}) {
     const b=options.battle,p=point(b.x,b.y);
     battle=`<g class="map-battle" pointer-events="none" aria-hidden="true"><path d="M${p.x} ${p.y-52}l6 18 16-8-10 16 18 5-19 5 10 17-17-10-6 18-4-19-17 9 10-16-18-5 18-4-8-16 16 8Z" fill="#f4df9a" stroke="#c89843" stroke-width="1.5"/><text x="${p.x}" y="${p.y-48}" text-anchor="middle">−${Number(b.dealt)||0}</text></g>`;
   }
-  const layers=`<g class="map-ground">${tileShapes.join('')}</g>${influenceArt}<g class="map-route-layer">${selectedMark}</g><g class="map-objects">${objects.join('')}</g><g class="map-labels">${labels.join('')}</g><g class="map-units">${armyShapes}</g>${route}${battle}`;
+  let goal='';
+  if(options.goal){const p=point(options.goal.x,options.goal.y);goal=`<g class="map-goal-mark" pointer-events="none" aria-hidden="true" transform="translate(${p.x-15} ${p.y-62}) scale(.84)"><path d="M18 46C7 31 3 25 3 17a15 15 0 0 1 30 0c0 8-4 14-15 29Z" fill="#c8892b" stroke="#fffaf0" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fffaf0"/></g>`;}
+  const layers=`<g class="map-ground">${tileShapes.join('')}</g>${influenceArt}<g class="map-route-layer">${selectedMark}</g><g class="map-objects">${objects.join('')}</g><g class="map-labels">${labels.join('')}</g><g class="map-units">${armyShapes}</g>${goal}${route}${battle}`;
   const board=boardScale(s)===1?layers:`<g class="map-board-fit" transform="translate(450 64) scale(${boardScale(s)}) translate(-450 -64)">${layers}</g>`;
   return `<defs><filter id="map-soft-shadow" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8"/></filter></defs><ellipse cx="450" cy="358" rx="365" ry="217" fill="#788d6c" opacity=".10" filter="url(#map-soft-shadow)"/>${north}${board}`;
 }

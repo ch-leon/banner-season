@@ -10,6 +10,7 @@
     "test": "node test.mjs",
     "balance": "node tests/balance.mjs",
     "test:core": "node --test tests/core-rules.test.mjs",
+    "test:adventures": "node --test tests/adventures.test.mjs",
     "test:cards": "node tests/cards.test.mjs",
     "test:browser": "node tests/browser-qa.mjs",
     "test:browser:battle": "node tests/battle-browser.mjs",

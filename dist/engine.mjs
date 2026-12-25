@@ -226,7 +226,7 @@ export function preview(s,x,y,armyId=selectedArmyId(s)) {
   const a=armyById(s,armyId);if(!acting(s,a)||s.expedition?.armyId===a.id)return null;
   const path=pathTo(s,x,y,armyId);if(!path.length)return null;
   const target=hostileTarget(s,x,y),cost=path.reduce((n,p)=>n+p.cost,0);
-  if(target){if(target.peace)return null;const defender=target.enemy||{x,y,hp:target.city.guard,troops:MIXES.balanced};const n=combatNumbers(s,a,defender,target.city||atCity(s,x,y));const deathRisk=battleDeathRisk(s,a,n.received);return {kind:'attack',cost,title:`Attack ${target.enemy?.name||target.city.name}`,detail:`Deal ${n.dealt}; lose ${n.received} strength. ${terrain(s,x,y)==='forest'?'Forest protects the defender. ':''}${target.city?.specialty==='fortress'?'Fortified walls reduce damage. ':''}${n.dealt>=defender.hp?'This attack defeats the defenders.':'Defenders survive; another attack may be needed.'}${ruthless(s)?` Commander death risk in this exchange: ${deathRisk}%. Rivals may attack afterward.`:''}`,deathRisk,...n,path};}
+  if(target){if(target.peace)return null;const defender=target.enemy||{x,y,hp:target.city.guard,troops:MIXES.balanced};const n=combatNumbers(s,a,defender,target.city||atCity(s,x,y));const deathRisk=battleDeathRisk(s,a,n.received);const takes=Boolean(target.city)&&n.dealt>=defender.hp;return {kind:'attack',cost,holds:defender.hp-n.dealt,takes,leaves:takes?garrisonLeft(s,a.hp-n.received):0,garrison:target.city?0:atCity(s,x,y)?.owner==='you'?0:atCity(s,x,y)?.guard||0,title:`Attack ${target.enemy?.name||target.city.name}`,detail:`Deal ${n.dealt}; lose ${n.received} strength. ${terrain(s,x,y)==='forest'?'Forest protects the defender. ':''}${target.city?.specialty==='fortress'?'Fortified walls reduce damage. ':''}${n.dealt>=defender.hp?'This attack defeats the defenders.':'Defenders survive; another attack may be needed.'}${ruthless(s)?` Commander death risk in this exchange: ${deathRisk}%. Rivals may attack afterward.`:''}`,deathRisk,...n,path};}
   const poi=s.pois.find(p=>p.x===x&&p.y===y&&!p.done);
   return {kind:poi?'visit':'move',cost,title:poi?`Travel to ${poi.name}`:`Travel ${path.length} tile${path.length===1?'':'s'}`,detail:`${cost} action point${cost===1?'':'s'}. Rivals respond after each step.${poi?' Inspect the location once nearby.':''}`,path};
 }
@@ -270,12 +270,14 @@ function retreat(s,a) {
   if(a.hp<=0){a.ap=0;note(s,`${person(s,a.leaderId)?.name||'The commander'} is wounded; the army must regroup next year.`,'injury');return;}
   if(candidates.length){a.x=candidates[0].x;a.y=candidates[0].y;a.ap=Math.max(0,a.ap-1);reveal(s,a);note(s,`${person(s,a.leaderId)?.name||'The army'} retreats at ${a.retreatAt}% strength to preserve the survivors.`,'battle');}
 }
+/** Strength a banner leaves behind to hold a town it takes. */
+function garrisonLeft(s,hp) {return isCore(s)?Math.min(VALLEY.garrisonLeft,Math.floor(hp/2)):0;}
 function capture(s,a,c) {
   if(c.owner==='you')return;
   const former=c.owner;c.owner='you';c.guard=25;c.governorId=null;s.gold+=15;
   c.history.push(`Captured by ${person(s,a.leaderId)?.name||'Willow'} in Year ${s.year} from ${former}.`);
   const hero=person(s,a.leaderId);if(hero){hero.deeds.push(`Captor of ${c.name}`);hero.attrs.leadership=Math.min(12,hero.attrs.leadership+1);}
-  if(isCore(s))a.hp=Math.max(1,a.hp-Math.min(VALLEY.garrisonLeft,Math.floor(a.hp/2)));
+  if(isCore(s))a.hp=Math.max(1,a.hp-garrisonLeft(s,a.hp));
   reveal(s,c,2);note(s,`${c.name} joins your realm. Its banner changes; +15 gold.`,'capture');recordCardEvent(s,'capture',{cityId:c.id});checkObjective(s);
 }
 export function act(s,x,y,armyId=selectedArmyId(s)) {

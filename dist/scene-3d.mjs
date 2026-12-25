@@ -31,6 +31,10 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   labelLayer.className='realm-map-labels';labelLayer.setAttribute('aria-hidden','true');
   labelLayer.style.cssText='position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2;';
   host.append(labelLayer);
+  const goalPin=document.createElement('div');
+  goalPin.className='map-goal';goalPin.hidden=true;goalPin.setAttribute('aria-hidden','true');
+  goalPin.innerHTML='<svg viewBox="0 0 36 48"><path d="M18 46C7 31 3 25 3 17a15 15 0 0 1 30 0c0 8-4 14-15 29Z"/><path class="map-goal-star" d="m18 8 2.7 6 6.5.6-4.9 4.3 1.4 6.4-5.7-3.3-5.7 3.3 1.4-6.4-4.9-4.3 6.500-.6Z"/></svg>';
+  host.append(goalPin);
   const movementLayer=document.createElementNS('http://www.w3.org/2000/svg','svg');
   movementLayer.classList.add('realm-movement-overlay');movementLayer.setAttribute('aria-hidden','true');
   movementLayer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:3;';
@@ -80,6 +84,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   const townLayer = new THREE.Group();
   const landmarkLayer = new THREE.Group();
   let influenceLayer = new THREE.Group(), influenceTiles=[], borderSegmentCount=0;
+  let goal=null, clear={top:0,bottom:0,right:0};
   let labelRecords=[], visibleLabelIds=[], labelDetail='compact';
   let overlays = new THREE.Group();
   const hover = makeOutline(0xf6df99, .91, .85);
@@ -357,30 +362,62 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       const symbol=kind==='city'?'':({ruin:'◇',shrine:'✣',watchtower:'△',caravan:'▣',Mission:'!'}[item.type]||'◇');
       labelRecords.push({node,name,detail,id:item.id,kind,x:item.x,y:item.y,text:item.name,symbol,owner,caption:kind==='city'?settlementOwnerLabel(s,owner)+(s.knowledge?.observed?.[`cities:${item.id}`]?` · Year ${s.knowledge.observed[`cities:${item.id}`].year}`:''):item.type==='ruin'&&item.dungeon?item.done?`Opens year ${item.dungeon.opens}`:'Dungeon':item.done?'Visited':item.type,done:Boolean(item.done)});
     };
-    for(const city of [...(s.cities||[])].sort((a,b)=>Number(b.owner==='you')-Number(a.owner==='you')))if(isKnown(city.x,city.y))add(city,'city',city.owner);
+    const first=c=>goal&&c.x===goal.x&&c.y===goal.y?2:c.owner==='you'?1:0;
+    for(const city of [...(s.cities||[])].sort((a,b)=>first(b)-first(a)))if(isKnown(city.x,city.y))add(city,'city',city.owner);
     for(const m of missionsView(s))if(!m.travelling&&isKnown(m.x,m.y))add({id:m.id,x:m.x,y:m.y,name:m.title,type:'Mission'},'landmark');
-    for(const poi of s.pois||[])if(isKnown(poi.x,poi.y))add(poi,'landmark');
+    for(const poi of [...(s.pois||[])].sort((a,b)=>first(b)-first(a)||Number(Boolean(a.done))-Number(Boolean(b.done))))if(isKnown(poi.x,poi.y))add(poi,'landmark');
   }
+  function screen(x,y,up=0,forward=0) {
+    const p=world(x,y),q=new THREE.Vector3(p.x,floorY(x,y)+up,p.z+forward).project(camera);
+    return {x:(q.x*.5+.5)*width,y:(-q.y*.5+.5)*height};
+  }
+  // Every label keeps a place: under its building if it can, beside or above it
+  // when a neighbour is there, and as a small badge when the map is crowded.
   function layoutLabels() {
     visibleLabelIds=[];labelDetail=zoomLevel>=1.15?'detailed':'compact';const occupied=[];
-    for(const record of labelRecords){
-      const detailed=labelDetail==='detailed',city=record.kind==='city';
-      const text=city?record.text:detailed?`${record.symbol} ${record.text}${record.done?' ✓':''}`:`${record.symbol}${record.done?' ✓':''}`;
-      if(record.name.textContent!==text)record.name.textContent=text;
-      record.detail.textContent=record.caption;record.detail.hidden=!detailed;
-      record.node.style.opacity=record.done?'.72':'1';record.node.style.fontSize=city?'13px':detailed?'12px':'15px';
-      const p=world(record.x,record.y),projected=new THREE.Vector3(p.x,floorY(record.x,record.y)+.1,p.z+.42).project(camera);
-      const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height+15;
-      const boxWidth=Math.min(width<600?150:170,Math.max(city?78:28,Math.max(record.name.textContent.length*(city?7.4:6.8),detailed?record.caption.length*6.4:0)+20)),boxHeight=detailed?40:26;
-      const box={left:x-boxWidth/2,right:x+boxWidth/2,top:y-boxHeight/2,bottom:y+boxHeight/2};
-      const offscreen=projected.z<-1||projected.z>1||box.left<3||box.right>width-3||box.top<3||box.bottom>height-3;
-      const overlaps=occupied.some(b=>box.left<b.right+4&&box.right>b.left-4&&box.top<b.bottom+3&&box.bottom>b.top-3);
-      record.node.hidden=offscreen||overlaps;
-      if(record.node.hidden)continue;
-      occupied.push(box);visibleLabelIds.push(record.id);record.node.dataset.detail=detailed?'detailed':'compact';
-      record.node.style.left=`${x}px`;record.node.style.top=`${y}px`;record.node.style.width=`${boxWidth}px`;
+    const free=box=>!occupied.some(b=>box.left<b.right+4&&box.right>b.left-4&&box.top<b.bottom+3&&box.bottom>b.top-3);
+    // Zoomed out, a landmark is only a symbol: give those their spots first.
+    const order=labelDetail==='compact'?[...labelRecords].sort((a,b)=>Number(a.kind==='city')-Number(b.kind==='city')):labelRecords;
+    for(const record of order){
+      const detailed=labelDetail==='detailed',city=record.kind==='city',at=screen(record.x,record.y,.1,.42),rise=at.y-screen(record.x,record.y,1).y+30;
+      const full={text:city?record.text:`${record.symbol} ${record.text}${record.done?' ✓':''}`,caption:detailed,badge:false};
+      const badge={text:city?'⌂':`${record.symbol}${record.done?' ✓':''}`,caption:false,badge:true};
+      const off=b=>b.left<3||b.right>width-3||b.top<3||b.bottom>height-3,inView=at.x>16&&at.x<width-16&&at.y>30&&at.y<height-16;
+      let placed=null;
+      for(const form of city||detailed?[full,badge]:[badge]){
+        const w=form.badge?(detailed?28:record.done?30:22):Math.min(width<600?150:170,Math.max(78,form.text.length*(city?7.4:6.8),form.caption?record.caption.length*6.4:0)+20),h=form.caption?40:form.badge&&!detailed?22:form.badge?26:22,side=w/2+(detailed?20:12);
+        for(const [dx,dy] of [[0,15],[side,-10],[-side,-10],[0,-rise],[side*.7,22],[-side*.7,22],[side*.7,-rise],[-side*.7,-rise],[0,38],[0,-rise-22]]){
+          const x=at.x+dx,y=at.y+dy,box={left:x-w/2,right:x+w/2,top:y-h/2,bottom:y+h/2};
+          if(free(box)&&!(inView&&off(box))){placed={form,x,y,w,box};break;}
+        }
+        if(placed)break;
+      }
+      const {node,name,detail}=record,box=placed?.box;record.crowded=!box;
+      if(box)occupied.push(box);
+      node.hidden=!box||off(box);
+      if(node.hidden)continue;
+      if(name.textContent!==placed.form.text)name.textContent=placed.form.text;
+      detail.textContent=record.caption;detail.hidden=!placed.form.caption;
+      node.style.opacity=record.done?'.72':'1';node.style.fontSize=placed.form.badge?'15px':city?'13px':'12px';node.style.padding=detailed?placed.form.badge?'4px 2px':'4px 7px':'2px 3px';
+      visibleLabelIds.push(record.id);node.dataset.detail=detailed?'detailed':'compact';
+      node.style.left=`${placed.x}px`;node.style.top=`${placed.y}px`;node.style.width=`${placed.w}px`;
     }
   }
+  /** Points at the current goal: above it, or from the map's edge when it is out of view. */
+  function layoutGoal() {
+    goalPin.hidden=!goal;if(!goal)return;
+    const tip=screen(goal.x,goal.y,1.15),area={left:26,right:width-26,top:clear.top+58,bottom:height-clear.bottom-14};
+    const tools=clear.right&&tip.x>width-clear.right-26?clear.top+90:area.top;
+    const inside=tip.x>=area.left&&tip.x<=area.right&&tip.y>=area.top&&tip.y<=area.bottom;
+    let {x,y}=tip,turn=0;
+    if(!inside){
+      x=clamp(tip.x,area.left,area.right);y=clamp(tip.y,Math.max(area.top,tools),Math.max(area.top,area.bottom));
+      const ground=screen(goal.x,goal.y);turn=Math.atan2(ground.y-(y-24),ground.x-x)-Math.PI/2;y-=24;
+    }
+    goalPin.classList.toggle('is-edge',!inside);
+    goalPin.style.left=`${x}px`;goalPin.style.top=`${y}px`;goalPin.style.setProperty('--turn',`${turn}rad`);
+  }
+  function setClear(next={}) {clear={top:next.top||0,bottom:next.bottom||0,right:next.right||0};if(!disposed&&!failed)layoutGoal();}
   function updateEntities(s) {
     const units = [...(s.armies || []).map(a=>({...a,friendly:true})),...(s.enemies || []).map(a=>({...a,friendly:false}))];
     const retained = new Set();
@@ -440,6 +477,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   }
   function setState(s, options = {}) {
     if (disposed || failed || !s?.map) return false;
+    goal=options.goal||null;
     fogEnabled = Boolean(s.settings?.fog);
     const explored = new Set(s.explored || []);
     knownTiles = new Set(s.map.filter(t=>!fogEnabled||explored.has(key(t.x,t.y))).map(t=>key(t.x,t.y)));
@@ -488,7 +526,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       else animateHero(record.model,time,{reducedMotion});
     }
     if(activeRing){const actor=entities.get(activeRing.id);if(actor){activeRing.ring.position.copy(actor.model.position);activeRing.ring.position.y+=.035;}}
-    layoutLabels();layoutMovement();
+    layoutLabels();layoutGoal();layoutMovement();
     try {renderer.render(scene,camera);frames++;} catch(error) {fail(error);}
   }
   function frame(now) {
@@ -616,7 +654,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   function resetView() {focusTarget.set(0,0,0);setView({zoom:1,rotation:DEFAULT_ROTATION});}
   function focus(x,y,lift=0) {if(disposed||failed||!Number.isFinite(x)||!Number.isFinite(y))return;intro=null;const p=world(x,y);focusTarget.set(p.x,0,p.z);updateCamera();if(lift){const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;panBetween({x:cx,y:cy},{x:cx,y:cy-lift});updateCamera();}renderNow();}
   function getDiagnostics() {
-    return {ready:!disposed&&!failed,disposed,failed,frames,fogEnabled,visibleTiles:knownTiles.size,unknownTiles:unknownTiles.size,visibleTileKeys:[...knownTiles],unknownTileKeys:[...unknownTiles],visibleArmyIds:[...entities].filter(([,r])=>r.friendly).map(([id])=>id),visibleEnemyIds:[...entities].filter(([,r])=>!r.friendly).map(([id])=>id),visibleCityIds:[...towns.keys()],visiblePoiIds:[...landmarks.keys()],visitedPoiIds:[...landmarks].filter(([,r])=>r.done).map(([id])=>id),visiblePoiTypes:Object.fromEntries([...landmarks].map(([id,r])=>[id,r.type])),visibleLabelIds:[...visibleLabelIds],labelDetail,labelDetails:labelRecords.filter(r=>visibleLabelIds.includes(r.id)).map(r=>({id:r.id,kind:r.kind,text:r.name.textContent,detail:labelDetail,owner:r.owner,visited:r.done})),influenceTileKeys:[...influenceTiles],borderSegmentCount,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,focusTarget:{x:focusTarget.x,y:focusTarget.y,z:focusTarget.z},activePointers:pointers.size,gesture:pointers.size>1?'pinch':pointers.size?[...pointers.values()][0].dragged?'pan':'tap':'idle',width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
+    return {ready:!disposed&&!failed,disposed,failed,frames,fogEnabled,visibleTiles:knownTiles.size,unknownTiles:unknownTiles.size,visibleTileKeys:[...knownTiles],unknownTileKeys:[...unknownTiles],visibleArmyIds:[...entities].filter(([,r])=>r.friendly).map(([id])=>id),visibleEnemyIds:[...entities].filter(([,r])=>!r.friendly).map(([id])=>id),visibleCityIds:[...towns.keys()],visiblePoiIds:[...landmarks.keys()],visitedPoiIds:[...landmarks].filter(([,r])=>r.done).map(([id])=>id),visiblePoiTypes:Object.fromEntries([...landmarks].map(([id,r])=>[id,r.type])),visibleLabelIds:[...visibleLabelIds],crowdedLabelIds:labelRecords.filter(r=>r.crowded).map(r=>r.id),goal:goal?{x:goal.x,y:goal.y,edge:goalPin.classList.contains('is-edge')}:null,labelDetail,labelDetails:labelRecords.filter(r=>visibleLabelIds.includes(r.id)).map(r=>({id:r.id,kind:r.kind,text:r.name.textContent,detail:labelDetail,owner:r.owner,visited:r.done})),influenceTileKeys:[...influenceTiles],borderSegmentCount,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,focusTarget:{x:focusTarget.x,y:focusTarget.y,z:focusTarget.z},activePointers:pointers.size,gesture:pointers.size>1?'pinch':pointers.size?[...pointers.values()][0].dragged?'pan':'tap':'idle',width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
   }
   function dispose() {
     if(disposed)return;disposed=true;clearPointers();stopFrame();
@@ -624,11 +662,11 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     observer.disconnect();document.removeEventListener('visibilitychange',onVisibility);
     canvas.removeEventListener('webglcontextlost',contextLost);
     canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerCancel);canvas.removeEventListener('lostpointercapture',pointerCancel);window.removeEventListener('blur',clearPointers);canvas.removeEventListener('pointerleave',pointerLeave);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('keydown',keyboard);
-    disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();labelLayer.remove();movementLayer.remove();movementOptions=null;labelRecords=[];visibleLabelIds=[];influenceTiles=[];borderSegmentCount=0;entities.clear();towns.clear();landmarks.clear();hitTiles=[];activeRing=null;knownTiles.clear();unknownTiles.clear();tileMetadata.clear();tileLabels.clear();
+    disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();labelLayer.remove();goalPin.remove();movementLayer.remove();movementOptions=null;labelRecords=[];visibleLabelIds=[];influenceTiles=[];borderSegmentCount=0;entities.clear();towns.clear();landmarks.clear();hitTiles=[];activeRing=null;knownTiles.clear();unknownTiles.clear();tileMetadata.clear();tileLabels.clear();
   }
   canvas.addEventListener('webglcontextlost',contextLost);
   canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerCancel);canvas.addEventListener('lostpointercapture',pointerCancel);window.addEventListener('blur',clearPointers);canvas.addEventListener('pointerleave',pointerLeave);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',keyboard);
   document.addEventListener('visibilitychange',onVisibility);
   resize();schedule();
-  return {setState,setPaused,animateMove,setView,rotate,zoom,resetView,focus,dispose,getDiagnostics};
+  return {setState,setPaused,animateMove,setView,rotate,zoom,resetView,focus,setClear,dispose,getDiagnostics};
 }
