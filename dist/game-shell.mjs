@@ -1,5 +1,6 @@
 const PREF_KEY = 'banner-season-ui-v1';
 const PANEL_NAMES = ['household', 'realm', 'diplomacy', 'chronicle', 'journal'];
+const PANEL_TITLES = { household: 'Family', realm: 'Towns', diplomacy: 'Diplomacy', chronicle: 'Chronicle', journal: 'Journal' };
 
 /** Presentation and preferences only. Campaign mutations belong to app.mjs. */
 export function createGameShell({ onNavigate = () => {}, onAction = () => {}, onSetting = () => {}, onInspectTile = () => {} } = {}) {
@@ -45,7 +46,12 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
     const target = returnFocus?.isConnected && !returnFocus.closest('dialog') ? returnFocus : $('open-main-menu');
     if (!document.querySelector('dialog[open]')) target?.focus({ preventScroll: true });
   }
+  function toggleMore(open = $('more-menu').hidden) {
+    $('more-menu').hidden = !open;
+    $('nav-more').setAttribute('aria-expanded', String(open));
+  }
   function closeAll() {
+    toggleMore(false);
     if (main.open) main.close();
     if (management.open) management.close();
   }
@@ -67,11 +73,12 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
       tab.tabIndex = name === activePanel ? 0 : -1;
       tab.disabled = !model.hasCampaign && name !== 'chronicle';
     }
-    $('management-title').textContent = activePanel[0].toUpperCase() + activePanel.slice(1);
+    $('management-title').textContent = PANEL_TITLES[activePanel];
   }
   function openPanel(name) {
     if (disposed || model.busy || !PANEL_NAMES.includes(name) || (!model.hasCampaign && name !== 'chronicle')) return;
     rememberFocus();
+    toggleMore(false);
     if (main.open) main.close();
     activePanel = name;
     onNavigate(name);
@@ -87,14 +94,19 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
     model = { ...model, ...next };
     const s = model.state;
     $('menu-continue').disabled = !model.hasCampaign || model.busy;
+    $('menu-continue').hidden = !model.hasCampaign;
+    $('restart').classList.toggle('primary', !model.hasCampaign);
+    $('restart').firstChild.textContent = model.hasCampaign ? 'New game ' : 'Play ';
+    $('nav-more').disabled = model.busy || !model.hasCampaign;
+    if (model.busy) toggleMore(false);
     $('close-main-menu').disabled = !model.hasCampaign;
     $('open-main-menu').disabled = model.busy;
     document.querySelectorAll('[data-shell-panel]').forEach(button => button.disabled = model.busy || !model.hasCampaign);
     $('inspect-tile').disabled = model.busy || !model.hasCampaign;
     if (s) {
       const ruler = s.people?.find(p => p.id === s.ruler);
-      $('menu-campaign-summary').textContent = model.hasCampaign ? `${ruler?.name || 'Your household'} · Year ${s.year} · Generation ${s.generation}` : model.saveBlocked ? 'A saved campaign needs attention. Open Saves & recovery to inspect your options.' : 'Begin a household and shape its inheritance.';
-      $('shell-court').textContent = `${s.court} court`;
+      $('menu-campaign-summary').textContent = model.hasCampaign ? `${ruler?.name || 'Your household'} · Year ${s.year} · Generation ${s.generation}` : model.saveBlocked ? 'A saved campaign needs attention. Open Saves & recovery to inspect your options.' : 'Take the village next door, then build a realm your children will rule.';
+      $('shell-court').textContent = s.court;
       const mapMaxX = Math.max(0, ...(s.map || []).map(t => t.x));
       const mapMaxY = Math.max(0, ...(s.map || []).map(t => t.y));
       $('inspect-x').max = String(mapMaxX + 1); $('inspect-y').max = String(mapMaxY + 1);
@@ -104,10 +116,14 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
       $('journal-count').textContent = String(count);
       $('journal-count').hidden = !count;
       document.querySelector('[data-shell-panel="journal"]').setAttribute('aria-label', count ? `Journal · ${count} pending notices` : 'Journal');
+      $('nav-more').setAttribute('aria-label', count ? `More · ${count} pending notices` : 'More');
     }
     syncPanel();
   }
   listen($('open-main-menu'), 'click', () => openMainMenu());
+  listen($('nav-more'), 'click', () => toggleMore());
+  listen(document, 'click', event => { if (!event.target.closest('#nav-more, #more-menu')) toggleMore(false); });
+  listen(document, 'keydown', event => { if (event.key === 'Escape' && !$('more-menu').hidden) { toggleMore(false); $('nav-more').focus(); } });
   listen($('close-main-menu'), 'click', closeMainMenu);
   listen($('close-management'), 'click', closePanel);
   listen($('menu-continue'), 'click', () => { if (!model.hasCampaign || model.busy) return; closeMainMenu(); onAction('continue'); });

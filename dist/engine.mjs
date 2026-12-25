@@ -11,7 +11,7 @@ import {
   clamp, rnd, uid, note, person, ruler, living, distance, activeArmy,
   atCity, tile, isBlocked, ownedCities, canPlay, normalizePerson
 } from './core.mjs';
-import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family.mjs';
+import { initFamily, yearFamily, ensureSuccession, resolveDeath, keepHeir } from './family.mjs';
 import {battleDeathRisk, ruthless} from './mortality.mjs';
 export * from './mortality.mjs';
 import {activeIllness, validIllness, planIllnessCare} from './illness.mjs';
@@ -97,8 +97,22 @@ function generateMap(s) {
   for(const t of s.map) if(!isBlocked(s,t.x,t.y)&&!connected.has(key(t))){let x=t.x,y=t.y;while(x!==coord(3)){x+=Math.sign(coord(3)-x);makeRoad(x,y);}connected=visit();}
 }
 
+// Opening aids are part of a campaign, so an older save never gains them.
+function normalizeOpening(settings) {
+  settings.autoHeir=settings.autoHeir===true;settings.guided=settings.guided===true;settings.freshMap=settings.freshMap===true;
+  settings.graceYears=Math.round(clamp(Number(settings.graceYears)||0,0,10));
+}
+const holdsPeace=(s,e)=>s.year<=(s.settings.graceYears||0)&&!e.provoked;
+// Towns keep their roles and stay within reach of the road network.
+function scatterTowns(s) {
+  const pick=(low,high)=>low+Math.floor(rnd(s)*(high-low+1));
+  const places={mossfield:[pick(2,4),pick(2,4)],rivergate:[pick(5,6),pick(4,6)],'cedar-keep':[pick(8,9),pick(1,2)]};
+  for(const c of s.cities)if(places[c.id])[c.x,c.y]=places[c.id].map(n=>mapCoordinate(s,n));
+}
+
 export function fresh(options={}) {
   const settings={...settingsDefaults,...options};
+  normalizeOpening(settings);
   if(!['ruthless','legacy'].includes(settings.mortality))settings.mortality='ruthless';
   if(!['valley','highlands','crossroads'].includes(settings.scenario))settings.scenario='valley';
   if(!['gentle','standard','hard'].includes(settings.difficulty))settings.difficulty='standard';
@@ -123,12 +137,16 @@ export function fresh(options={}) {
     heirlooms:[],traditions:{valor:0,care:0,craft:0},memorials:[],milestones:[],campaign:{won:false,ended:false,continued:false,reason:''}
   };
   if(s.mapSize!==SIZE)for(const place of [...s.armies,...s.enemies,...s.cities]){place.x=mapCoordinate(s,place.x);place.y=mapCoordinate(s,place.y);}
+  if(settings.freshMap)scatterTowns(s);
   generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureNotices(s);ensureAppointments(s);
   for(const p of s.pois){const t=tile(s,p.x,p.y);if(t&&isBlocked(s,p.x,p.y)){t.terrain='plain';t.road=false;}}
   if(!s.settings.fog)s.explored=s.map.map(key);else reveal(s,s.armies[0],3);
   for(const c of ownedCities(s))reveal(s,c,2);
+  // A guided opening shows its first goal and the road that leads there.
+  if(settings.guided&&settings.fog){const goal=s.cities.find(c=>c.id==='mossfield');reveal(s,goal,2);for(const t of s.map)if(t.road&&t.x===mapCoordinate(s,3)&&t.y>=goal.y)reveal(s,t,1);}
   note(s,'Hana raises the Willow banner. Explore the valley, prepare an heir, and build a realm that outlives its ruler.','milestone');
-  if(ruthless(s))note(s,'Ruthless mortality: defeat kills commanders; critical battle wounds can kill. Name an available adult successor before risking the ruler.','warning');
+  if(settings.autoHeir)keepHeir(s);
+  else if(ruthless(s))note(s,'Ruthless mortality: defeat kills commanders; critical battle wounds can kill. Name an available adult successor before risking the ruler.','warning');
   ensureGrief(s);initializeCharacterKnowledge(s,{newCampaign:true});
   return s;
 }
@@ -202,6 +220,8 @@ export function preview(s,x,y,armyId=selectedArmyId(s)) {
 
 function registerBattle(s,a,d,n,name,city=null,enemyAttacking=false) {
   const deathRisk=battleDeathRisk(s,a,n.received);
+  // Striking first ends that banner's opening peace.
+  if(!enemyAttacking&&s.settings.graceYears&&s.enemies.includes(d))d.provoked=true;
   a.hp=Math.max(0,a.hp-n.received);d.hp=Math.max(0,d.hp-n.dealt);
   const hero=person(s,a.leaderId);if(hero){hero.stress=clamp(hero.stress+(n.received?8:3));if(a.hp<=25&&n.received)hero.injury=Math.max(hero.injury||0,2);}
   s.lastBattle={x:d.x,y:d.y,attacker:enemyAttacking?name:hero?.name||'Willow army',defender:enemyAttacking?hero?.name||'Willow army':name,dealt:n.dealt,received:n.received,outcome:d.hp<=0?'victory':a.hp<=0?'defeat':'clash'};
@@ -268,7 +288,7 @@ export function npc(s) {
     const observation=beginObservation(s,enemyObservation(s,e));
     try{
     if(e.hp<=0||e.ap<=0)continue;
-    if(atPeace(s,e.faction)){e.ap=0;continue;}
+    if(atPeace(s,e.faction)||holdsPeace(s,e)){e.ap=0;continue;}
     const adjacent=s.armies.filter(a=>a.hp>0&&distance(a,e)===1).sort((a,b)=>a.hp-b.hp)[0];
     if(adjacent&&e.ap>=2){e.ap-=2;const hit=combatNumbers(s,e,adjacent,atCity(s,adjacent.x,adjacent.y));const playerNumbers={dealt:hit.received,received:hit.dealt};registerBattle(s,adjacent,e,playerNumbers,e.name,null,true);actions.push({type:'attack',id:e.id,name:e.name,x:e.x,y:e.y,text:`${e.name} attacks ${person(s,adjacent.leaderId)?.name||'your army'}.`});continue;}
     const here=atCity(s,e.x,e.y);
@@ -358,6 +378,7 @@ function endYearInternal(s) {
   if(s.ruler!==startingRuler||s.generation!==startingGeneration){recordNotices(s,noticeBefore);return true;}
   if(!canPlay(s)){recordNotices(s,noticeBefore);s.yearReport=s.log.filter(e=>e.year===s.year).slice(0,24).map(e=>e.text);return true;}
   s.year++;s.lastBattle=null;s.court=3;
+  if(s.settings.autoHeir)keepHeir(s);
   yearFamily(s);
   if(s.ruler!==startingRuler||s.generation!==startingGeneration||s.campaign.ended){deliverReports(s);recordNotices(s,noticeBefore);return true;}
   refreshAdultInitiatives(s);
@@ -365,6 +386,8 @@ function endYearInternal(s) {
   s.armies=s.armies.filter(a=>{const p=person(s,a.leaderId);return p&&!['Deceased','Rebel','Exiled'].includes(p.role);});
   if(!s.armies.some(a=>a.id===s.selectedArmy))s.selectedArmy=s.armies[0]?.id||null;
   if(!s.campaign.ended){
+    if(s.settings.autoHeir)keepHeir(s);
+    if(s.settings.graceYears&&s.year===s.settings.graceYears+1)note(s,'The quiet years are over. Rival banners are on the move.','warning');
     applyRealmYear(s);
     for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0)+Math.max(0,...ownedCities(s).filter(c=>distance(c,a)<=1).map(c=>realmTownEffects(s,c.id).healing))+realmYearEffects(s).healing);beginRoleYear(s,person(s,a.leaderId));a.ap=remainingRoleActions(s,person(s,a.leaderId));bindRoleTime(s,person(s,a.leaderId),'army',a.id,a);reveal(s,a);endObservation(s,observation,'Annual strength and movement account.');}
     for(const a of s.appointments?.items||[])if(a.kind==='govern'&&a.status!=='ended'){const observation=beginObservation(s,{source:a.personId,location:personLocation(s,a.personId)});refreshGovernorActions(s,a);endObservation(s,observation,'Annual personal movement and administration account.');}
@@ -397,7 +420,7 @@ function migrateState(old,knowledgeProjection) {
     if(s.settings.mortality!==undefined&&!['ruthless','legacy'].includes(s.settings.mortality))throw new Error('Saved mortality rules are invalid.');
     if(s.campaign.defeated!==undefined&&typeof s.campaign.defeated!=='boolean')throw new Error('Saved mortality outcome is invalid.');
     if(s.settings.mapSize!==undefined&&s.settings.mapSize!==s.mapSize)throw new Error('Saved map size settings are inconsistent.');
-    s.settings={...settingsDefaults,...s.settings,mortality:s.settings.mortality??'legacy',mapSize:s.mapSize};s.settings.actions=Math.round(clamp(Number(s.settings.actions)||8,4,12));s.settings.lifespan=Math.round(clamp(Number(s.settings.lifespan)||72,60,90));
+    s.settings={...settingsDefaults,...s.settings,mortality:s.settings.mortality??'legacy',mapSize:s.mapSize};s.settings.actions=Math.round(clamp(Number(s.settings.actions)||8,4,12));s.settings.lifespan=Math.round(clamp(Number(s.settings.lifespan)||72,60,90));normalizeOpening(s.settings);
     const positions=new Set();for(const t of s.map){if(!Number.isInteger(t.x)||!Number.isInteger(t.y)||t.x<0||t.x>=s.mapSize||t.y<0||t.y>=s.mapSize||positions.has(key(t))||!['plain','forest','mountain','water'].includes(t.terrain))throw new Error('Saved map tiles are invalid.');positions.add(key(t));t.road=Boolean(t.road);}
     if(s.explored.some(k=>!positions.has(k)))throw new Error('Saved exploration data is invalid.');
     const peopleIds=new Set();for(const p of s.people){if(typeof p.id!=='string'||peopleIds.has(p.id)||typeof p.name!=='string'||!Number.isFinite(p.age)||p.age<0||p.age>10000||!p.attrs)throw new Error('Saved character data is invalid.');peopleIds.add(p.id);for(const name of ['leadership','martial','stewardship','diplomacy'])if(!Number.isFinite(p.attrs[name])||p.attrs[name]<0||p.attrs[name]>100)throw new Error('Saved character attributes are invalid.');normalizePerson(p);for(const field of ['resentment','stress','injury'])if(!Number.isFinite(p[field])||p[field]<0||p[field]>100)throw new Error('Saved character condition is invalid.');}

@@ -13,13 +13,13 @@ export function createCampaignMoments({getPreference=()=> 'important',getReduced
     .campaign-moment-dialog{box-sizing:border-box;width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:1px solid #c8ceb8;border-radius:18px;background:#f8f6ed;color:#294d40;box-shadow:0 30px 100px #152c4055;overflow:auto}
     .campaign-moment-dialog::backdrop{background:#172e2ab8;backdrop-filter:blur(5px)}
     .campaign-moment-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:23px 25px 16px}
-    .campaign-moment-heading small{font:9px/1.5 system-ui,sans-serif;letter-spacing:2px;color:#7b886b}
+    .campaign-moment-heading small{font:12px/1.5 system-ui,sans-serif;letter-spacing:2px;color:#7b886b}
     .campaign-moment-heading h2{font:29px/1.18 Georgia,serif;margin:7px 0 0}
     #campaign-moment-close{flex:none;width:40px;height:40px;padding:0;border:1px solid #d4d8c8;border-radius:50%;background:transparent;color:#45664f;font-size:24px;cursor:pointer}
     #campaign-moment-host{width:100%;height:clamp(210px,43vh,380px);background:#eae7da;overflow:hidden}
     .campaign-moment-footer{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:18px 25px 24px}
     .campaign-moment-footer p{font:13px/1.65 system-ui,sans-serif;margin:0 0 8px;color:#52644e}
-    #campaign-moment-status{display:block;font:10px/1.5 system-ui,sans-serif;color:#7d866d}
+    #campaign-moment-status{display:block;font:12px/1.5 system-ui,sans-serif;color:#7d866d}
     #campaign-moment-skip{flex:none;min-height:42px;border:0;border-radius:7px;padding:11px 18px;background:#285b4a;color:#fff9e7;font:12px system-ui,sans-serif;cursor:pointer}
     .campaign-moment-dialog button:focus-visible{outline:3px solid #ae8c44;outline-offset:3px}
     @media(max-width:600px){.campaign-moment-dialog{width:calc(100vw - 18px);max-height:calc(100dvh - 18px);border-radius:13px}.campaign-moment-heading{padding:17px 17px 14px}.campaign-moment-heading h2{font-size:24px}.campaign-moment-footer{padding:16px;gap:13px;align-items:stretch;flex-direction:column}#campaign-moment-skip{width:100%}#campaign-moment-host{height:clamp(200px,34vh,300px)}}
