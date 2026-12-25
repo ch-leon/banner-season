@@ -1,0 +1,5 @@
+/* Small answers to touch, shared by every screen. */
+.mute-button{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;color:inherit}
+.mute-button::before{content:'';width:24px;height:24px;background:currentColor;--on:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%23000' d='M4 9h3l5-4v14l-5-4H4z'/%3E%3Cpath d='M16 9a4 4 0 0 1 0 6M18.500 6a8 8 0 0 1 0 12'/%3E%3C/svg%3E");-webkit-mask:var(--on) center/contain no-repeat;mask:var(--on) center/contain no-repeat}
+.mute-button.is-muted::before{--on:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%23000' d='M4 9h3l5-4v14l-5-4H4z'/%3E%3Cpath d='m16 9.500 5 5m0-5-5 5'/%3E%3C/svg%3E");opacity:.75}
+.game-topbar .mute-button:hover:not(:disabled){background:#ffffff1c}

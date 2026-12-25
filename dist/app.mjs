@@ -7,6 +7,7 @@ import {createBattleStage,matchupMarkup} from './battle-stage.mjs';
 import {recordNotices,noticesView,markNoticeRead} from './notices.mjs';
 import {currentGoal} from './guide.mjs';
 import {createTownScreen} from './town-screen.mjs';
+import {cue,audioDiagnostics} from './sound.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'banner-season-dynasties-v2';
@@ -944,6 +945,7 @@ function summaryDialog() {
 }
 function campaignDialog() {
   const victory = s.campaign.won && !s.campaign.defeated;
+  cue(victory?'win':'lose');
   showDialog('campaign', victory ? 'An ambition fulfilled.' : 'A dynasty remembered.', `<p>${esc(s.campaign.reason)}</p><pre class="campaign-summary">${esc(E.campaignSummary(s))}</pre><div class="dialog-actions">${button('Download chronicle', 'downloadChronicle')}${victory ? button('Continue the family story', 'continueCampaign', '', { primary: true }) : ''}${button('Begin another dynasty', 'setupDialog')}</div>`, 'YOUR LEGACY');
 }
 
@@ -1004,7 +1006,7 @@ async function mutate(fn,{response=false,close=false,learning=null}={}){
   let ok=false;
   try{
     ok=E.observe(s,fn,{remote:false});
-    if(!ok){feedback('That choice is not available right now. Check its requirements and your remaining resources.');return false;}
+    if(!ok){cue('no');feedback('That choice is not available right now. Check its requirements and your remaining resources.');return false;}
     if(close)closeDialog({restore:false});
     await showBattles(shown);
     await view.transition(before.state,E.knowledgeView(s));
@@ -1054,7 +1056,7 @@ async function endYear(){
   const before=transactionSnapshot(),shown=new Set();lastFeedback='';busy=true;render();
   try{
     if(!E.endYear(s)){feedback(s.last||'Resolve the current decision before ending the year.');return;}
-    selectedTile=null;armySheet=false;await showBattles(shown);await view.transition(before.state,E.knowledgeView(s));render();await presentMoment(before,null,shown);
+    cue('year');selectedTile=null;armySheet=false;await showBattles(shown);await view.transition(before.state,E.knowledgeView(s));render();await presentMoment(before,null,shown);
   }finally{busy=false;render();}
   if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();else yearDialog();
 }
@@ -1217,7 +1219,7 @@ function startCampaign(options){
 function selectMapTile(x,y,metadata={}){
   if(busy||!hasCampaign()||document.querySelector('dialog[open]'))return;
   if(metadata.armyId&&E.selectArmy(s,metadata.armyId)){armySheet=!selectedTile?!armySheet:true;selectedTile=null;}
-  else {selectedTile={x,y};armySheet=false;}lastFeedback='';render();
+  else {selectedTile={x,y};armySheet=false;}lastFeedback='';cue('tile');render();
 }
 
 // Synchronous presentation boundary: never pass world truth to a UI reader.
@@ -1301,6 +1303,6 @@ townScreen=createTownScreen({
 });
 moments=createCampaignMoments({getPreference:()=>shell.getSettings().moments,getReducedMotion:()=>shell.getSettings().reducedMotion});
 battles=createBattleStage({getReducedMotion:()=>shell.getSettings().reducedMotion});
-window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics(),town:townScreen.getDiagnostics()})});
+window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics(),town:townScreen.getDiagnostics(),sound:audioDiagnostics()})});
 window.addEventListener('pagehide',()=>{battles?.dispose();moments?.dispose();view?.dispose();shell?.dispose();});
 syncCards(false);render();shell.openMainMenu();

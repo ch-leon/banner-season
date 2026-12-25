@@ -1,3 +1,5 @@
+import {setAudio,startAudio} from './sound.mjs';
+
 const PREF_KEY = 'banner-season-ui-v1';
 const PANEL_NAMES = ['household', 'realm', 'diplomacy', 'chronicle', 'journal'];
 const PANEL_TITLES = { household: 'Family', realm: 'Towns', diplomacy: 'Diplomacy', chronicle: 'Chronicle', journal: 'Journal' };
@@ -10,7 +12,7 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
   const cleanup = [];
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
   let manualMotion = false;
-  let settings = { renderer: '3d', moments: 'important', reducedMotion: media.matches };
+  let settings = { renderer: '3d', moments: 'important', reducedMotion: media.matches, sound: true, music: true };
   let model = { state: null, busy: false, hasCampaign: false, saveBlocked: false };
   let activePanel = 'household';
   let returnFocus = null;
@@ -20,6 +22,7 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
     if (saved && typeof saved === 'object') {
       if (['3d', '2d'].includes(saved.renderer)) settings.renderer = saved.renderer;
       if (['all', 'important', 'off'].includes(saved.moments)) settings.moments = saved.moments;
+      for (const key of ['sound', 'music']) if (typeof saved[key] === 'boolean') settings[key] = saved[key];
       if (typeof saved.reducedMotion === 'boolean') { settings.reducedMotion = saved.reducedMotion; manualMotion = true; }
     }
   } catch { /* A malformed preference cannot affect the saved campaign. */ }
@@ -30,13 +33,21 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
     $('setting-moments').value = settings.moments;
     $('setting-reduced-motion').checked = settings.reducedMotion;
     document.body.classList.toggle('reduce-motion', settings.reducedMotion);
+    $('setting-sound').checked = settings.sound;
+    $('setting-music').checked = settings.music;
+    $('setting-music').disabled = !settings.sound;
+    for (const button of document.querySelectorAll('[data-mute]')) {
+      button.classList.toggle('is-muted', !settings.sound);
+      button.setAttribute('aria-label', settings.sound ? 'Mute sound' : 'Turn sound on');
+    }
+    setAudio({ sound: settings.sound, music: settings.music });
   }
   function setPreference(key, value) {
     settings[key] = value;
     if (key === 'reducedMotion') manualMotion = true;
     try { localStorage.setItem(PREF_KEY, JSON.stringify({ ...settings, reducedMotion: manualMotion ? settings.reducedMotion : undefined })); } catch { /* In-memory settings remain available. */ }
     syncSettings();
-    onSetting(getSettings());
+    if (key !== 'sound' && key !== 'music') onSetting(getSettings());
   }
   function rememberFocus() {
     const active = document.activeElement;
@@ -149,6 +160,9 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
   listen(management, 'cancel', event => { event.preventDefault(); closePanel(); });
   listen(main, 'close', restoreFocus); listen(management, 'close', restoreFocus);
   listen($('setting-renderer'), 'change', event => setPreference('renderer', event.target.value));
+  for (const key of ['sound', 'music']) listen($(`setting-${key}`), 'change', event => setPreference(key, event.target.checked));
+  // Mute buttons also live in full-screen views that open later.
+  listen(document, 'click', event => { if (event.target.closest('[data-mute]')) setPreference('sound', !settings.sound); });
   listen($('setting-moments'), 'change', event => setPreference('moments', event.target.value));
   listen($('setting-reduced-motion'), 'change', event => setPreference('reducedMotion', event.target.checked));
   listen(media, 'change', event => { if (!manualMotion) { settings.reducedMotion = event.matches; syncSettings(); onSetting(getSettings()); } });
@@ -160,6 +174,6 @@ export function createGameShell({ onNavigate = () => {}, onAction = () => {}, on
     $('inspect-feedback').textContent = ''; closeAll(); onInspectTile(tile.x, tile.y);
     $('confirm-route').disabled ? $('open-main-menu').focus() : $('confirm-route').focus();
   });
-  syncSettings(); update();
+  startAudio(); syncSettings(); update();
   return { openMainMenu, closeMainMenu, openPanel, closePanel, closeAll, update, getSettings, dispose() { if (disposed) return; disposed = true; closeAll(); cleanup.forEach(fn => fn()); } };
 }
