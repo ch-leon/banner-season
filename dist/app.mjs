@@ -10,6 +10,7 @@ import {createTownScreen} from './town-screen.mjs';
 import {createDungeonScreen} from './dungeon-screen.mjs';
 import {adventureSheet,adventureJournal,missionAt} from './adventure-sheet.mjs';
 import {cue,audioDiagnostics} from './sound.mjs';
+import {drift,fireworks,celebrationDiagnostics} from './celebrate.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'banner-season-dynasties-v2';
@@ -1025,6 +1026,7 @@ function campaignDialog() {
   const victory = s.campaign.won && !s.campaign.defeated;
   cue(victory?'win':'lose');
   showDialog('campaign', victory ? 'An ambition fulfilled.' : 'A dynasty remembered.', `<p>${esc(s.campaign.reason)}</p><pre class="campaign-summary">${esc(E.campaignSummary(s))}</pre><div class="dialog-actions">${button('Download chronicle', 'downloadChronicle')}${victory ? button('Continue the family story', 'continueCampaign', '', { primary: true }) : ''}${button('Play again', 'quickStart', '', { primary: !victory })}${button('Custom game', 'setupDialog')}</div>`, 'YOUR LEGACY');
+  if(victory)fireworks();
 }
 
 function helpDialog() {
@@ -1137,7 +1139,7 @@ async function endYear(){
     if(!E.endYear(s)){feedback(s.last||'Resolve the current decision before ending the year.');return;}
     cue('year');selectedTile=null;armySheet=false;await showBattles(shown);await view.transition(before.state,E.knowledgeView(s));render();await presentMoment(before,null,shown);
   }finally{busy=false;render();}
-  if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();else yearDialog();
+  if(isEnded()||(s.campaign.won&&!s.campaign.continued))campaignDialog();else{yearDialog();drift(s.year);}
 }
 
 async function handleAction(action, id, rawArg) {
@@ -1419,7 +1421,7 @@ dungeon=createDungeonScreen({
 });
 moments=createCampaignMoments({getPreference:()=>shell.getSettings().moments,getReducedMotion:()=>shell.getSettings().reducedMotion});
 battles=createBattleStage({getReducedMotion:()=>shell.getSettings().reducedMotion});
-window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics(),town:townScreen.getDiagnostics(),dungeon:dungeon.getDiagnostics(),sound:audioDiagnostics()})});
+window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics(),town:townScreen.getDiagnostics(),dungeon:dungeon.getDiagnostics(),sound:audioDiagnostics(),celebration:celebrationDiagnostics()})});
 window.addEventListener('pagehide',()=>{battles?.dispose();moments?.dispose();view?.dispose();shell?.dispose();});
 syncCards(false);
 // A guided save from before the offer existed, or one left undecided, still hears about it.

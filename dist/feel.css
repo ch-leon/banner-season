@@ -3,3 +3,20 @@
 .mute-button::before{content:'';width:24px;height:24px;background:currentColor;--on:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%23000' d='M4 9h3l5-4v14l-5-4H4z'/%3E%3Cpath d='M16 9a4 4 0 0 1 0 6M18.500 6a8 8 0 0 1 0 12'/%3E%3C/svg%3E");-webkit-mask:var(--on) center/contain no-repeat;mask:var(--on) center/contain no-repeat}
 .mute-button.is-muted::before{--on:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%23000' d='M4 9h3l5-4v14l-5-4H4z'/%3E%3Cpath d='m16 9.500 5 5m0-5-5 5'/%3E%3C/svg%3E");opacity:.75}
 .game-topbar .mute-button:hover:not(:disabled){background:#ffffff1c}
+
+/* Buttons sink under the thumb. */
+button{transition:scale .12s ease-out}
+button:active:not(:disabled):not([data-tile]){scale:.95}
+
+/* Celebrations sit over every dialog and let taps through. */
+.celebration{display:none;position:fixed;inset:0;z-index:50;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;overflow:hidden;pointer-events:none}
+.celebration.is-on{display:block}
+.celebration canvas{position:absolute;inset:0;width:100%;height:100%}
+.celebration-ribbon{position:absolute;left:50%;top:62%;margin:0;max-width:calc(100vw - 32px);width:max-content;padding:12px 26px;border-radius:14px;border:2px solid #e6c88e;background:#214b41;color:#fbf8ec;font:700 22px/1.25 Georgia,serif;text-align:center;box-shadow:0 8px 30px #152c4055;transform:translate(-50%,-50%);animation:ribbon 2s ease both}
+.celebration-ribbon[data-tone=lost]{background:#74382c;border-color:#d8a58f}
+@keyframes ribbon{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}20%,82%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-90%) scale(1)}}
+.hud>div,.town-head dl>div{position:relative}
+.gold-change{position:absolute;right:0;top:100%;z-index:6;padding:2px 8px;border-radius:10px;background:#fdf3d3;color:#5b430c;font:700 15px/1.3 Arial,Helvetica,sans-serif;white-space:nowrap;pointer-events:none;animation:gold-change 1.6s ease-out both}
+.gold-change[data-kind=cost]{background:#f6e0d6;color:#8a3a26}
+@keyframes gold-change{0%{opacity:0;transform:translateY(-8px) scale(.7)}15%{opacity:1;transform:translateY(3px) scale(1.1)}25%,75%{opacity:1;transform:translateY(2px) scale(1)}100%{opacity:0;transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){.celebration-ribbon,.gold-change,button{animation:none;transition:none}}
