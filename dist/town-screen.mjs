@@ -1,4 +1,5 @@
 import {BUILDINGS,PLOT_SIZE,HALL,buildingKind,tileLevel} from './town-rules.mjs';
+import {cue,setMood} from './sound.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NATURE={pond:'Pond',trees:'Woodland'};
@@ -96,6 +97,8 @@ export function createTownScreen({getTown,getGold,placement,removal,place,remove
     try{ok=await order();}finally{working=false;}
     if(id!==current||!root.open)return;
     const after=getTown(id);if(!ok)problem=reward?'That could not be done. Try again.':'That could not be done. Check your gold and try again.';
+    cue(!ok?'no':reward?'reward':after.level>before.level?'level':after.buildings.length<before.buildings.length?'clear':'build');
+    if(ok&&!reward&&after.effects.gold>before.effects.gold)cue('coins',{delay:.35});
     if(ok){
       tile=null;confirming=false;if(after.level>before.level){later=false;if(after.pick)kind=null;}render();scene?.setBuildings(after.buildings);
       // Show every building that now earns more, not only the new one.
@@ -110,10 +113,10 @@ export function createTownScreen({getTown,getGold,placement,removal,place,remove
     if(button.dataset.reward){const reward=getTown(id).pick?.options.find(r=>r.id===button.dataset.reward);if(reward)change(()=>choose(id,reward.id),reward);return;}
     if(button.dataset.tile){
       const town=getTown(id),t=button.dataset.tile;confirming=false;problem='';
-      if(button.getAttribute('aria-disabled')==='true'){const n=town.nature[t];say(n==='pond'?'Rice fields beside the pond earn more.':n?'Workshops beside woodland earn more.':t===`${HALL.x},${HALL.y}`?'The town hall.':`This land opens at level ${tileLevel(t)}.`);return;}
+      if(button.getAttribute('aria-disabled')==='true'){const n=town.nature[t];cue('no');say(n==='pond'?'Rice fields beside the pond earn more.':n?'Workshops beside woodland earn more.':t===`${HALL.x},${HALL.y}`?'The town hall.':`This land opens at level ${tileLevel(t)}.`);return;}
       if(at(town,t))kind=null;
       if(town.pick)later=true;
-      tile=tile===t?null:t;render();return;
+      tile=tile===t?null:t;cue('tile');render();return;
     }
     const act=button.dataset.town;
     if(act==='close')close();
@@ -127,19 +130,19 @@ export function createTownScreen({getTown,getGold,placement,removal,place,remove
   async function open(cityId,{suggest=null}={}){
     if(!getTown(cityId))return;
     id=cityId;kind=suggest;tile=null;confirming=false;later=false;problem='';toast.classList.remove('is-shown');pops.innerHTML='';
-    if(!root.open)root.showModal();root.classList.remove('has-scene');render();
+    if(!root.open)root.showModal();setMood('town',true);root.classList.remove('has-scene');render();
     $('.town-tray [aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'center'});
     const own=++opening,settings=getSettings();if(settings.renderer==='2d')return;
     try{
       const {createTownScene}=await import('./town-scene.mjs');if(own!==opening||!root.open)return;
       dropScene();
       const drop=()=>{dropScene();root.classList.remove('has-scene');for(const b of tilesLayer.children)b.style.cssText='';};
-      scene=createTownScene(stage,{reducedMotion:Boolean(settings.reducedMotion),onLayout:layoutTiles,onCoin:b=>pop(b.tile,`+${b.gold}`),onError:drop});
+      scene=createTownScene(stage,{reducedMotion:Boolean(settings.reducedMotion),onLayout:layoutTiles,onCoin:b=>{pop(b.tile,`+${b.gold}`);cue('coin');},onError:drop});
       root.classList.add('has-scene');pictures=Object.keys(pictures).length?pictures:scene.portraits();
       scene.setBuildings(getTown(id).buildings,{animate:false});render();
     }catch(error){console.warn('The town is shown as a flat plot.',error);dropScene();root.classList.remove('has-scene');render();}
   }
   function dropScene(){const old=scene;scene=null;old?.dispose();}
-  function close(){if(!root.open)return;opening++;dropScene();root.close();const closed=id;id=null;onClose(closed);}
+  function close(){if(!root.open)return;opening++;dropScene();root.close();setMood('town',false);const closed=id;id=null;onClose(closed);}
   return {open,close,refresh:()=>{if(root.open&&!working)render();},isOpen:()=>root.open,getDiagnostics:()=>({open:root.open,city:id,kind,tile,scene:scene?.getDiagnostics()||null})};
 }
