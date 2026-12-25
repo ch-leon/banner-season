@@ -4,7 +4,7 @@ import {renderMap,projectMapPoint} from './map-view.mjs';
 export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeChange=()=>{},settings={}}){
   let preferences={renderer:'3d',reducedMotion:false,...settings};
   let scene=null,loading=false,fallback=false,disposed=false,request=0,transitioning=false;
-  let current=null,options={},pending=null,svgZoom=1,svgCenter={x:450,y:325};
+  let current=null,options={},pending=null,clear={},svgZoom=1,svgCenter={x:450,y:325};
   const visible=(s,a)=>a.friendly||!s.settings?.fog||s.explored?.includes(`${a.x},${a.y}`);
   function show(mode){host.hidden=mode!=='3d';svg.hidden=mode==='3d';host.dataset.loading=String(loading);onModeChange(mode);}
   function paintSVG(){if(!current)return;svg.innerHTML=renderMap(current,options);applySVGZoom();}
@@ -25,11 +25,12 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
       host.hidden=false;
       scene=createScene(host,{onTileSelect,reducedMotion:preferences.reducedMotion,onError:fail});
       if(current){
-        scene.setState(current,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[]});
+        scene.setState(current,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[],goal:options.goal||null});
         // A phone opens close to the banner; pinch out to see the whole realm.
         const narrow=host.clientWidth<700;if(narrow)scene.setView({zoom:1.6});
         if(narrow||current.mapSize>11){const army=current.armies.find(a=>a.id===current.selectedArmy);if(army)scene.focus(army.x,army.y);}
       }
+      scene.setClear(clear);
       loading=false;fallback=false;if(notice)notice.hidden=true;show('3d');
     }catch{if(own===request)fail();}
   }
@@ -37,7 +38,7 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
     if(disposed)return;
     if(transitioning){pending={state:s,options:nextOptions};return;}
     current=s;options=nextOptions;
-    if(scene){scene.setState(s,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[]});show('3d');}
+    if(scene){scene.setState(s,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[],goal:options.goal||null});show('3d');}
     else {paintSVG();show('2d');if(preferences.renderer==='3d'&&!fallback)start();}
   }
   async function transition(before,after,nextOptions=options){
@@ -45,7 +46,7 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
     if(!scene||preferences.reducedMotion){update(after,nextOptions);return;}
     transitioning=true;pending=null;
     try{
-      scene.setState(before,{selected:nextOptions.selectedTile,preview:nextOptions.preview,route:nextOptions.preview?.path||[],reachable:[]});
+      scene.setState(before,{selected:nextOptions.selectedTile,preview:nextOptions.preview,route:nextOptions.preview?.path||[],reachable:[],goal:nextOptions.goal||null});
       const old=new Map([...(before.armies||[]).map(a=>({...a,friendly:true})),...(before.enemies||[]).map(a=>({...a,friendly:false}))].map(a=>[a.id,a]));
       const moves=[...(after.armies||[]).map(a=>({...a,friendly:true})),...(after.enemies||[]).map(a=>({...a,friendly:false}))]
         .filter(a=>{const p=old.get(a.id);return p&&(p.x!==a.x||p.y!==a.y)&&visible(before,p)&&visible(after,a);});
@@ -68,7 +69,8 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
   function resetView(){svgZoom=1;svgCenter={x:450,y:325};if(scene)scene.resetView();else applySVGZoom();}
   // lift raises the focused place above anything resting on the lower map.
   function focus(x,y,lift=0){if(!Number.isFinite(x)||!Number.isFinite(y))return;if(scene)scene.focus(x,y,lift);else if(current){svgCenter=projectMapPoint(current,x,y);applySVGZoom();}}
+  function setClear(next){clear=next;scene?.setClear(next);}
   function dispose(){if(disposed)return;disposed=true;request++;scene?.dispose();scene=null;pending=null;}
-  return {update,transition,setPaused:value=>scene?.setPaused(value),setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus,dispose,
+  return {update,transition,setClear,setPaused:value=>scene?.setPaused(value),setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus,dispose,
     getDiagnostics:()=>({renderer:scene?'3d':'2d',loading,fallback,transitioning,scene:scene?.getDiagnostics()||null})};
 }
