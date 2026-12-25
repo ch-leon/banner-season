@@ -1196,7 +1196,8 @@ async function handleAction(action, id, rawArg) {
     case 'diplomacyDialog': diplomacyDialog(id); return;
     case 'armyDialog': armyDialog(); return;
     case 'recruitDialog': recruitDialog(); return;
-    case 'planExpedition': planExpedition(id); return;
+    // In core games a ruin holds a dungeon, so its sheet on the map takes over.
+    case 'planExpedition': {const poi=s.pois.find(p=>p.id===id);if(poi?.dungeon)showPlace(poi.x,poi.y);else planExpedition(id);return;}
     case 'enterDungeon': if(await mutate(()=>E.enterDungeon(s,id,s.selectedArmy,{healers:arg==='healers'}),{response:true})&&s.expedition){selectedTile=null;render();dungeon.open();}return;
     case 'doMission': if(await mutate(()=>E.doMission(s,id),{response:true})){selectedTile=null;render();}return;
     case 'showPlace': showPlace(...id.split(',').map(Number));return;

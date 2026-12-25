@@ -37,8 +37,9 @@ async function start(change=''){
   await page.waitForFunction(()=>window.__bannerCampaign.getDiagnostics().view.scene?.ready);
 }
 /** Opens a tile's sheet the way the journal does. */
-async function show(p){
-  await page.evaluate(({x,y})=>{const b=document.createElement('button');b.id='qa-show';b.dataset.action='showPlace';b.dataset.id=`${x},${y}`;document.querySelector('.campaign-game').append(b);b.click();b.remove();},p);
+const show=p=>press('showPlace',`${p.x},${p.y}`);
+async function press(action,id){
+  await page.evaluate(({action,id})=>{const b=document.createElement('button');Object.assign(b.dataset,{action,id});document.body.append(b);b.click();b.remove();},{action,id});
 }
 async function skipBattle(){
   await page.waitForFunction(()=>{const d=window.__bannerCampaign.getDiagnostics();return d.battle.open||!d.busy&&!d.dungeon.working;});
@@ -65,7 +66,8 @@ try{
   const after=await state();assert.equal(after.missions.open.some(m=>m.id===mission.id),false);assert.ok(after.gold>s.gold);
   check('a mission is found on the map, fought and paid');
 
-  await start();await show(ruin);
+  await start();await press('planExpedition',ruin.id);
+  assert.equal(await page.locator('.party-picker').count(),0,'The old expedition must not open in a core game');
   await page.locator('[data-action=enterDungeon]').first().waitFor();await shot('ruin');
   await page.locator('[data-action=enterDungeon]').first().tap();
   await page.waitForFunction(()=>window.__bannerCampaign.getDiagnostics().dungeon.scene);
