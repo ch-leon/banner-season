@@ -58,7 +58,7 @@ jobs:
       matrix:
         include:
           - group: core
-            suites: test:browser test:browser:opening test:browser:dead-ends test:browser:cards test:browser:realm test:browser:town
+            suites: test:browser test:browser:opening test:browser:dead-ends test:browser:cards test:browser:realm test:browser:town test:browser:feel
           - group: world
             suites: test:browser:3d test:browser:campaign test:browser:touch test:browser:movement test:browser:battle
           - group: dynasty

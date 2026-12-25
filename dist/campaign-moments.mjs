@@ -1,4 +1,7 @@
 import {MOMENT_TITLES,shouldShowMoment} from './moment-events.mjs';
+import {cue} from './sound.mjs';
+// The map has already sounded a capture by the time its scene opens.
+const MOMENT_CUES={battle:'battle',succession:'passing',revolt:'warn',birth:'joy',learning:'joy',ambition:'reward',construction:'joy'};
 const KINDS=new Set(Object.keys(MOMENT_TITLES)),DEFAULTS=MOMENT_TITLES;
 
 /** Presentation only. Call after the simulation result has been applied and saved. */
@@ -48,7 +51,7 @@ export function createCampaignMoments({getPreference=()=> 'important',getReduced
     const record={resolve,view:null,opener:document.activeElement,kind:event.kind};active=record;onBusy(true);
     title.textContent=event.title||DEFAULTS[event.kind];body.textContent=event.description||'';
     status.textContent='The outcome is already resolved. Skip whenever you like.';skip.textContent='Skip animation';
-    host.replaceChildren();dialog.showModal();
+    host.replaceChildren();dialog.showModal();cue(MOMENT_CUES[event.kind]);
     try{
       const {createVignette}=await import('./vignettes-3d.mjs');
       if(active!==record||disposed)return completion;
