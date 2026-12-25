@@ -102,7 +102,9 @@ await test('early years fit one phone screen and the yearly choice is one tap',a
 });
 await test('zoomed out, no label is hidden by another',async()=>{
   if(await page.locator('#close-sheet').isVisible())await page.locator('#close-sheet').tap();await page.locator('#zoom-reset').tap();await page.waitForTimeout(100);
-  const d=await page.evaluate(()=>window.__bannerCampaign.getDiagnostics().view.scene);assert.equal(d.labelDetail,'compact');assert.ok(d.visibleLabelIds.length>4);assert.deepEqual(d.crowdedLabelIds,[]);
+  const d=await page.evaluate(()=>window.__bannerCampaign.getDiagnostics().view.scene);assert.equal(d.labelDetail,'compact');
+  // Play picks a new country each time, and some show only four places this early.
+  assert.ok(d.visibleLabelIds.length>=Math.min(5,d.visibleCityIds.length+d.visiblePoiIds.length));assert.deepEqual(d.crowdedLabelIds,[]);
 });
 await test('a saved campaign resumes and a new game asks first',async()=>{
   const played=await state();await page.reload();await page.waitForFunction(()=>window.__bannerCampaign);

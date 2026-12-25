@@ -1,5 +1,6 @@
 import {renderMap,projectMapPoint} from './map-view.mjs';
 import {cue} from './sound.mjs';
+import {burst,ribbon,goldChange} from './celebrate.mjs';
 
 /** Bridges the unchanged campaign model to either presentation. Owns no game state. */
 export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeChange=()=>{},settings={}}){
@@ -24,7 +25,7 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
       if(disposed||own!==request||preferences.renderer!=='3d')return;
       // Reveal before construction so ResizeObserver sees the real map bounds.
       host.hidden=false;
-      scene=createScene(host,{onTileSelect,reducedMotion:preferences.reducedMotion,onError:fail});
+      scene=createScene(host,{onTileSelect:(x,y,about)=>{onTileSelect(x,y,about);scene?.pulse(x,y);},reducedMotion:preferences.reducedMotion,onError:fail});
       if(current){
         scene.setState(current,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[],goal:options.goal||null});
         // A phone opens close to the banner; pinch out to see the whole realm.
@@ -42,18 +43,25 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
     if(scene){scene.setState(s,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[],goal:options.goal||null});show('3d');}
     else {paintSVG();show('2d');if(preferences.renderer==='3d'&&!fallback)start();}
   }
-  /** What the player should hear about a change, whichever map is showing. */
+  /** Sound and celebrate what changed, whichever map is showing. */
+  function announceMove(before,after){
+    if((after.armies||[]).some(a=>{const old=(before.armies||[]).find(b=>b.id===a.id);return old&&(old.x!==a.x||old.y!==a.y);}))cue('step');
+  }
   function announce(before,after){
+    const gold=Math.floor(after.gold)-Math.floor(before.gold);if(gold)goldChange(gold);
     const was=new Map((before.cities||[]).map(c=>[c.id,c.owner]));
     const changed=(after.cities||[]).filter(c=>was.has(c.id)&&was.get(c.id)!==c.owner);
-    if(changed.some(c=>c.owner==='you'))cue('capture');
-    else if(changed.some(c=>was.get(c.id)==='you'))cue('lost');
-    if((after.armies||[]).some(a=>{const old=(before.armies||[]).find(b=>b.id===a.id);return old&&(old.x!==a.x||old.y!==a.y);}))cue('step');
+    const won=changed.filter(c=>c.owner==='you'),lost=changed.filter(c=>was.get(c.id)==='you');
+    for(const city of changed)scene?.land(city.id);
+    if(won.length){
+      cue('capture');ribbon(won.length===1?`${won[0].name} is yours!`:`${won.length} towns are yours!`);
+      burst({...(scene?.locate(won[0].x,won[0].y)||{}),count:46});
+    }else if(lost.length){cue('lost');ribbon(lost.length===1?`${lost[0].name} is lost`:`${lost.length} towns are lost`,{tone:'lost'});}
   }
   async function transition(before,after,nextOptions=options){
     if(disposed)return;
-    announce(before,after);
-    if(!scene||preferences.reducedMotion){update(after,nextOptions);return;}
+    announceMove(before,after);
+    if(!scene||preferences.reducedMotion){update(after,nextOptions);announce(before,after);return;}
     transitioning=true;pending=null;
     try{
       scene.setState(before,{selected:nextOptions.selectedTile,preview:nextOptions.preview,route:nextOptions.preview?.path||[],reachable:[],goal:nextOptions.goal||null});
@@ -64,7 +72,7 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
     }finally{
       transitioning=false;
       const queued=pending;pending=null;
-      update(queued?.state||after,queued?.options||nextOptions);
+      update(queued?.state||after,queued?.options||nextOptions);if(!disposed)announce(before,after);
     }
   }
   function setSettings(next){

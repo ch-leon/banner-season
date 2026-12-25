@@ -2,6 +2,7 @@ import {knowledgeLabel} from './knowledge.mjs';
 import {holdsGround,movementOverlay} from './movement-overlay.mjs';
 import * as THREE from './vendor/three.module.js';
 import {palette, makeTile, makeTree, makeRocks, makeTown, makeBridge, makeHero, animateHero, disposeModels} from './models-3d.mjs';
+import {createMapLife} from './map-life.mjs';
 import {settlementInfluence,settlementColor,settlementOwnerLabel} from './map-view.mjs';
 
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -95,7 +96,9 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   let disposed = false, failed = false, frames = 0, frameHandle = 0, lastFrame = 0;
   let rotation = DEFAULT_ROTATION, zoomLevel = 1, width = 1, height = 1;
   const focusTarget = new THREE.Vector3(0, 0, 0);
-  const movements = new Map();
+  const movements = new Map(), bounces = new Map();
+  const life = reducedMotion ? null : createMapLife();
+  if(life)scene.add(life.group);
   const pointers = new Map(), pointerPosition = new THREE.Vector2();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
   const raycaster = new THREE.Raycaster();
@@ -265,6 +268,32 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       }
     }
     for (const [id,record] of towns) if (!retained.has(id)) {townLayer.remove(record.model);disposeModels(record.model);towns.delete(id);}
+  }
+  /** What stands on a tile, with the size it rests at. */
+  function standing(x, y) {
+    const here=[];
+    for(const {model}of [...towns.values(),...landmarks.values(),...entities.values()]){const t=model.userData.pickTile;if(t?.x===x&&t?.y===y)here.push(model);}
+    return here;
+  }
+  function bounce(model, kind) {
+    if(reducedMotion||disposed||failed)return;
+    const rest=bounces.get(model)?.rest??model.scale.x;
+    bounces.set(model,{rest,kind,start:performance.now(),landed:kind!=='drop',ground:bounces.get(model)?.ground??model.position.y});schedule();
+  }
+  /** Answer a tap: whatever is on the tile squashes and springs back. */
+  function pulse(x, y) {for(const model of standing(x,y))bounce(model,'tap');}
+  /** A town arrives under a new banner: it falls into place and raises dust. */
+  function land(cityId) {const record=towns.get(cityId);if(record)bounce(record.model,'drop');}
+  function applyBounces(now) {
+    for(const [model,b]of bounces){
+      const length=b.kind==='drop'?620:360,t=(now-b.start)/length,settle=b.kind==='drop'?.45:0;
+      if(t>=1||!model.parent){model.scale.setScalar(b.rest);if(b.kind==='drop')model.position.y=b.ground;bounces.delete(model);continue;}
+      const p=(t-settle)/(1-settle),squash=p<0?-.1:Math.sin(p*Math.PI*3)*.2*(1-p);
+      model.scale.set(b.rest*(1+squash*.6),b.rest*(1-squash),b.rest*(1+squash*.6));
+      if(b.kind!=='drop')continue;
+      model.position.y=b.ground+(p<0?1.5*(1-(t/settle)**2):0);
+      if(p>=0&&!b.landed){b.landed=true;life?.dust(model.position.x,b.ground,model.position.z+.1,{count:12,size:1.9});}
+    }
   }
   function makeLandmark(poi) {
     const model=new THREE.Group();model.name=`landmark-${poi.type}`;
@@ -481,7 +510,9 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     // board, including its cache key or the clearing beneath a landmark.
     const signature = `${s.mapSize}|${s.map.map(t=>isKnown(t.x,t.y)?`${t.x},${t.y},${t.terrain},${t.road?1:0},${t.bridge?1:0}`:`${t.x},${t.y},unknown`).join(';')}|${[...(s.cities||[]),...(s.pois||[])].filter(c=>isKnown(c.x,c.y)).map(c=>`${c.id},${c.x},${c.y}`).join(';')}`;
     if (signature!==boardKey) {boardKey=signature;buildBoard(s);}
-    updateTowns(s);updateLandmarks(s);updateEntities(s);updateMetadata(s);updateInfluence(s);updateLabels(s);updateOverlays(s,options);
+    updateTowns(s);updateLandmarks(s);updateEntities(s);
+    life?.setHomes([...(s.cities||[])].filter(c=>c.owner==='you'&&isKnown(c.x,c.y)).map(c=>{const p=world(c.x,c.y);return {x:p.x+.12,y:.72,z:p.z-.12};}),mapSize/2);
+   updateMetadata(s);updateInfluence(s);updateLabels(s);updateOverlays(s,options);
     hover.visible=false;canvas.removeAttribute('title');
     renderNow();
     return true;
@@ -517,9 +548,14 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     const time=(now-createdAt)/1000;
     for(const [id,record]of entities){
       const move=movements.get(id);
-      if(move){const p=clamp((now-move.start)/move.duration,0,1);record.model.position.lerpVectors(move.from,move.to,ease(p));record.model.position.y+=Math.sin(p*Math.PI)*.045;animateHero(record.model,time,{walking:true,reducedMotion});if(p>=1)finishMove(id);}
+      if(move){const p=clamp((now-move.start)/move.duration,0,1);record.model.position.lerpVectors(move.from,move.to,ease(p));
+        // Two hops to a tile, with dust where each one lands.
+        record.model.position.y+=Math.abs(Math.sin(p*Math.PI*2))*.13;const hops=Math.floor(p*2);
+        if(hops>(move.hops||0)){move.hops=hops;life?.dust(record.model.position.x,Math.min(move.from.y,move.to.y),record.model.position.z);}
+        animateHero(record.model,time,{walking:true,reducedMotion});if(p>=1)finishMove(id);}
       else animateHero(record.model,time,{reducedMotion});
     }
+    applyBounces(now);life?.update(time);
     if(activeRing){const actor=entities.get(activeRing.id);if(actor){activeRing.ring.position.copy(actor.model.position);activeRing.ring.position.y+=.035;}}
     layoutLabels();layoutGoal();layoutMovement();
     try {renderer.render(scene,camera);frames++;} catch(error) {fail(error);}
@@ -644,12 +680,17 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     if(Number.isFinite(view.rotation))rotation=view.rotation;
     updateCamera();renderNow();
   }
+  /** Where a tile is on the page, or null when it is off screen. */
+  function locate(x, y) {
+    const rect=canvas.getBoundingClientRect(),p=world(x,y),v=new THREE.Vector3(p.x,.5,p.z).project(camera);
+    return rect.width&&Math.abs(v.x)<1&&Math.abs(v.y)<1?{x:rect.left+(v.x*.5+.5)*rect.width,y:rect.top+(-v.y*.5+.5)*rect.height}:null;
+  }
   function rotate(delta) {if(Number.isFinite(delta))setView({rotation:rotation+delta});}
   function zoom(delta) {if(Number.isFinite(delta))setView({zoom:zoomLevel+delta});}
   function resetView() {focusTarget.set(0,0,0);setView({zoom:1,rotation:DEFAULT_ROTATION});}
   function focus(x,y,lift=0) {if(disposed||failed||!Number.isFinite(x)||!Number.isFinite(y))return;intro=null;const p=world(x,y);focusTarget.set(p.x,0,p.z);updateCamera();if(lift){const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;panBetween({x:cx,y:cy},{x:cx,y:cy-lift});updateCamera();}renderNow();}
   function getDiagnostics() {
-    return {ready:!disposed&&!failed,disposed,failed,frames,fogEnabled,visibleTiles:knownTiles.size,unknownTiles:unknownTiles.size,visibleTileKeys:[...knownTiles],unknownTileKeys:[...unknownTiles],visibleArmyIds:[...entities].filter(([,r])=>r.friendly).map(([id])=>id),visibleEnemyIds:[...entities].filter(([,r])=>!r.friendly).map(([id])=>id),visibleCityIds:[...towns.keys()],visiblePoiIds:[...landmarks.keys()],visitedPoiIds:[...landmarks].filter(([,r])=>r.done).map(([id])=>id),visiblePoiTypes:Object.fromEntries([...landmarks].map(([id,r])=>[id,r.type])),visibleLabelIds:[...visibleLabelIds],crowdedLabelIds:labelRecords.filter(r=>r.crowded).map(r=>r.id),goal:goal?{x:goal.x,y:goal.y,edge:goalPin.classList.contains('is-edge')}:null,labelDetail,labelDetails:labelRecords.filter(r=>visibleLabelIds.includes(r.id)).map(r=>({id:r.id,kind:r.kind,text:r.name.textContent,detail:labelDetail,owner:r.owner,visited:r.done})),influenceTileKeys:[...influenceTiles],borderSegmentCount,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,focusTarget:{x:focusTarget.x,y:focusTarget.y,z:focusTarget.z},activePointers:pointers.size,gesture:pointers.size>1?'pinch':pointers.size?[...pointers.values()][0].dragged?'pan':'tap':'idle',width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
+    return {ready:!disposed&&!failed,disposed,failed,frames,fogEnabled,visibleTiles:knownTiles.size,unknownTiles:unknownTiles.size,visibleTileKeys:[...knownTiles],unknownTileKeys:[...unknownTiles],visibleArmyIds:[...entities].filter(([,r])=>r.friendly).map(([id])=>id),visibleEnemyIds:[...entities].filter(([,r])=>!r.friendly).map(([id])=>id),visibleCityIds:[...towns.keys()],visiblePoiIds:[...landmarks.keys()],visitedPoiIds:[...landmarks].filter(([,r])=>r.done).map(([id])=>id),visiblePoiTypes:Object.fromEntries([...landmarks].map(([id,r])=>[id,r.type])),visibleLabelIds:[...visibleLabelIds],crowdedLabelIds:labelRecords.filter(r=>r.crowded).map(r=>r.id),goal:goal?{x:goal.x,y:goal.y,edge:goalPin.classList.contains('is-edge')}:null,labelDetail,labelDetails:labelRecords.filter(r=>visibleLabelIds.includes(r.id)).map(r=>({id:r.id,kind:r.kind,text:r.name.textContent,detail:labelDetail,owner:r.owner,visited:r.done})),influenceTileKeys:[...influenceTiles],borderSegmentCount,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,bounces:bounces.size,life:life?.getDiagnostics()||null,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,focusTarget:{x:focusTarget.x,y:focusTarget.y,z:focusTarget.z},activePointers:pointers.size,gesture:pointers.size>1?'pinch':pointers.size?[...pointers.values()][0].dragged?'pan':'tap':'idle',width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
   }
   function dispose() {
     if(disposed)return;disposed=true;clearPointers();stopFrame();
@@ -657,11 +698,11 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
     observer.disconnect();document.removeEventListener('visibilitychange',onVisibility);
     canvas.removeEventListener('webglcontextlost',contextLost);
     canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerCancel);canvas.removeEventListener('lostpointercapture',pointerCancel);window.removeEventListener('blur',clearPointers);canvas.removeEventListener('pointerleave',pointerLeave);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('keydown',keyboard);
-    disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();labelLayer.remove();goalPin.remove();movementLayer.remove();movementOptions=null;labelRecords=[];visibleLabelIds=[];influenceTiles=[];borderSegmentCount=0;entities.clear();towns.clear();landmarks.clear();hitTiles=[];activeRing=null;knownTiles.clear();unknownTiles.clear();tileMetadata.clear();tileLabels.clear();
+    bounces.clear();life?.dispose();disposeModels(scene);sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();labelLayer.remove();goalPin.remove();movementLayer.remove();movementOptions=null;labelRecords=[];visibleLabelIds=[];influenceTiles=[];borderSegmentCount=0;entities.clear();towns.clear();landmarks.clear();hitTiles=[];activeRing=null;knownTiles.clear();unknownTiles.clear();tileMetadata.clear();tileLabels.clear();
   }
   canvas.addEventListener('webglcontextlost',contextLost);
   canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerCancel);canvas.addEventListener('lostpointercapture',pointerCancel);window.addEventListener('blur',clearPointers);canvas.addEventListener('pointerleave',pointerLeave);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',keyboard);
   document.addEventListener('visibilitychange',onVisibility);
   resize();schedule();
-  return {setState,setPaused,animateMove,setView,rotate,zoom,resetView,focus,setClear,dispose,getDiagnostics};
+  return {setState,setPaused,animateMove,pulse,land,locate,setView,rotate,zoom,resetView,focus,setClear,dispose,getDiagnostics};
 }
