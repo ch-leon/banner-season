@@ -54,3 +54,5 @@ import './tests/action-time-import.test.mjs';
 import './tests/terminal-responsibility.test.mjs';
 
 import './tests/initiative-reconciliation.test.mjs';
+
+import './tests/opening.test.mjs';
