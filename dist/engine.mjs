@@ -24,6 +24,10 @@ import {isCore,systemOn} from './rules.mjs';
 export * from './rules.mjs';
 import {settleValley,giftStrike,giftIncome,giftHealing,giftGarrison,reinforceCost,bannerCost,bannerUpkeep,siegeDamage,houseTarget,isHouse,yearValley,advanceRace,validateValley,VALLEY} from './valley.mjs';
 export * from './valley.mjs';
+import {ensureDungeons,yearDungeons,relicStrike,relicHealing,relicIncome,underground} from './dungeon.mjs';
+export * from './dungeon.mjs';
+import {ensureMissions,yearMissions,arriveMissions} from './missions.mjs';
+export * from './missions.mjs';
 export {activeIllness, illnessDeathRisk, illnessOutlook} from './illness.mjs';
 import { initCampaign, yearCampaign, checkObjective, ensureStewardship, invalidateStewardship, validateAchievement, visitExplorationLandmark, enterExplorationRuin, explorationRuinChoice, explorationForecast } from './campaign.mjs';
 import {reconcileCards, ensureLegacy, cardModifiers, recordCardEvent, applyCardYear} from './cards.mjs';
@@ -146,7 +150,7 @@ export function fresh(options={}) {
   if(s.mapSize!==SIZE)for(const place of [...s.armies,...s.enemies,...s.cities]){place.x=mapCoordinate(s,place.x);place.y=mapCoordinate(s,place.y);}
   if(settings.freshMap)scatterTowns(s);
   if(isCore(s))settleValley(s,coord=>mapCoordinate(s,coord),MIXES);
-  generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureNotices(s);ensureAppointments(s);
+  generateMap(s);initFamily(s);initCampaign(s);ensureLegacy(s);ensureRealm(s);ensureStories(s);ensurePersonalGoals(s);ensureStewardship(s);ensureNotices(s);ensureAppointments(s);ensureDungeons(s);ensureMissions(s);
   for(const p of s.pois){const t=tile(s,p.x,p.y);if(t&&isBlocked(s,p.x,p.y)){t.terrain='plain';t.road=false;}}
   if(!s.settings.fog)s.explored=s.map.map(key);else reveal(s,s.armies[0],3);
   for(const c of ownedCities(s))reveal(s,c,2);
@@ -207,13 +211,13 @@ function mix(unit) { const t=unit.troops||MIXES.balanced,total=Object.values(t).
 function advantage(a,b) { const u=mix(a),v=mix(b);return u.spear*v.horse+u.horse*v.bow+u.bow*v.spear-u.spear*v.bow-u.horse*v.spear-u.bow*v.horse; }
 function attributes(s,a) { const p=person(s,a.leaderId);return p?{martial:p.attrs?.martial||1,leadership:p.attrs?.leadership||1,injury:p.injury||0}:{martial:3,leadership:3,injury:0}; }
 function defense(s,a,city=null) { const loyal=Boolean(a.leaderId&&s.armies.some(unit=>unit.id===a.id&&unit.leaderId===a.leaderId)&&!['Deceased','Rebel','Exiled'].includes(person(s,a.leaderId)?.role)&&!person(s,a.leaderId)?.exiled);return (terrain(s,a.x,a.y)==='forest'?4:0)+(city?4:0)+(city?.specialty==='fortress'?8:0)+(loyal&&city?.owner==='you'?realmTownEffects(s,city.id).defense:0); }
-function combatNumbers(s,attacker,defender,city=null) {
+export function combatNumbers(s,attacker,defender,city=null) {
   const aa=attributes(s,attacker),da=attributes(s,defender);
   const training=ownedCities(s).some(c=>c.specialty==='training'&&distance(c,attacker)<=1)&&Boolean(attacker.leaderId)?2:0;
   const aScale=.55+.45*clamp(attacker.hp)/100,dScale=.55+.45*clamp(defender.hp)/100;
   const counter=advantage(attacker,defender);
   const am=cardModifiers(s,attacker.leaderId||null),dm=cardModifiers(s,defender.leaderId||null);
-  const taught=attacker.leaderId&&s.armies.some(a=>a.id===attacker.id)?giftStrike(s,mix(attacker)):0;
+  const taught=attacker.leaderId&&s.armies.some(a=>a.id===attacker.id)?giftStrike(s,mix(attacker))+relicStrike(s):0;
   const dealt=Math.max(1,am.attack-dm.damageReduction-(terrain(s,defender.x,defender.y)==='forest'?dm.forestDefense:0)+Math.max(6,Math.round((23+aa.martial*2+aa.leadership*.6+(attacker.veteran||0)*1.5+training+taught-aa.injury*2)*aScale*(1+counter*.45)-defense(s,defender,city))));
   const received=defender.hp<=dealt?0:Math.max(1,dm.attack-am.damageReduction-(terrain(s,attacker.x,attacker.y)==='forest'?am.forestDefense:0)+Math.max(4,Math.round((14+da.martial*1.5+da.leadership*.3-da.injury)*dScale*(1-counter*.3)-defense(s,attacker,atCity(s,attacker.x,attacker.y)))));
   return {dealt:Math.min(defender.hp,dealt),received:Math.min(attacker.hp,received)};
@@ -287,7 +291,7 @@ function actInternal(s,x,y,armyId=selectedArmyId(s)) {
     if(!canPlay(s)||person(s,a.leaderId)?.role==='Deceased')return true;
     if(d.hp<=0){s.enemies=s.enemies.filter(e=>e.hp>0);if(a.hp>0){const city=atCity(s,x,y);if(target.city||!city||city.owner==='you'||city.guard<=0){a.x=x;a.y=y;if(city&&city.owner!=='you'){const gold=s.gold;capture(s,a,city);battle.captured='you';battle.gold=s.gold-gold;}}else note(s,`The field army is defeated. ${city.name} still has a garrison; attack again to capture it.`,'battle');}}
   }else{a.x=x;a.y=y;s.lastBattle=null;note(s,`${person(s,a.leaderId)?.name||'Your army'} travels through ${tile(s,x,y).road?'the road':terrain(s,x,y)}.`,'travel');}
-  reveal(s,a);return true;
+  reveal(s,a);arriveMissions(s,a);return true;
 }
 
 /** One blow against a town's walls, recorded so it can be watched. */
@@ -335,7 +339,7 @@ export function npc(s) {
     const peace=atPeace(s,e.faction),house=isCore(s)&&isHouse(s,e.faction);
     if(holdsPeace(s,e)||peace&&!house){e.ap=0;continue;}
     const walled=peace||!isCore(s)?null:s.armies.map(a=>a.hp>0&&distance(a,e)===1&&shelter(s,a)).find(Boolean);
-    const adjacent=peace?null:s.armies.filter(a=>a.hp>0&&distance(a,e)===1&&!(isCore(s)&&shelter(s,a))).sort((a,b)=>a.hp-b.hp)[0];
+    const adjacent=peace?null:s.armies.filter(a=>a.hp>0&&distance(a,e)===1&&!underground(s,a)&&!(isCore(s)&&shelter(s,a))).sort((a,b)=>a.hp-b.hp)[0];
     if(adjacent&&isCore(s)){
       if(e.struckYear!==s.year){e.struckYear=s.year;e.strikes=0;}
       if(e.strikes>=VALLEY.rivalStrikes){e.ap=0;continue;}
@@ -448,15 +452,15 @@ function endYearInternal(s) {
     if(s.settings.autoHeir)keepHeir(s);
     if(s.settings.graceYears&&s.year===s.settings.graceYears+1)note(s,'The quiet years are over. Rival banners are on the move.','warning');
     applyRealmYear(s);
-    for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0)+Math.max(0,...ownedCities(s).filter(c=>distance(c,a)<=1).map(c=>realmTownEffects(s,c.id).healing))+realmYearEffects(s).healing+giftHealing(s));beginRoleYear(s,person(s,a.leaderId));a.ap=remainingRoleActions(s,person(s,a.leaderId));bindRoleTime(s,person(s,a.leaderId),'army',a.id,a);reveal(s,a);endObservation(s,observation,'Annual strength and movement account.');}
+    for(const a of s.armies){const observation=beginObservation(s,{source:a.leaderId,location:a});if(a.hp<=0)regroup(s,a);else a.hp=Math.min(100,a.hp+(nearHome(s,a)?20:8)+(ownedCities(s).some(c=>c.specialty==='training'&&distance(c,a)<=1)?5:0)+Math.max(0,...ownedCities(s).filter(c=>distance(c,a)<=1).map(c=>realmTownEffects(s,c.id).healing))+realmYearEffects(s).healing+giftHealing(s)+relicHealing(s));beginRoleYear(s,person(s,a.leaderId));a.ap=remainingRoleActions(s,person(s,a.leaderId));bindRoleTime(s,person(s,a.leaderId),'army',a.id,a);reveal(s,a);endObservation(s,observation,'Annual strength and movement account.');}
     for(const a of s.appointments?.items||[])if(a.kind==='govern'&&a.status!=='ended'){const observation=beginObservation(s,{source:a.personId,location:personLocation(s,a.personId)});refreshGovernorActions(s,a);endObservation(s,observation,'Annual personal movement and administration account.');}
-    let income=0;for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const amount=Math.max(0,8+(c.specialty==='trade'?6:0)+realmYearEffects(s,c.id).income);s.gold+=amount;income+=amount;recordCardEvent(s,'income',{amount});endObservation(s,observation,`Annual account from ${c.name}.`);}
+    let income=0;for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const amount=Math.max(0,8+(c.specialty==='trade'?6:0)+realmYearEffects(s,c.id).income+relicIncome(s));s.gold+=amount;income+=amount;recordCardEvent(s,'income',{amount});endObservation(s,observation,`Annual account from ${c.name}.`);}
     if(giftIncome(s)){s.gold+=giftIncome(s);income+=giftIncome(s);}
     s.gold=Math.max(0,s.gold-bannerUpkeep(s));
     const masons=giftGarrison(s);
     for(const c of ownedCities(s)){const observation=beginObservation(s,{source:c.name,location:c});const effects=realmYearEffects(s,c.id);c.guard=Math.min((c.specialty==='fortress'?60:40)+effects.guardCap+masons.cap,c.guard+8+effects.garrison+masons.repair);endObservation(s,observation,`Garrison account from ${c.name}.`);}
     for(const e of s.enemies){const observation=beginObservation(s,enemyObservation(s,e));e.ap=s.settings.actions;e.hp=Math.min(100,e.hp+(s.settings.difficulty==='hard'?10:5));endObservation(s,observation);}
-    yearValley(s,MIXES);
+    yearValley(s,MIXES);yearDungeons(s);yearMissions(s);
     const conqueror=advanceRace(s);
     if(conqueror){s.campaign.ended=true;s.campaign.defeated=true;s.campaign.reason=`${conqueror.name} holds ${conqueror.towns} of the ${s.cities.length} towns. The valley is theirs.`;note(s,s.campaign.reason,'ending');}
     else if(!s.armies.some(a=>a.hp>0)&&!ownedCities(s).length){s.campaign.ended=true;s.campaign.defeated=true;s.campaign.reason='Your armies are scattered and no friendly town remains. The realm has fallen.';note(s,s.campaign.reason,'ending');}
@@ -510,7 +514,7 @@ function migrateState(old,knowledgeProjection) {
     for(const e of s.log)if(typeof e.text!=='string'||!Number.isFinite(e.year))throw new Error('Saved chronicle data is invalid.');
     for(const r of s.rivals)if(typeof r.id!=='string'||typeof r.name!=='string'||!r.ruler||!r.heir||typeof r.ruler.name!=='string'||!Number.isFinite(r.ruler.age)||!Number.isFinite(r.heir.age)||!Number.isFinite(r.relation)||!Number.isFinite(r.truceUntil))throw new Error('Saved rival dynasty is invalid.');
     for(const r of s.rivals)if(r.allianceUntil!==undefined&&(!Number.isInteger(r.allianceUntil)||r.allianceUntil<0||r.allianceUntil>10020)||['allied','alliance'].some(field=>r[field]!==undefined&&typeof r[field]!=='boolean'))throw new Error('Saved alliance record is invalid.');
-    validateValley(s);
+    validateValley(s);ensureDungeons(s,{validate:true});ensureMissions(s,{validate:true});
     for(const q of s.quests)if(typeof q.id!=='string'||typeof q.title!=='string'||!Number.isFinite(q.reward))throw new Error('Saved quest is invalid.');
     for(const item of s.heirlooms)if(typeof item.id!=='string'||typeof item.name!=='string'||!Array.isArray(item.history)||!Number.isFinite(item.bonus))throw new Error('Saved heirloom is invalid.');
     if(s.event&&(!Array.isArray(s.event.choices)||s.event.choices.some(c=>typeof c.id!=='string'||typeof c.label!=='string'||typeof c.detail!=='string')||typeof s.event.id!=='string'||typeof s.event.title!=='string'))throw new Error('Saved event is invalid.');

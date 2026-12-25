@@ -61,3 +61,4 @@ import './tests/core-rules.test.mjs';
 import './tests/sound-bank.test.mjs';
 
 import './tests/opening.test.mjs';
+import './tests/adventures.test.mjs';

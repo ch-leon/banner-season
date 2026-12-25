@@ -80,7 +80,7 @@ function formation(counts){
 }
 
 export function createBattleScene(host,plan,{reducedMotion=false,onTick=()=>{},onDone=()=>{},onError=()=>{}}={}){
-  const scene=new THREE.Scene(),sky=0xe4ead8;
+  const underground=plan.record.terrain==='ruin',scene=new THREE.Scene(),sky=underground?0x1d2d30:0xe4ead8;
   scene.background=new THREE.Color(sky);scene.fog=new THREE.Fog(sky,17,34);
   const camera=new THREE.PerspectiveCamera(34,1,.1,80);
   let renderer;
@@ -93,21 +93,21 @@ export function createBattleScene(host,plan,{reducedMotion=false,onTick=()=>{},o
   renderer.domElement.setAttribute('role','img');renderer.domElement.setAttribute('aria-label',`${plan.record.you.name} against ${plan.record.enemy.name}`);
   host.append(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xfff5d8,0x69715a,2.3));
+  scene.add(new THREE.HemisphereLight(underground?0xbfd6d2:0xfff5d8,0x69715a,underground?1.5:2.3));
   const sun=new THREE.DirectionalLight(0xfff0d0,3);sun.position.set(-4,9,5);sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.05;
   Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8});scene.add(sun);
 
   const {record,rounds,sides}=plan,times=battleTimes(plan),length=battleLength(plan);
-  const ground={forest:palette.grassDark,mountain:0xaaa489}[record.terrain]||palette.grassLight;
+  const ground={forest:palette.grassDark,mountain:0xaaa489,ruin:0x5d6961}[record.terrain]||palette.grassLight;
   const solid=(geometry,color)=>{const m=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,roughness:.95,flatShading:true}));m.receiveShadow=true;scene.add(m);return m;};
   const field=solid(new THREE.CircleGeometry(40,48),ground);field.rotation.x=-Math.PI/2;
-  const track=solid(new THREE.PlaneGeometry(30,1.5),0xc9b98f);track.rotation.x=-Math.PI/2;track.position.y=.006;
+  const track=solid(new THREE.PlaneGeometry(30,1.5),underground?0x717a6c:0xc9b98f);track.rotation.x=-Math.PI/2;track.position.y=.006;
 
   // Scenery stays off the fighting lines.
   for(let i=0;i<34;i++){
     const across=(3.1+hash(i)*5)*(i%2?1:-1),along=(hash(i+90)-.5)*17;
-    const wooded=record.terrain==='forest'||hash(i+40)<.45,rocky=record.terrain==='mountain'&&i%3!==0;
+    const wooded=!underground&&(record.terrain==='forest'||hash(i+40)<.45),rocky=underground?i%2===0:record.terrain==='mountain'&&i%3!==0;
     if(!wooded&&!rocky)continue;
     const prop=rocky?makeRocks(i):makeTree(i);prop.position.set(along,0,across);prop.scale.setScalar(rocky?1.3+hash(i+7):1.1+hash(i+7)*.6);scene.add(prop);
   }
@@ -115,7 +115,7 @@ export function createBattleScene(host,plan,{reducedMotion=false,onTick=()=>{},o
   // Ranks. Horses take the wings so the charge has room.
   const armies={};
   const place=new THREE.Object3D(),tint=new THREE.Color(),white=new THREE.Color(1,1,1),hurt=new THREE.Color(2.2,1.5,1.3);
-  const clothFor=key=>key==='you'?palette.jade:record.city?.owner==='neutral'&&!record.enemy.id?palette.ochre:palette.rust;
+  const clothFor=key=>key==='you'?palette.jade:underground?0x8d9a92:record.city?.owner==='neutral'&&!record.enemy.id?palette.ochre:palette.rust;
   for(const key of SIDES){
     const start=sides[key].start,counts={};
     // Largest groups absorb rounding so the field never exceeds its figure limit.
@@ -134,6 +134,7 @@ export function createBattleScene(host,plan,{reducedMotion=false,onTick=()=>{},o
       groups[k]={mesh,falls,spots:line.spots[k]};
     }
     const commander=record[key].id&&record[key].name&&!(key==='you'&&!record.you.commanderId)?makeHero({faction:key==='you'?'you':'enemy'}):null;
+    if(commander&&underground&&key==='enemy')commander.traverse(o=>{if(o.isMesh)o.material.color.lerp(new THREE.Color(0xa9b3a4),.7);});
     if(commander){commander.scale.setScalar(1.15);commander.rotation.y=facing[key]*Math.PI/2;scene.add(commander);}
     armies[key]={groups,commander,back:line.back};
   }
