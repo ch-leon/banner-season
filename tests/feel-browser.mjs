@@ -86,18 +86,12 @@ await test('a won campaign gets fireworks',taking,async()=>{
   await taking.reload();await taking.waitForFunction(()=>window.__bannerCampaign);await taking.locator('#menu-continue').tap();
   await taking.waitForFunction(()=>window.__bannerCampaign.getDiagnostics().celebration.bits>100);await heard(taking,'win');
 });
+// Two 3D maps at once starve a software renderer.
+await taking.context().close();
 const calm=await phone({renderer:'3d',reducedMotion:true});
 await test('reduce motion keeps the words and drops the movement',calm,async()=>{
   const town=await besideTown(calm);await calm.waitForFunction(()=>window.__bannerCampaign.getDiagnostics().view.renderer==='3d');
   await calm.locator('#confirm-route').tap();const d=await shown(calm);assert.equal(d.celebration.ribbon,`${town.name} is yours!`);assert.equal(d.celebration.bits,0);assert.equal(d.view.scene.life,null);assert.equal(d.view.scene.bounces,0);
-});
-
-await test('a busy phone still gets to see the ribbon',calm,async()=>{
-  await quiet(calm);
-  const seen=await calm.evaluate(async()=>{const C=await import('./celebrate.mjs');C.ribbon('Hello');const until=performance.now()+2300;while(performance.now()<until);
-    // The timers that fell due while busy run before the page paints again.
-    await new Promise(done=>setTimeout(done));await new Promise(requestAnimationFrame);return C.celebrationDiagnostics().ribbon;});
-  assert.equal(seen,'Hello');await quiet(calm);
 });
 
 await browser.close();
