@@ -60,6 +60,15 @@ await test('More holds the quieter panels and closes itself',async()=>{
   assert.ok(await page.locator('#panel-journal').isVisible());await page.locator('#close-management').tap();
   assert.equal(await page.locator('#more-menu').isVisible(),false);
 });
+await test('Family fits in two phone screens and keeps its quieter parts folded',async()=>{
+  await page.locator('.game-nav [data-shell-panel="household"]').tap();
+  const m=await page.evaluate(()=>{const panel=document.querySelector('#panel-household'),scroll=panel.closest('.management-scroll');
+    return {screens:scroll.scrollHeight/scroll.clientHeight,open:panel.querySelectorAll('.fold[open]').length,small:[...panel.querySelectorAll('button,summary')].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().height<44).map(e=>e.innerText)};});
+  assert.ok(m.screens<=2,`${m.screens} screens`);assert.equal(m.open,0);assert.deepEqual(m.small,[]);
+  await page.locator('#panel-household .fold summary').first().tap();
+  assert.equal(await page.locator('#panel-household .fold[open]').count(),1);
+  await page.locator('#close-management').tap();
+});
 await test('a saved campaign resumes and a new game asks first',async()=>{
   const played=await state();await page.reload();await page.waitForFunction(()=>window.__bannerCampaign);
   const before=await state();assert.equal(before.settings.seed,played.settings.seed);assert.deepEqual(before.cities,played.cities);

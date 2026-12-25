@@ -117,3 +117,24 @@ html:has(.campaign-game),body.campaign-game{height:100%;overflow:hidden}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* The 2D map cannot be panned, so it stays clear of the goal and the banner. */
 .campaign-board .map-viewport{inset:76px 0 118px}
+
+/* Panels show who and what first; the rest folds away. */
+.person-row{display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:8px}
+.person-row .person-text{flex:1;min-width:0}
+.person-row h3{margin:0;font-size:17px}
+.person-row small{display:block;margin-top:2px;font-size:13px;color:#66755c}
+.person-row .chips{margin:6px 0 0}
+.person-row .knowledge-date{margin:4px 0 0}
+.person-buttons{display:grid;gap:6px;flex-shrink:0}
+.person-buttons button,.ruler-card button{min-height:44px;font-size:14px}
+.ruler-card p{font-size:14px;line-height:1.45}
+.fold{margin:0;padding:0;border-top:1px solid var(--line)}
+.fold>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;margin:0!important;font-size:15px;list-style:none}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary small{margin-left:auto;font-size:13px;font-weight:400;color:#66755c}
+.fold>summary::after{content:"›";font-size:20px;transition:transform .15s}
+.fold[open]>summary::after{transform:rotate(90deg)}
+.fold[open]{padding-bottom:14px}
+.reduce-motion .fold>summary::after{transition:none}
+@media(max-width:600px){.management-heading{padding:10px 8px 0 20px}.management-heading .eyebrow{display:none}.management-heading h2{margin:0;font-size:24px}.management-dialog .tabs{padding:0 20px;gap:20px}.management-scroll{padding:14px 16px 20px}.management-heading .shell-close{min-width:44px;min-height:44px}}
+.management-dialog .ruler-card,.management-scroll .section-label:first-child{margin-top:0}
