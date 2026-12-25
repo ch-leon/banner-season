@@ -11,6 +11,7 @@ import './tests/notices.test.mjs';
 
 import './tests/moments.test.mjs';
 import './tests/mortality.test.mjs';
+import './tests/battle-plan.test.mjs';
 
 import './tests/appointments.test.mjs';
 import './tests/defence-integration.test.mjs';

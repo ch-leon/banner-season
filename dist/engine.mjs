@@ -13,6 +13,8 @@ import {
 } from './core.mjs';
 import { initFamily, yearFamily, ensureSuccession, resolveDeath } from './family.mjs';
 import {battleDeathRisk, ruthless} from './mortality.mjs';
+import {openBattle} from './battle-record.mjs';
+export {takeBattles} from './battle-record.mjs';
 export * from './mortality.mjs';
 import {activeIllness, validIllness, planIllnessCare} from './illness.mjs';
 import {validPoliticalThreat} from './political-threat.mjs';
@@ -202,17 +204,24 @@ export function preview(s,x,y,armyId=selectedArmyId(s)) {
 
 function registerBattle(s,a,d,n,name,city=null,enemyAttacking=false) {
   const deathRisk=battleDeathRisk(s,a,n.received);
+  const hero=person(s,a.leaderId);
+  // A commander acting under appointment reports later, so their fights are not shown.
+  const battle=openBattle(s,{attacker:enemyAttacking?'enemy':'you',terrain:terrain(s,d.x,d.y),city:city||atCity(s,d.x,d.y),visible:!appointmentFor(s,a.id)&&(!enemyAttacking||locallyKnown(s,a)),
+    you:{unit:a,name:hero?`${hero.name}’s banner`:'Your army',commanderId:a.leaderId},enemy:{unit:d,name}});
   a.hp=Math.max(0,a.hp-n.received);d.hp=Math.max(0,d.hp-n.dealt);
-  const hero=person(s,a.leaderId);if(hero){hero.stress=clamp(hero.stress+(n.received?8:3));if(a.hp<=25&&n.received)hero.injury=Math.max(hero.injury||0,2);}
+  battle.you.after=a.hp;battle.enemy.after=d.hp;
+  if(hero){hero.stress=clamp(hero.stress+(n.received?8:3));if(a.hp<=25&&n.received)hero.injury=Math.max(hero.injury||0,2);}
   s.lastBattle={x:d.x,y:d.y,attacker:enemyAttacking?name:hero?.name||'Willow army',defender:enemyAttacking?hero?.name||'Willow army':name,dealt:n.dealt,received:n.received,outcome:d.hp<=0?'victory':a.hp<=0?'defeat':'clash'};
   note(s,`${hero?.name||'Your army'} clashes with ${name}: deals ${n.dealt}, loses ${n.received} strength.${d.hp<=0?' The opposing banner falls.':''}`,'battle');
   if(d.hp<=0){recordCardEvent(s,'veteran');a.veteran=(a.veteran||0)+1;s.traditions.valor++;if(hero){hero.deeds??=[];hero.deeds.push(`Defeated ${name} in Year ${s.year}`);if(a.veteran===3&&!hero.quirks.includes('Battle-tested'))hero.quirks.push('Battle-tested');}}
   if(hero&&deathRisk&&(deathRisk===100||rnd(s)*100<deathRisk)){
+    battle.fallen=hero.name;
     resolveDeath(s,hero.id,'battle');
-    return;
+    return battle;
   }
   if(hero&&ruthless(s)&&hero.injury>=2&&n.received)note(s,`${hero.name} has serious wounds. Rest or seek care before the next year to reduce the risk of death.`, 'warning');
-  if(a.hp<=a.retreatAt&&n.received)retreat(s,a);
+  if(a.hp<=a.retreatAt&&n.received){const from={x:a.x,y:a.y};retreat(s,a);battle.retreated=a.x!==from.x||a.y!==from.y;}
+  return battle;
 }
 function retreat(s,a) {
   const homes=appointmentFor(s,a.id)&&s.characterKnowledge?characterKnowledgeView(s,a.leaderId).towns.filter(c=>c.owner==='you'):ownedCities(s);
@@ -235,17 +244,17 @@ export function act(s,x,y,armyId=selectedArmyId(s)) {
 function actInternal(s,x,y,armyId=selectedArmyId(s)) {
   if(!legal(s,x,y,armyId))return false;
   const a=armyById(s,armyId),target=hostileTarget(s,x,y);a.ap-=actionCost(s,x,y,armyId);
-  if(target){const d=target.enemy||{x,y,hp:target.city.guard,troops:{...MIXES.balanced}};const n=combatNumbers(s,a,d,target.city||atCity(s,x,y));registerBattle(s,a,d,n,target.enemy?.name||`${target.city.name} defenders`,target.city);
+  if(target){const d=target.enemy||{x,y,hp:target.city.guard,troops:{...MIXES.balanced}};const n=combatNumbers(s,a,d,target.city||atCity(s,x,y));const battle=registerBattle(s,a,d,n,target.enemy?.name||`${target.city.name} defenders`,target.city);
     if(target.city)target.city.guard=d.hp;
     if(!canPlay(s)||person(s,a.leaderId)?.role==='Deceased')return true;
-    if(d.hp<=0){s.enemies=s.enemies.filter(e=>e.hp>0);if(a.hp>0){const city=atCity(s,x,y);if(target.city||!city||city.owner==='you'||city.guard<=0){a.x=x;a.y=y;if(city&&city.owner!=='you')capture(s,a,city);}else note(s,`The field army is defeated. ${city.name} still has a garrison; attack again to capture it.`,'battle');}}
+    if(d.hp<=0){s.enemies=s.enemies.filter(e=>e.hp>0);if(a.hp>0){const city=atCity(s,x,y);if(target.city||!city||city.owner==='you'||city.guard<=0){a.x=x;a.y=y;if(city&&city.owner!=='you'){const gold=s.gold;capture(s,a,city);battle.captured='you';battle.gold=s.gold-gold;}}else note(s,`The field army is defeated. ${city.name} still has a garrison; attack again to capture it.`,'battle');}}
   }else{a.x=x;a.y=y;s.lastBattle=null;note(s,`${person(s,a.leaderId)?.name||'Your army'} travels through ${tile(s,x,y).road?'the road':terrain(s,x,y)}.`,'travel');}
   reveal(s,a);return true;
 }
 
 function enemyCapture(s,e) {
   const c=atCity(s,e.x,e.y);if(!c||c.owner!=='you'||ownedAt(s,e.x,e.y))return;
-  if(c.guard>0){const dealt=Math.min(c.guard,Math.max(1,20-realmTownEffects(s,c.id).defense));c.guard-=dealt;e.hp=Math.max(1,e.hp-8);if(c.guard>0){note(s,`${e.name} besieges ${c.name}; ${c.guard} garrison remains.`,'battle');return;}}
+  if(c.guard>0){const dealt=Math.min(c.guard,Math.max(1,20-realmTownEffects(s,c.id).defense));const siege=openBattle(s,{attacker:'enemy',terrain:terrain(s,c.x,c.y),city:c,visible:locallyKnown(s,c),you:{unit:{id:c.id,hp:c.guard,troops:MIXES.balanced},name:`${c.name} garrison`},enemy:{unit:e,name:e.name}});c.guard-=dealt;e.hp=Math.max(1,e.hp-8);siege.you.after=c.guard;siege.enemy.after=e.hp;siege.captured=c.guard>0?null:'enemy';if(c.guard>0){note(s,`${e.name} besieges ${c.name}; ${c.guard} garrison remains.`,'battle');return;}}
   const governor=person(s,c.governorId),appointment=governor&&appointmentForPerson(s,governor.id);
   c.owner=e.faction;c.guard=25;
   if(governor&&appointment?.kind==='govern'&&distance(appointment.actor,c)===0){
