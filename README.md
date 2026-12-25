@@ -10,9 +10,11 @@ The new campaign saves under `banner-season-dynasties-v2`. The original `banner-
 
 ## Campaign interface
 
-The main game uses a bounded 3D map with an army/action dock and camera controls. The main menu contains Continue, New campaign, the permanent card collection, settings, help, and save import/recovery. Household, Realm, Diplomacy, Chronicle, and Journal open as management dialogs; their contents scroll within the dialog rather than extending the game page. The Journal gathers annual events, expeditions, stories, nearby landmarks, and objectives.
+**Play** starts a guided campaign at once: no form and no card screen. Every guided game grows a new map, names an heir when none is ready, shows its first goals one at a time, and keeps rivals at home for the first three years unless you strike them. **Custom game** opens the full setup, including the classic map and the original strict rules. The opening aids are stored with a campaign, so older saves play exactly as before.
 
-The 3D map renders the actual saved campaign, including fog of war, visited landmarks and multiple armies. Map movement and rival responses animate without changing the yearly rules. Battle, town-capture and childhood-learning results can show skippable event scenes. Settings offer all moments, captures only (the default), or no automatic moments, plus reduced motion. A 2D map can be selected at any time and also takes over if WebGL fails; it uses the same campaign state. Keyboard tile inspection is available from the map controls.
+The 3D map fills the screen. Year, gold and court decisions sit above it; Family, Towns, More and End year sit below it. One sheet over the map shows either your banner or the tile you tapped, and **Orders** opens the banner's actions. Tapping a town, landmark or rival that is too far away offers a march towards it. More holds the Journal, Diplomacy and Chronicle. The menu contains Continue, New game, Custom game, the permanent card collection, settings, help, and save import/recovery. The Journal gathers annual events, expeditions, stories, nearby landmarks, and objectives.
+
+The 3D map renders the actual saved campaign, including fog of war, visited landmarks and multiple armies. Map movement and rival responses animate without changing the yearly rules. Fights play out as ranks of spears, bows and horses, with 2× speed and Skip, and end on a card showing losses and rewards. Other events, such as childhood learning, can show skippable scenes. Settings offer all moments, important ones (the default: battles, captures, successions and revolts), or no automatic moments, plus reduced motion. A 2D map can be selected at any time and also takes over if WebGL fails; it uses the same campaign state. Keyboard tile inspection is available from the map controls.
 
 Drag with one finger or a mouse to pan the 3D map, pinch or scroll to zoom, and tap to inspect a tile. A drag or pinch never selects a destination or issues an order. The target button focuses the selected hero; rotation remains on the separate arrow buttons. With the map focused, arrow keys pan, plus/minus zoom, and Home resets the camera.
 
@@ -63,7 +65,7 @@ New campaigns preserve the collection. Save exports include the collection so it
 
 ## Family, succession and yearly decisions
 
-The Household panel opens a **Succession council**. After naming an heir, offer a passed-over sibling a ceremonial title, an unassigned governorship or an heirloom held by the ruler. Grants take effect immediately and cost a court decision plus any displayed gold cost. Each relative can receive one settlement from a ruler. Traits and relationships affect their reaction; retaining the grant and passing the banner to the agreed heir secures support. Changing the heir or withdrawing the grant can create a broken-settlement grievance. The council is optional: ordinary succession remains available.
+The Family panel opens a **Succession council**. After naming an heir, offer a passed-over sibling a ceremonial title, an unassigned governorship or an heirloom held by the ruler. Grants take effect immediately and cost a court decision plus any displayed gold cost. Each relative can receive one settlement from a ruler. Traits and relationships affect their reaction; retaining the grant and passing the banner to the agreed heir secures support. Changing the heir or withdrawing the grant can create a broken-settlement grievance. The council is optional: ordinary succession remains available.
 
 Discontented relatives now make specific petitions for recognition, an estate or an heirloom. Their character page shows supporters, demands and the next review. An unanswered petition becomes an ultimatum, adds resentment and grows support; a warned claimant may eventually revolt. Meeting a demand transfers real resources or responsibilities. Existing reconciliation, land grants and exile remain available after rebellion.
 
@@ -108,6 +110,9 @@ Balance remains provisional: a terrain-aware test planner can complete standard 
 - `dist/game-shell.mjs` / `game-shell.css`: full-screen game layout, menus, management navigation and presentation settings.
 - `dist/campaign-view.mjs`: campaign-to-3D adapter, movement transitions and automatic SVG fallback.
 - `dist/campaign-moments.mjs`: optional event presentation with no simulation or save ownership.
+- `dist/battle-record.mjs`: in-memory record of fights the player can see; never saved.
+- `dist/battle-plan.mjs`: splits a resolved fight into bow, horse and spear rounds that add up to the rules' result.
+- `dist/battle-scene-3d.mjs` / `battle-stage.mjs` / `battle.css`: the battlefield, and the bars, controls and result card around it.
 - `dist/map-view.mjs` and `dist/style.css`: SVG tabletop map and responsive presentation.
 
 ## Verification
@@ -146,7 +151,7 @@ Story moments include succession, birth, revolt, construction completion and cla
 
 ## Autonomous town defence checkpoint
 
-From Household, raise a relative's army and appoint it to defend a town. Choose
+From Family, raise a relative's army and appoint it to defend a town. Choose
 its priority, risk and reserved lifetime spending authority. The commander then
 travels, protects the post, retreats, recovers or fights using local judgement.
 Use **Wait · ruler 1 AP**, a ruler action or End year to advance the shared schedule.

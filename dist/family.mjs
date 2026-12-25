@@ -61,7 +61,19 @@ function clearOffice(s, id) {
 }
 function readyForRule(s, p) {
   return available(p) && p.id !== s.ruler && p.age >= 18 && !away(s, p) && !onExpedition(s, p.id)
-    && !remotePerson(s,p.id) && !(ruthless(s) && Object.hasOwn(s.legacy?.loadouts || {}, p.id));
+    && (s.settings?.autoHeir || !remotePerson(s,p.id)) && !(ruthless(s) && Object.hasOwn(s.legacy?.loadouts || {}, p.id));
+}
+
+/** Campaigns with an automatic heir never lose a dynasty to an unmade choice.
+ * A player's own ready choice always stands; this only fills a gap. */
+export function keepHeir(s) {
+  if (!canPlay(s) || readyForRule(s, person(s, s.heir))) return false;
+  const adults = s.people.filter(p => readyForRule(s, p)).sort((a, b) => b.age - a.age);
+  const next = adults.find(p => p.parent === s.ruler) || adults[0];
+  if (!next || next.id === s.heir) return false;
+  s.heir = next.id;
+  note(s, `${next.name} stands next in line. You can choose another heir in Family.`, 'family');
+  return true;
 }
 
 export function successionReadiness(s) {
@@ -69,7 +81,7 @@ export function successionReadiness(s) {
   const reason = !heir ? 'No successor is named.' : !available(heir) ? `${heir.name} cannot inherit.`
     : heir.age < 18 ? `${heir.name} cannot inherit until age 18.` : away(s, heir) ? `${heir.name} is away and cannot inherit yet.`
     : onExpedition(s, heir.id) ? `${heir.name} must return from the expedition to inherit.`
-    : remotePerson(s,heir.id) ? `${heir.name} is absent. Recall them to the ruler before they can inherit; there is no regency.` : !ready ? `${heir.name} cannot inherit.` : `${heir.name} can carry the banner if the ruler dies.`;
+    : !ready && remotePerson(s,heir.id) ? `${heir.name} is absent. Recall them to the ruler before they can inherit; there is no regency.` : !ready ? `${heir.name} cannot inherit.` : `${heir.name} can carry the banner if the ruler dies.`;
   return {heirId: heir?.id || null, ready, reason, woundRisk: woundDeathRisk(s, ruler(s))};
 }
 
@@ -724,6 +736,7 @@ function resolveDeathInternal(s, id, cause) {
   const description = {battle:'is killed in battle',expedition:'dies in the ruins',wounds:'dies from untreated wounds',illness:'dies after the warned illness',politics:'is killed in the warned political attack',age:`dies at age ${p.age}`}[cause];
   note(s, `${p.name} ${description}. Death is permanent.`, 'death');
   if (id === s.ruler) {
+    if (s.settings?.autoHeir) keepHeir(s);
     if (succeed(s, true)) return true;
     removeDeadCommand(s, p);
     s.campaign.ended = true; s.campaign.defeated = true;

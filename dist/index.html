@@ -1,58 +1,70 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#214b41">
   <meta name="description" content="Lead a household across generations. Explore, build alliances, raise heirs and leave a lasting realm.">
   <title>Banner Season · Dynasties</title>
-  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="game-shell.css">
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="game-shell.css"><link rel="stylesheet" href="battle.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23234c40'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-size='45' fill='%23e6c88e'%3E✣%3C/text%3E%3C/svg%3E">
 </head>
 <body class="campaign-game">
 <div class="game-shell">
   <header class="topbar game-topbar">
-    <button id="open-main-menu" class="shell-menu-button" aria-haspopup="dialog"><span aria-hidden="true">☰</span> Menu</button>
-    <div class="brand"><span class="crest">✣</span><span>Banner Season<small>A REALM ACROSS GENERATIONS</small></span></div>
-    <div class="game-calendar"><span><small>YEAR</small> <strong id="year">01</strong></span><span id="generation">Generation 1</span></div>
-    <div class="game-resources"><span id="gold" class="map-gold"></span><span id="shell-court" hidden></span></div>
+    <button id="open-main-menu" class="shell-menu-button" aria-label="Menu" aria-haspopup="dialog"><span aria-hidden="true">☰</span></button>
+    <div class="brand"><span class="crest">✣</span><span>Banner Season</span></div>
+    <dl class="hud">
+      <div><dt>Year</dt><dd id="year">1</dd></div>
+      <div><dt>Gold</dt><dd id="gold">0</dd></div>
+      <div><dt>Court</dt><dd id="shell-court">0</dd></div>
+      <div class="hud-generation"><dt>Generation</dt><dd id="generation">1</dd></div>
+    </dl>
   </header>
   <main class="campaign-board" aria-label="Campaign map">
     <div id="campaign-scene-host" class="campaign-scene-host" aria-label="Three-dimensional tactical realm"></div>
     <div class="map-viewport"><svg id="map" viewBox="0 0 900 650" role="group" aria-label="Tactical realm map"></svg></div>
-    <div class="board-heading"><div class="eyebrow" id="region-name">THE WILLOW VALLEY</div><div id="objective" class="objective-strip"></div><aside id="board-alerts" class="board-alerts" aria-label="Notices from your realm" hidden></aside></div>
+    <div class="board-heading"><div id="objective" class="goal-chip"></div><aside id="board-alerts" class="board-alerts" aria-label="Notices from your realm" hidden></aside></div>
     <div id="campaign-view-notice" class="view-notice" role="status" hidden></div>
     <div class="board-camera" aria-label="Map camera"><button id="rotate-left" aria-label="Rotate map left">↶</button><button id="rotate-right" aria-label="Rotate map right">↷</button><span></span><button id="focus-army" title="Focus selected hero" aria-label="Focus selected hero">◎</button><button id="zoom-in" aria-label="Zoom map in">+</button><button id="zoom-reset" aria-label="Reset map camera">⌂</button><button id="zoom-out" aria-label="Zoom map out">−</button></div>
-    <div class="board-phase"><i class="dot"></i><span id="phase">Your move</span></div>
-    <div class="board-navigation" aria-label="Campaign management">
-      <button data-shell-panel="household"><span aria-hidden="true">♙</span> Household</button><button data-shell-panel="realm"><span aria-hidden="true">⚑</span> Realm</button><button data-shell-panel="diplomacy"><span aria-hidden="true">↔</span> Diplomacy</button><button data-shell-panel="chronicle"><span aria-hidden="true">≡</span> Chronicle</button><button data-shell-panel="journal"><span aria-hidden="true">◇</span> Journal <b id="journal-count" hidden>0</b></button>
-    </div>
+    <section class="campaign-dock" id="campaign-dock" data-sheet="idle" aria-label="Selected army and orders">
+      <div class="army-switcher" id="army-switcher" aria-label="Select an army"></div>
+      <div class="dock-army">
+        <button id="commander" class="commander-button" aria-label="Inspect army commander"></button>
+        <div class="dock-readiness"><div class="army-stats"><span class="sr-only">Strength</span><strong id="strength"></strong><div class="bar"><span id="strength-bar"></span></div></div><div id="ap" role="img"></div></div>
+        <button id="open-army" aria-controls="army-tools" aria-expanded="false">Orders</button>
+      </div>
+      <div class="army-tools" id="army-tools"></div>
+      <div class="route-card"><div id="route-info"></div><button id="close-sheet" class="shell-close" aria-label="Clear the selected tile">×</button></div>
+      <div class="route-buttons"><button id="confirm-route" class="primary" disabled>Choose a destination</button><button id="cancel-route" hidden>Stop journey</button><div id="context-actions" class="context-actions"></div></div>
+      <p class="dock-status"><span id="phase">Your move</span><span id="status" class="status" role="status" aria-live="polite"></span></p>
+    </section>
   </main>
-  <section class="campaign-dock" aria-label="Selected army and orders">
-    <div class="army-switcher" id="army-switcher" aria-label="Select an army"></div>
-    <div class="dock-main">
-      <button id="commander" class="commander-button" aria-label="Inspect army commander"></button>
-      <div class="dock-readiness"><div class="army-stats"><small>STRENGTH</small><strong id="strength"></strong><div class="bar"><span id="strength-bar"></span></div></div><div class="movement"><small>ACTION POINTS</small><div id="ap"></div></div></div>
-      <div class="route-card"><div id="route-info"><strong>Your next move</strong><p>Choose a tile to plan your route.</p></div><div class="route-buttons"><button id="confirm-route" class="primary" disabled>Choose a destination</button><button id="cancel-route" hidden>Stop journey</button></div></div>
-      <button class="primary" id="end-year">End year →</button>
+  <nav class="game-nav" aria-label="Campaign management">
+    <button data-shell-panel="household"><span aria-hidden="true">♙</span>Family</button>
+    <button data-shell-panel="realm"><span aria-hidden="true">⌂</span>Towns</button>
+    <button id="nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu"><span aria-hidden="true">≡</span>More<b id="journal-count" hidden>0</b></button>
+    <button class="primary" id="end-year">End year</button>
+    <div id="more-menu" class="more-menu" hidden>
+      <button data-shell-panel="journal"><span aria-hidden="true">◇</span>Journal</button>
+      <button data-shell-panel="diplomacy"><span aria-hidden="true">↔</span>Diplomacy</button>
+      <button data-shell-panel="chronicle"><span aria-hidden="true">☰</span>Chronicle</button>
     </div>
-    <div class="dock-tools"><div class="army-tools" id="army-tools"></div><div id="context-actions" class="context-actions"></div></div>
-  </section>
-  <footer class="game-footer"><div id="status" class="status" role="status" aria-live="polite"></div><span id="save-status">Your household awaits</span></footer>
+  </nav>
 </div>
 <dialog id="main-menu" class="shell-dialog main-menu" aria-labelledby="main-menu-title">
   <div class="menu-art"><span class="menu-crest" aria-hidden="true">✣</span><span class="eyebrow">A REALM ACROSS GENERATIONS</span><h1 id="main-menu-title">Banner Season</h1><p>Build a realm.<br> Raise a family. Leave a legacy.</p></div>
   <div class="menu-content"><div class="menu-heading"><span class="eyebrow">YOUR NEXT CHAPTER</span><button id="close-main-menu" class="shell-close" aria-label="Close main menu">×</button></div>
-    <div id="menu-home"><p id="menu-campaign-summary" class="menu-summary">Begin a household and shape its inheritance.</p><div class="menu-actions"><button id="menu-continue" class="primary" disabled>Continue <span>→</span></button><button id="restart">New campaign <span>＋</span></button><button id="legacy-cards">Legacy cards</button><button id="menu-settings">Settings <span>☷</span></button><button id="menu-import">Import campaign <span>↑</span></button><button id="menu-recovery">Saves & recovery <span>↺</span></button><button id="help">How to play <span>?</span></button></div><a class="art-study-link" href="./preview-3d.html">Visit the separate 3D art study →</a></div>
+    <div id="menu-home"><p id="menu-campaign-summary" class="menu-summary">Begin a household and shape its inheritance.</p><div class="menu-actions"><button id="menu-continue" class="primary" disabled>Continue <span>→</span></button><button id="restart">New game <span>▸</span></button><button id="menu-custom">Custom game <span>⚙</span></button><button id="legacy-cards">Legacy cards</button><button id="menu-settings">Settings <span>☷</span></button><button id="menu-import">Import campaign <span>↑</span></button><button id="menu-recovery">Saves & recovery <span>↺</span></button><button id="help">How to play <span>?</span></button></div><p id="save-status" class="fine">Your household awaits</p><a class="art-study-link" href="./preview-3d.html">Visit the separate 3D art study →</a></div>
     <section id="menu-settings-panel" aria-labelledby="settings-title" hidden><button id="settings-back" class="quiet">← Main menu</button><h2 id="settings-title">Make yourself at home.</h2><div class="shell-settings">
       <label for="setting-renderer">Map presentation<select id="setting-renderer"><option value="3d">3D tabletop</option><option value="2d">2D illustrated map</option></select><small>Both views use the same campaign. Drag to pan and pinch to zoom in 3D.</small></label>
-      <label for="setting-moments">Story moments<select id="setting-moments"><option value="important">Important · captures, succession & revolts</option><option value="all">All · family, battles & town milestones</option><option value="off">Off · stay on the map</option></select><small>Scenes can always be skipped. Outcomes stay the same.</small></label>
+      <label for="setting-moments">Story moments<select id="setting-moments"><option value="important">Important · battles, captures, succession & revolts</option><option value="all">All · family & town milestones too</option><option value="off">Off · stay on the map</option></select><small>Scenes can always be skipped. Outcomes stay the same.</small></label>
       <label class="shell-checkbox"><input id="setting-reduced-motion" type="checkbox"><span>Reduce motion<small>Shorter transitions and still camera moments.</small></span></label>
     </div><details class="keyboard-picker"><summary>Inspect a tile with the keyboard</summary><p>Choose map coordinates, then use the action dock to confirm a move.</p><div><label>Column<input id="inspect-x" type="number" min="1" max="11" value="1"></label><label>Row<input id="inspect-y" type="number" min="1" max="11" value="1"></label><button id="inspect-tile">Inspect</button></div><p id="inspect-feedback" role="status"></p></details></section>
   </div>
 </dialog>
 <dialog id="management-dialog" class="shell-dialog management-dialog" aria-labelledby="management-title">
-  <div class="management-heading"><div><span class="eyebrow">THE AFFAIRS OF YOUR HOUSE</span><h2 id="management-title">Household</h2></div><button id="close-management" class="shell-close" aria-label="Return to map">×</button></div>
-  <div class="tabs" role="tablist" aria-label="Realm management"><button id="tab-household" data-tab="household" role="tab" aria-selected="true" aria-controls="panel-household" class="active">Household</button><button id="tab-realm" data-tab="realm" role="tab" aria-selected="false" aria-controls="panel-realm">Realm</button><button id="tab-diplomacy" data-tab="diplomacy" role="tab" aria-selected="false" aria-controls="panel-diplomacy">Diplomacy</button><button id="tab-chronicle" data-tab="chronicle" role="tab" aria-selected="false" aria-controls="panel-chronicle">Chronicle</button><button id="tab-journal" data-tab="journal" role="tab" aria-selected="false" aria-controls="panel-journal">Journal</button></div>
+  <div class="management-heading"><div><span class="eyebrow">THE AFFAIRS OF YOUR HOUSE</span><h2 id="management-title">Family</h2></div><button id="close-management" class="shell-close" aria-label="Return to map">×</button></div>
+  <div class="tabs" role="tablist" aria-label="Realm management"><button id="tab-household" data-tab="household" role="tab" aria-selected="true" aria-controls="panel-household" class="active">Family</button><button id="tab-realm" data-tab="realm" role="tab" aria-selected="false" aria-controls="panel-realm">Towns</button><button id="tab-diplomacy" data-tab="diplomacy" role="tab" aria-selected="false" aria-controls="panel-diplomacy">Diplomacy</button><button id="tab-chronicle" data-tab="chronicle" role="tab" aria-selected="false" aria-controls="panel-chronicle">Chronicle</button><button id="tab-journal" data-tab="journal" role="tab" aria-selected="false" aria-controls="panel-journal">Journal</button></div>
   <div class="management-scroll"><section id="panel-household" class="panel" role="tabpanel" aria-labelledby="tab-household" tabindex="0"></section><section id="panel-realm" class="panel" role="tabpanel" aria-labelledby="tab-realm" tabindex="0" hidden></section><section id="panel-diplomacy" class="panel" role="tabpanel" aria-labelledby="tab-diplomacy" tabindex="0" hidden></section><section id="panel-chronicle" class="panel" role="tabpanel" aria-labelledby="tab-chronicle" tabindex="0" hidden></section><section id="panel-journal" class="panel" role="tabpanel" aria-labelledby="tab-journal" tabindex="0" hidden><div id="event-banner" class="event-banner" hidden></div><section id="story-panel" class="story-panel" aria-labelledby="story-panel-title" tabindex="-1" hidden></section><div id="card-notices" class="legacy-unlock-notice" role="status" aria-live="polite" hidden></div><div id="realm-season-strip" class="realm-season-strip" aria-label="Next year’s outlook"></div><h3>Places within reach</h3><div id="nearby" class="nearby-grid"></div><h3>Opportunities</h3><div id="journal-quests"></div><h3>News of the household</h3><div id="journal-notices"></div></section></div>
 </dialog>
 <dialog id="game-dialog" class="modal" aria-labelledby="dialog-title"><div class="dialog-head"><div><div id="dialog-eyebrow" class="eyebrow"></div><h2 id="dialog-title"></h2></div><button data-close aria-label="Close dialog">×</button></div><p id="dialog-feedback" class="status" role="status" aria-live="polite" hidden></p><div id="dialog-content" class="dialog-content"></div></dialog>

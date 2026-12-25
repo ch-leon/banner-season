@@ -253,7 +253,7 @@ export function createBattleScene(host,plan,{reducedMotion=false,onTick=()=>{},o
     const angle=upright?.2:1.25,pitch=upright?.78:.6;
     const half=THREE.MathUtils.degToRad(camera.fov/2);
     // Far enough that both the length and the width of the field fit.
-    const long=reach*(upright?.86:1),wide=upright?3.05:reach+.5;
+    const long=reach*(upright?.86:1),wide=upright?3.35:reach+.5;
     const distance=Math.max(long/Math.tan(half)*(upright?.92:.62),wide/(Math.tan(half)*aspect));
     camera.aspect=aspect;camera.updateProjectionMatrix();
     camera.position.set(mid-Math.cos(angle)*Math.cos(pitch)*distance,Math.sin(pitch)*distance,Math.sin(angle)*Math.cos(pitch)*distance);

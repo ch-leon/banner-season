@@ -43,3 +43,13 @@
   .battle-result{justify-self:center}
 }
 @media(prefers-reduced-motion:reduce){.battle-number,.battle-result{animation:none}.battle-bar i{transition:none}}
+.matchup{display:grid;gap:4px;margin:8px 0;font-size:14px}
+.matchup-side{display:grid;grid-template-columns:44px repeat(3,1fr);gap:6px;align-items:center}
+.matchup-troop{display:flex;gap:4px;align-items:center;font-variant-numeric:tabular-nums}
+.matchup svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.matchup-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.campaign-dock .matchup .matchup-line{margin:2px 0 0;font:600 14px/1.35 system-ui,-apple-system,sans-serif}
+.matchup-line[data-good=true]{color:#2e7065}
+.matchup-line[data-good=false]{color:#a6513d}
+/* However long the forecast, the attack button stays in reach. */
+.campaign-dock[data-sheet=tile] .route-buttons{position:sticky;bottom:-8px;padding-bottom:8px;margin-bottom:-8px;background:#fbf9f0}

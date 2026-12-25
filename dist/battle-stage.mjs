@@ -1,4 +1,4 @@
-import {TROOPS,TROOP_NAMES,planBattle,describeResult} from './battle-plan.mjs';
+import {TROOPS,TROOP_NAMES,planBattle,describeResult,matchup} from './battle-plan.mjs';
 
 const SPEED_KEY='banner-season-battle-speed-v1';
 export const TROOP_ICONS=Object.freeze({
@@ -6,6 +6,14 @@ export const TROOP_ICONS=Object.freeze({
   bow:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3c13 3 13 15 0 18M7 3v18M3 12h17m-4-4 4 4-4 4"/></svg>',
   horse:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21c0-6 3-7 3-10l-5 2-2-3 7-6 1-2 2 2c5 1 7 6 7 17z"/></svg>'
 });
+
+/** Both sides' troops for the attack sheet, with the advantage that matters most. */
+export function matchupMarkup(yours,theirs){
+  if(!yours||!theirs)return '';
+  const line=(name,troops)=>{const sum=TROOPS.reduce((n,k)=>n+(troops[k]||0),0)||1;return `<span class="matchup-side"><b>${name}</b>${TROOPS.map(k=>`<span class="matchup-troop" title="${TROOP_NAMES[k]}">${TROOP_ICONS[k]}<span class="matchup-name">${TROOP_NAMES[k]} </span>${Math.round((troops[k]||0)/sum*100)}%</span>`).join('')}</span>`;};
+  const best=matchup(yours,theirs);
+  return `<div class="matchup">${line('You',yours)}${line('Them',theirs)}<strong class="matchup-line" data-good="${best?best.good:''}">${best?best.text:'Evenly matched troops'}</strong></div>`;
+}
 
 /** Shows a fight that has already been resolved. Resolves when the player continues. */
 export function createBattleStage({getReducedMotion=()=>false}={}){

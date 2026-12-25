@@ -14,6 +14,16 @@ const armyFor = (s, id = knowledgeView(s).selectedArmy) => s.armies.find(a => a.
 const nearby = (s, poi, army) => poi && army && army.hp > 0 && distance(poi, army) <= 1;
 const eventChoice = (id, label, detail) => ({id, label, detail});
 
+// Prefer the intended distance from home, then open country away from other
+// places. Mixing in the seed breaks ties without spending a gameplay roll. The
+// authored maps keep the sites that existing campaigns and guides know.
+function landmarkSite(s,free,home,d,placed) {
+  if(!s.settings.freshMap)return [...free].sort((a,b)=>Math.abs(distance(home,a)-d)-Math.abs(distance(home,b)-d) || a.y-b.y || a.x-b.x)[0];
+  const tie=t=>Math.imul((t.x+1)*73856093^(t.y+1)*19349663^s.rng,2654435761)>>>0;
+  const score=t=>Math.min(3,...placed.map(p=>distance(p,t)))-2*Math.abs(distance(home,t)-d);
+  return [...free].sort((a,b)=>score(b)-score(a)||tie(a)-tie(b))[0];
+}
+
 export function initCampaign(s) {
   s.rivals = [
     {id:'cedar',name:'House Cedar',ruler:{name:'Lord Toma',age:48,trait:'Ambitious'},heir:{name:'Kaede',age:21},relation:-30,truceUntil:0,goal:'Expand across the river',tradeUntil:0,allianceUntil:0},
@@ -32,10 +42,12 @@ export function initCampaign(s) {
   const specs = [
     ['shrine','The Quiet Shrine',3],['watchtower','Old Signal Tower',5],['ruin','The Sunken Archive',6],['caravan','The Lost Caravan',4],['ruin','The Elder Vault',8]
   ];
+  const placed=[...s.cities];
   s.pois = specs.map(([type,name,d],i)=>{
     d=Math.round(d*((s.mapSize||11)-1)/10);
-    free.sort((a,b)=>Math.abs(distance(home,a)-d)-Math.abs(distance(home,b)-d) || a.y-b.y || a.x-b.x);
-    const chosen = free.shift() || home;
+    const chosen = landmarkSite(s,free,home,d,placed) || home;
+    if(free.includes(chosen))free.splice(free.indexOf(chosen),1);
+    placed.push(chosen);
     return {id:`poi-${i}`,type,name,x:chosen.x,y:chosen.y,done:false};
   });
   s.quests = [

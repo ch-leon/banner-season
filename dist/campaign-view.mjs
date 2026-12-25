@@ -26,7 +26,9 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
       scene=createScene(host,{onTileSelect,reducedMotion:preferences.reducedMotion,onError:fail});
       if(current){
         scene.setState(current,{selected:options.selectedTile,preview:options.preview,route:options.preview?.path||[],reachable:options.reachable||[]});
-        if(current.mapSize>11){const army=current.armies.find(a=>a.id===current.selectedArmy);if(army)scene.focus(army.x,army.y);}
+        // A phone opens close to the banner; pinch out to see the whole realm.
+        const narrow=host.clientWidth<700;if(narrow)scene.setView({zoom:1.6});
+        if(narrow||current.mapSize>11){const army=current.armies.find(a=>a.id===current.selectedArmy);if(army)scene.focus(army.x,army.y);}
       }
       loading=false;fallback=false;if(notice)notice.hidden=true;show('3d');
     }catch{if(own===request)fail();}
@@ -64,8 +66,9 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
   function reset(){request++;loading=false;fallback=false;scene?.dispose();scene=null;current=null;pending=null;svgZoom=1;svgCenter={x:450,y:325};if(notice)notice.hidden=true;}
   function zoom(delta){if(scene)scene.zoom(delta);else{svgZoom=Math.max(1,Math.min(2,svgZoom+delta));applySVGZoom();}}
   function resetView(){svgZoom=1;svgCenter={x:450,y:325};if(scene)scene.resetView();else applySVGZoom();}
-  function focus(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return;if(scene)scene.focus(x,y);else if(current){svgCenter=projectMapPoint(current,x,y);applySVGZoom();}}
+  // lift raises the focused place above anything resting on the lower map.
+  function focus(x,y,lift=0){if(!Number.isFinite(x)||!Number.isFinite(y))return;if(scene)scene.focus(x,y,lift);else if(current){svgCenter=projectMapPoint(current,x,y);applySVGZoom();}}
   function dispose(){if(disposed)return;disposed=true;request++;scene?.dispose();scene=null;pending=null;}
-  return {update,transition,setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus,dispose,
+  return {update,transition,setPaused:value=>scene?.setPaused(value),setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus,dispose,
     getDiagnostics:()=>({renderer:scene?'3d':'2d',loading,fallback,transitioning,scene:scene?.getDiagnostics()||null})};
 }

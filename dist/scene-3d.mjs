@@ -348,7 +348,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       node.className=`realm-map-label realm-map-label-${kind}`;node.dataset.locationId=item.id;node.dataset.locationKind=kind;
       node.style.cssText=`position:absolute;transform:translate(-50%,-50%);pointer-events:none;box-sizing:border-box;max-width:155px;border:1px solid ${settlementColor(owner||'neutral')}99;border-radius:5px;background:#fbf8ede8;color:#294d40;padding:4px 7px;box-shadow:0 2px 5px #334b3320;text-align:center;font:11px/1.2 Arial,sans-serif;white-space:nowrap;`;
       name.style.cssText='display:block;overflow:hidden;text-overflow:ellipsis;';
-      detail.style.cssText=`display:block;font:8px/1.2 Arial,sans-serif;margin-top:3px;color:${settlementColor(owner||'neutral')};`;
+      detail.style.cssText=`display:block;font:12px/1.2 Arial,sans-serif;margin-top:3px;color:${settlementColor(owner||'neutral')};`;
       node.append(name,detail);labelLayer.append(node);
       const symbol=kind==='city'?'':({ruin:'◇',shrine:'✣',watchtower:'△',caravan:'▣'}[item.type]||'◇');
       labelRecords.push({node,name,detail,id:item.id,kind,x:item.x,y:item.y,text:item.name,symbol,owner,caption:kind==='city'?settlementOwnerLabel(s,owner)+(s.knowledge?.observed?.[`cities:${item.id}`]?` · Year ${s.knowledge.observed[`cities:${item.id}`].year}`:''):item.done?'Visited':item.type,done:Boolean(item.done)});
@@ -363,10 +363,10 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
       const text=city?record.text:detailed?`${record.symbol} ${record.text}${record.done?' ✓':''}`:`${record.symbol}${record.done?' ✓':''}`;
       if(record.name.textContent!==text)record.name.textContent=text;
       record.detail.textContent=record.caption;record.detail.hidden=!detailed;
-      record.node.style.opacity=record.done?'.72':'1';record.node.style.fontSize=city?'11px':detailed?'10px':'14px';
+      record.node.style.opacity=record.done?'.72':'1';record.node.style.fontSize=city?'13px':detailed?'12px':'15px';
       const p=world(record.x,record.y),projected=new THREE.Vector3(p.x,floorY(record.x,record.y)+.1,p.z+.42).project(camera);
       const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height+15;
-      const boxWidth=Math.min(width<600?132:155,Math.max(city?72:26,record.name.textContent.length*(city?6.6:6)+20)),boxHeight=detailed?34:24;
+      const boxWidth=Math.min(width<600?150:170,Math.max(city?78:28,Math.max(record.name.textContent.length*(city?7.4:6.8),detailed?record.caption.length*6.4:0)+20)),boxHeight=detailed?40:26;
       const box={left:x-boxWidth/2,right:x+boxWidth/2,top:y-boxHeight/2,bottom:y+boxHeight/2};
       const offscreen=projected.z<-1||projected.z>1||box.left<3||box.right>width-3||box.top<3||box.bottom>height-3;
       const overlaps=occupied.some(b=>box.left<b.right+4&&box.right>b.left-4&&box.top<b.bottom+3&&box.bottom>b.top-3);
@@ -488,12 +488,15 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   }
   function frame(now) {
     frameHandle=0;
-    if(disposed||failed||document.hidden)return;
+    if(disposed||failed||paused||document.hidden)return;
     if(now-lastFrame>=1000/30){lastFrame=now;renderNow(now);}
     schedule();
   }
+  let paused=false;
+  /** Rest the map while something covers it. */
+  function setPaused(value) {paused=Boolean(value);if(paused)stopFrame();else schedule();}
   function schedule() {
-    if(!frameHandle&&!disposed&&!failed&&!document.hidden&&(!reducedMotion||movements.size||intro))frameHandle=requestAnimationFrame(frame);
+    if(!frameHandle&&!paused&&!disposed&&!failed&&!document.hidden&&(!reducedMotion||movements.size||intro))frameHandle=requestAnimationFrame(frame);
   }
   function stopFrame() {if(frameHandle){cancelAnimationFrame(frameHandle);frameHandle=0;}}
   function fail(error) {
@@ -606,7 +609,7 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   function rotate(delta) {if(Number.isFinite(delta))setView({rotation:rotation+delta});}
   function zoom(delta) {if(Number.isFinite(delta))setView({zoom:zoomLevel+delta});}
   function resetView() {focusTarget.set(0,0,0);setView({zoom:1,rotation:DEFAULT_ROTATION});}
-  function focus(x,y) {if(disposed||failed||!Number.isFinite(x)||!Number.isFinite(y))return;intro=null;const p=world(x,y);focusTarget.set(p.x,0,p.z);updateCamera();renderNow();}
+  function focus(x,y,lift=0) {if(disposed||failed||!Number.isFinite(x)||!Number.isFinite(y))return;intro=null;const p=world(x,y);focusTarget.set(p.x,0,p.z);updateCamera();if(lift){const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;panBetween({x:cx,y:cy},{x:cx,y:cy-lift});updateCamera();}renderNow();}
   function getDiagnostics() {
     return {ready:!disposed&&!failed,disposed,failed,frames,fogEnabled,visibleTiles:knownTiles.size,unknownTiles:unknownTiles.size,visibleTileKeys:[...knownTiles],unknownTileKeys:[...unknownTiles],visibleArmyIds:[...entities].filter(([,r])=>r.friendly).map(([id])=>id),visibleEnemyIds:[...entities].filter(([,r])=>!r.friendly).map(([id])=>id),visibleCityIds:[...towns.keys()],visiblePoiIds:[...landmarks.keys()],visitedPoiIds:[...landmarks].filter(([,r])=>r.done).map(([id])=>id),visiblePoiTypes:Object.fromEntries([...landmarks].map(([id,r])=>[id,r.type])),visibleLabelIds:[...visibleLabelIds],labelDetail,labelDetails:labelRecords.filter(r=>visibleLabelIds.includes(r.id)).map(r=>({id:r.id,kind:r.kind,text:r.name.textContent,detail:labelDetail,owner:r.owner,visited:r.done})),influenceTileKeys:[...influenceTiles],borderSegmentCount,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,entities:entities.size,activeMoves:movements.size,tiles:hitTiles.length,cameraZoom:zoomLevel,rotation,focusTarget:{x:focusTarget.x,y:focusTarget.y,z:focusTarget.z},activePointers:pointers.size,gesture:pointers.size>1?'pinch':pointers.size?[...pointers.values()][0].dragged?'pan':'tap':'idle',width,height,entityPositions:Object.fromEntries([...entities].map(([id,r])=>[id,{x:r.model.position.x,y:r.model.position.y,z:r.model.position.z}]))};
   }
@@ -622,5 +625,5 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerCancel);canvas.addEventListener('lostpointercapture',pointerCancel);window.addEventListener('blur',clearPointers);canvas.addEventListener('pointerleave',pointerLeave);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',keyboard);
   document.addEventListener('visibilitychange',onVisibility);
   resize();schedule();
-  return {setState,animateMove,setView,rotate,zoom,resetView,focus,dispose,getDiagnostics};
+  return {setState,setPaused,animateMove,setView,rotate,zoom,resetView,focus,dispose,getDiagnostics};
 }

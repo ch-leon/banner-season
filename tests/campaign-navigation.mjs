@@ -22,7 +22,13 @@ export async function mainMenu(page){
   if(await open(page,'#main-menu')){if(await page.locator('#menu-settings-panel').isVisible())await page.locator('#settings-back').click();return;}
   await page.locator('#open-main-menu').click();
 }
-export async function newCampaign(page){await mainMenu(page);await page.locator('#restart').click()}
+// Mechanics suites use the authored map and rules without the opening aids. The
+// one-tap game has its own suite in opening-browser.mjs.
+export async function newCampaign(page){
+  await mainMenu(page);await page.locator('#menu-custom').click();await page.locator('#setup-map').selectOption('classic');
+  await page.locator('#game-dialog details').evaluate(e=>{e.open=true});await page.locator('#setup-auto-heir').uncheck();await page.locator('#setup-grace').uncheck();
+  await page.locator('#game-dialog details').evaluate(e=>{e.open=false});
+}
 export async function collection(page){await mainMenu(page);await page.locator('#legacy-cards').click()}
 export async function help(page){await mainMenu(page);await page.locator('#help').click()}
 export async function openPanel(page,name){
@@ -30,7 +36,11 @@ export async function openPanel(page,name){
   if(name==='chronicle'&&await open(page,'#main-menu')&&await page.locator('#menu-continue').isDisabled()){await page.locator('#menu-recovery').click();return;}
   if(await open(page,'#game-dialog'))await page.locator('[data-close]').click();
   if(await open(page,'#management-dialog'))await page.locator(`[data-tab="${name}"]`).click();
-  else await page.locator(`[data-shell-panel="${name}"]`).click();
+  else{
+    const entry=page.locator(`[data-shell-panel="${name}"]`);
+    if(!await entry.isVisible())await page.locator('#nav-more').click();
+    await entry.click();
+  }
 }
 const panelActions={
   household:['personDialog','chooseHeir','honor','succeed','birth','treeDialog','recruitDialog','recoverDialog'],
@@ -39,9 +49,16 @@ const panelActions={
   chronicle:['exportSave','legacyImport','exportBackup','downloadChronicle','yearDialog','summaryDialog'],
   journal:['visit','planExpedition','resolveStory']
 };
+const armyActions=['armyDialog','scout','restArmy','reinforce','waitSchedule','appointmentDialog'];
+export async function armyOrders(page){
+  await closeCampaignDialogs(page);
+  if(await page.locator('#campaign-dock').getAttribute('data-sheet')==='tile')await page.locator('#close-sheet').click();
+  if(await page.locator('#campaign-dock').getAttribute('data-sheet')!=='army')await page.locator('#open-army').click();
+}
 export async function revealAction(page,name,selector){
   await resumeCampaign(page);
   if(await page.locator(selector).filter({visible:true}).count())return;
+  if(armyActions.includes(name)){await armyOrders(page);return;}
   if(name==='cardsDialog'){await collection(page);return;}
   const panel=Object.entries(panelActions).find(([,actions])=>actions.includes(name))?.[0];
   if(panel)await openPanel(page,panel);
