@@ -172,6 +172,26 @@ test('taking towns back ends the warning',()=>{
   town(s,'rivergate').owner='you';quiet(s);passYear(s);assert.equal(s.campaign.race,undefined);
 });
 
+test('holding four towns alarms the houses until you fall back',()=>{
+  const s=quiet(core({graceYears:0}));for(const id of ['mossfield','rivergate','fernhollow'])town(s,id).owner='you';
+  assert.equal(E.isAlarmed(s),false);passYear(s);assert.equal(E.isAlarmed(s),true);
+  assert.ok(s.notices.some(n=>/houses are alarmed/.test(n.title)));assert.equal(E.isAlarmed(E.migrate(s)),true);
+  town(s,'rivergate').owner='neutral';quiet(s);passYear(s);assert.equal(E.isAlarmed(s),false);
+});
+
+test('an alarmed house marches even under a ruler who keeps to home, unless there is a truce',()=>{
+  const s=core({graceYears:0}),reed=s.enemies.find(e=>e.faction==='reed'),homes=s.cities.filter(c=>c.owner==='reed');
+  place(reed,homes[0]);const next=peace=>E.houseTarget(s,reed,{peace,trait:'Thoughtful',homes,nearest:null});
+  assert.equal(next(false),null);s.campaign.alarmYear=1;
+  assert.notEqual(next(false),null);assert.equal(next(true),null);
+});
+
+test('a house looks elsewhere when another banner already stands on the town it wants',()=>{
+  const s=core({graceYears:0}),[reed,other]=['reed','cedar'].map(id=>s.enemies.find(e=>e.faction===id)),homes=s.cities.filter(c=>c.owner==='reed');
+  place(reed,homes[0]);s.campaign.alarmYear=1;const next=()=>E.houseTarget(s,reed,{peace:false,trait:'Thoughtful',homes,nearest:null});
+  const wanted=next();place(other,wanted);assert.notEqual(next()?.id,wanted.id);assert.ok(next());
+});
+
 test('holding six towns unites the valley',()=>{
   const s=quiet(core());for(const id of ['mossfield','rivergate','fernhollow','stonewick'])town(s,id).owner='you';
   passYear(s);assert.equal(s.campaign.won,false);town(s,'pinewatch').owner='you';
@@ -193,7 +213,7 @@ test('each treaty with a house costs more than the last',()=>{
 });
 
 test('damaged race records are rejected',()=>{
-  for(const damage of [s=>{s.campaign.race={houseId:'nobody',warnedYear:1};},s=>{s.campaign.race={houseId:'cedar',warnedYear:99};},s=>{s.rivals[0].treaties=-1;},s=>{s.enemies[0].siegedYear='x';}]){
+  for(const damage of [s=>{s.campaign.race={houseId:'nobody',warnedYear:1};},s=>{s.campaign.race={houseId:'cedar',warnedYear:99};},s=>{s.rivals[0].treaties=-1;},s=>{s.enemies[0].siegedYear='x';},s=>{s.campaign.alarmYear=99;}]){
     const s=core();damage(s);assert.throws(()=>E.migrate(s),/valley race is invalid/);
   }
 });

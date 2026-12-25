@@ -161,16 +161,19 @@ export const PLAYERS={
   },
   /** Attacks the nearest thing every year and never stops to recover. */
   rush(s){answer(s);campaign(s,{safe:false});},
-  /** Expands with care, builds, recovers and hands the banner on. */
+  /** Expands with care, builds, recovers, hands the banner on, and buys peace
+   * with House Reed once the houses are alarmed. */
   builder(s,side){
     answer(s);family(s,60);
     if(s.year>=2)raise(s,Math.min(3,1+Math.ceil(mine(s).length/2)));
+    if(E.isAlarmed(s)&&s.gold>=80&&!peaceful(s,'reed'))E.diplomacy(s,'reed','truce');
     campaign(s,{safe:true});build(s,45,side);
   },
   /** Plays like the builder, with a dungeon when it can get there and
    * go down in one year, and nearby missions with the actions left. */
   adventurer(s,side){
     answer(s);family(s,60);
+    if(E.isAlarmed(s)&&s.gold>=80&&!peaceful(s,'reed'))E.diplomacy(s,'reed','truce');
     if(s.year>=2)raise(s,Math.min(3,1+Math.ceil(mine(s).length/2)));
     delve(s);if(!over(s))campaign(s,{safe:true});if(!over(s))errands(s);if(!over(s))build(s,45,side);
   }
