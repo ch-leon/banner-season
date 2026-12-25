@@ -68,7 +68,9 @@ export function fireworks(){
 /** A line across the upper screen that leaves on its own. */
 export function ribbon(text,{tone='jade'}={}){
   hush();raise();const el=document.createElement('p');el.className='celebration-ribbon';el.dataset.tone=tone;el.textContent=text;layer.append(el);
-  ribbons=1;hold=setTimeout(hush,2000);
+  ribbons=1;
+  // Count from the first frame that shows it, so a busy phone cannot miss it.
+  requestAnimationFrame(()=>{if(el.isConnected)hold=setTimeout(hush,2000);});
 }
 /** Clear the ribbon early, when a scene is about to say the same thing. */
 export function hush(){clearTimeout(hold);layer?.querySelectorAll('.celebration-ribbon').forEach(el=>el.remove());ribbons=0;rest();}

@@ -92,6 +92,14 @@ await test('reduce motion keeps the words and drops the movement',calm,async()=>
   await calm.locator('#confirm-route').tap();const d=await shown(calm);assert.equal(d.celebration.ribbon,`${town.name} is yours!`);assert.equal(d.celebration.bits,0);assert.equal(d.view.scene.life,null);assert.equal(d.view.scene.bounces,0);
 });
 
+await test('a busy phone still gets to see the ribbon',calm,async()=>{
+  await quiet(calm);
+  const seen=await calm.evaluate(async()=>{const C=await import('./celebrate.mjs');C.ribbon('Hello');const until=performance.now()+2300;while(performance.now()<until);
+    // The timers that fell due while busy run before the page paints again.
+    await new Promise(done=>setTimeout(done));await new Promise(requestAnimationFrame);return C.celebrationDiagnostics().ribbon;});
+  assert.equal(seen,'Hello');await quiet(calm);
+});
+
 await browser.close();
 if(errors.length){console.error(errors);failures.push('page errors');}
 if(failures.length){console.error(`${failures.length} failed`);process.exit(1);}
