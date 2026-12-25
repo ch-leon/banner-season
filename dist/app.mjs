@@ -6,6 +6,7 @@ import {createCampaignMoments} from './campaign-moments.mjs';
 import {createBattleStage,matchupMarkup} from './battle-stage.mjs';
 import {recordNotices,noticesView,markNoticeRead} from './notices.mjs';
 import {currentGoal} from './guide.mjs';
+import {createTownScreen} from './town-screen.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'banner-season-dynasties-v2';
@@ -35,10 +36,9 @@ const GARRISON=Object.freeze({spear:34,bow:33,horse:33});
 let lastBattleStamp = '';
 let battleUntil = 0;
 let saveBlocked = false;
-let shell=null, view=null, moments=null, battles=null;
+let shell=null, view=null, moments=null, battles=null, townScreen=null;
 let dialogReturnTarget=null;
 const hasCampaign=()=>!firstVisit&&!saveBlocked;
-const expandedTownProjects = new Set(['willow-home']);
 
 function validateSave(value) {
   if (!value || typeof value !== 'object' || value.version !== 2) throw new Error('Choose a Banner Season Dynasties save.');
@@ -397,7 +397,7 @@ function renderRoute(preview) {
   } else if (preview) {
     $('route-info').innerHTML = `<strong>${esc(preview.title)}</strong><p>${esc(preview.detail)}</p>${preview.kind==='attack'?matchupMarkup(currentArmy()?.troops,s.enemies.find(e=>e.x===selectedTile.x&&e.y===selectedTile.y)?.troops||(city?GARRISON:null)):''}${preview.dealt !== undefined && preview.kind!=='attack' ? `<span class="chip">Deal ${Math.round(preview.dealt)} · Receive ${Math.round(preview.received || 0)}</span>` : ''}<small>${preview.cost} / ${currentArmy()?.ap||0} AP available${preview.path?.length > 1 ? ` · ${preview.path.length} steps · rivals respond each step` : ''}</small>`;
   } else if (known && city?.owner === 'you') {
-    $('route-info').innerHTML = `<strong>${esc(city.name)}</strong><p>Your town. Open it to build, set its purpose or raise an army.</p>`;
+    $('route-info').innerHTML = `<strong>${esc(city.name)}</strong><p>Your town. Enter it to place buildings and watch it grow.</p>`;
   } else if (selectedTile) {
     const revealed = s.explored.includes(`${selectedTile.x},${selectedTile.y}`) || !s.settings.fog;
     $('route-info').innerHTML = `<strong>${revealed ? esc(city?.name || poi?.name || titleCase(tile?.terrain || 'Tile')) : 'Unexplored country'}</strong><p>${isEnded() ? 'Continue the campaign or start a new household.' : revealed && (currentArmy()?.ap||0) < 2 ? 'No available route. This banner needs more action points; they return next year.' : revealed ? 'No available route with this army. Try a closer tile, a different army or a new year.' : 'Move to the edge of known territory or scout to discover this land.'}</p>`;
@@ -410,7 +410,7 @@ function renderRoute(preview) {
   $('confirm-route').hidden = busy || (!preview && known && city?.owner === 'you');
   $('cancel-route').hidden = !busy;
   const actions=[];
-  if(known&&city)actions.push(button((city.owner==='you'?'Open ':'Inspect ')+city.name,'cityDialog',city.id,{disabled:busy,primary:!preview&&city.owner==='you'}));
+  if(known&&city)actions.push(city.owner==='you'?button(`Enter ${city.name}`,'openTown',city.id,{disabled:busy||isEnded(),primary:!preview}):button(`Inspect ${city.name}`,'cityDialog',city.id,{disabled:busy}));
   if(known&&poi&&!poi.done){
     const near=currentArmy()&&E.distance(poi,currentArmy())<=1;
     actions.push(button(poi.type==='ruin'?'Plan expedition':'Visit '+poi.name,poi.type==='ruin'?'planExpedition':'visit',poi.id,{disabled:busy||Boolean(appointed)||!near||currentArmy()?.ap<2||Boolean(s.expedition),reason:appointed?'Appointed commanders choose their own immediate actions.':near?'Requires 2 action points.':'Move an army beside this landmark.'}));
@@ -727,23 +727,11 @@ function realmOutlookMarkup() {
   }).join('')}</div></section>`;
 }
 
-function townProjectMarkup(city, showChoices = true) {
-  const development = s.realm.towns[city.id];
-  if (!development) return '';
-  const occupied = city.owner !== 'you';
-  const built = development.built.map(id => E.BUILDINGS.find(building => building.id === id)).filter(Boolean);
-  const project = development.project;
-  const building = project && E.BUILDINGS.find(item => item.id === project.id);
-  const used = built.length + (project ? 1 : 0);
-  const slots = [...built.map(item=>`<span class="town-building" title="${esc(item.description)}">${esc(item.icon)} ${esc(item.name)}</span>`), ...(building ? [`<span class="town-building is-building">${esc(building.icon)} ${esc(building.name)} · building</span>`] : []), ...Array.from({length:Math.max(0,2-used)},()=>'<span class="town-building is-empty">Open project slot</span>')].join('');
-  const progress = building ? `<div class="town-project-progress ${occupied?'is-paused':''}" data-project-status="${esc(city.id)}"><div class="card-heading"><strong>${esc(building.name)}</strong><span class="chip">${occupied?'Paused':`${project.remaining} year${project.remaining===1?'':'s'} to go`}</span></div><div class="bar"><span style="width:${Math.max(0,Math.min(100,(building.years-project.remaining)/building.years*100))}%"></span></div><p>${occupied ? 'Construction pauses under another banner. Remaining work resumes after you recapture this town.' : `Ready on entering year ${s.year + project.remaining}, if the town stays yours.`}</p><small>Started in year ${project.started}. Projects and completed buildings pass to your successor.</small></div>` : '';
-  const choices = showChoices && !occupied ? `<details class="town-project-plans" data-town-build="${esc(city.id)}" ${expandedTownProjects.has(city.id)?'open':''}><summary>${used>=2?'Town project slots are full':project?'Review town projects':'Plan a town project'} <span>${used} / 2 slots</span></summary><div class="town-project-options">${E.BUILDINGS.map(item=>{
-    const info=E.projectInfo(s,city.id,item.id);
-    const complete=development.built.includes(item.id);
-    const underway=project?.id===item.id;
-    return `<article class="town-project-option" data-building-id="${esc(item.id)}"><div class="card-heading"><h4><span aria-hidden="true">${esc(item.icon)}</span> ${esc(item.name)}</h4>${complete?'<span class="chip">Built</span>':underway?'<span class="chip">Underway</span>':''}</div><p>${esc(item.description)}</p><small class="project-cost">${info.cost} gold · 1 court · ${info.years} year transitions</small><small class="project-requirement">${complete ? 'Complete. Benefits apply while this town is yours.' : underway ? 'Work advances when you end a year with this town under your banner.' : info.allowed ? `Start now: ready entering year ${s.year+info.years}.` : esc(info.reason)}</small>${button(complete?'Built':underway?'Underway':`Build · ${info.cost} ◈`, 'buildProject', city.id, {arg:item.id,disabled:busy||!info.allowed,reason:info.reason})}</article>`;
-  }).join('')}</div><p class="fine">Buildings take two year transitions to finish. A granary started now cannot protect next year’s forecast. Each town keeps at most two completed or in-progress projects.</p></details>` : '';
-  return `<section class="town-development" aria-label="${esc(city.name)} projects"><div class="section-label">TOWN PROJECTS <span>${used} / 2 SLOTS</span></div><div class="town-building-slots">${slots}</div>${occupied&&built.length?'<p class="fine">These buildings remain in the town. Their benefits return when you reclaim it.</p>':''}${progress}${choices}</section>`;
+function townProjectMarkup(city) {
+  const town=E.townView(s,city.id);if(!town)return '';
+  const own=city.owner==='you',count=town.buildings.length,project=town.project&&E.BUILDINGS.find(b=>b.id===town.project.id);
+  const kinds=E.BUILDINGS.map(b=>({...b,count:town.buildings.filter(x=>x.kind===b.id).length})).filter(b=>b.count);
+  return `<section class="town-development" aria-label="${esc(city.name)} buildings"><p>Level ${town.level} · ${count?`${kinds.map(b=>`${b.count>1?b.count+' × ':''}${esc(b.name)}`).join(', ')}. ${own?'They earn':'Under your banner they would earn'} ${town.effects.gold} gold a year.`:'nothing built yet.'}</p>${project?`<p data-project-status="${esc(city.id)}">${esc(project.name)} under way, ${town.project.remaining} year${town.project.remaining===1?'':'s'} to go.</p>`:''}${own?button(`Enter ${city.name}`,'openTown',city.id,{primary:true,disabled:busy||isEnded()}):''}</section>`;
 }
 
 function renderStoryPanel() {
@@ -1116,7 +1104,7 @@ async function handleAction(action, id, rawArg) {
     case 'recovery': shell.openPanel('chronicle');return;
     case 'openRealm': closeDialog({restore:false});shell.openPanel('realm');return;
     case 'focusStory': closeDialog({restore:false});shell.openPanel('journal');$('story-panel').scrollIntoView({block:'nearest'});$('story-panel').focus({preventScroll:true});return;
-    case 'buildProject': {const info=E.projectInfo(E.knowledgeView(s),id,arg);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.buildProject(s,id,arg));return;}
+    case 'openTown': closeDialog({restore:false});shell.closeAll();townScreen.open(id,{suggest:arg||null});return;
     case 'enactEdict': {const info=E.edictInfo(s,id);if(!info.allowed){feedback(info.reason);return;}await mutate(()=>E.enactEdict(s,id));return;}
     case 'resolveStory': await mutate(()=>E.resolveStory(s,id));return;
     case 'cardsDialog': cardsDialog(); return;
@@ -1272,7 +1260,6 @@ $('focus-army').onclick=()=>{if(busy||!hasCampaign())return;const army=E.activeA
 $('rotate-left').onclick=()=>view?.rotate(-Math.PI/6);$('rotate-right').onclick=()=>view?.rotate(Math.PI/6);
 $('game-dialog').addEventListener('close',restoreDialogOrigin);
 $('game-dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
-document.addEventListener('toggle',event=>{const details=event.target;if(details.matches?.('[data-town-build]')){if(details.open)expandedTownProjects.add(details.dataset.townBuild);else expandedTownProjects.delete(details.dataset.townBuild);}},true);
 document.addEventListener('click',event=>{
   const closer=event.target.closest('[data-close]');if(closer){if(!busy)closeDialog();return;}
   const filter=event.target.closest('[data-card-filter]');if(filter){cardFilter=filter.dataset.cardFilter;cardsDialog();return;}
@@ -1301,8 +1288,14 @@ shell=createGameShell({
   onInspectTile:(x,y)=>{shell.closeAll();selectMapTile(x,y);}
 });
 view=createCampaignView({host:$('campaign-scene-host'),svg:$('map'),notice:$('campaign-view-notice'),onTileSelect:selectMapTile,settings:shell.getSettings()});
+townScreen=createTownScreen({
+  getTown:id=>E.townView(E.knowledgeView(s),id),getGold:()=>Math.floor(E.knowledgeView(s).gold),getSettings:()=>shell.getSettings(),
+  placement:(id,kind,tile)=>E.placementInfo(E.knowledgeView(s),id,kind,tile),removal:(id,tile)=>E.removalInfo(E.knowledgeView(s),id,tile),
+  place:(id,kind,tile)=>mutate(()=>E.placeBuilding(s,id,kind,tile)),remove:(id,tile)=>mutate(()=>E.removeBuilding(s,id,tile)),
+  openAffairs:id=>cityDialog(id)
+});
 moments=createCampaignMoments({getPreference:()=>shell.getSettings().moments,getReducedMotion:()=>shell.getSettings().reducedMotion});
 battles=createBattleStage({getReducedMotion:()=>shell.getSettings().reducedMotion});
-window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics()})});
+window.__bannerCampaign=Object.freeze({getState:()=>structuredClone(s),getKnowledge:()=>structuredClone(E.knowledgeView(s)),getDiagnostics:()=>({busy,hasCampaign:hasCampaign(),view:view.getDiagnostics(),moments:moments.getDiagnostics(),battle:battles.getDiagnostics(),town:townScreen.getDiagnostics()})});
 window.addEventListener('pagehide',()=>{battles?.dispose();moments?.dispose();view?.dispose();shell?.dispose();});
 syncCards(false);render();shell.openMainMenu();

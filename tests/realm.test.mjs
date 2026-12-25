@@ -13,45 +13,35 @@ const resources=s=>({gold:s.gold,court:s.court,year:s.year,ap:s.armies.map(a=>a.
 function fresh(){const s=E.fresh({fog:false,difficulty:'gentle'});s.enemies=[];for(const r of s.rivals)r.truceUntil=1000;return s;}
 function settle(s){if(s.event){const choices=[...s.event.choices];assert.ok(choices.some(c=>E.resolveEvent(s,c.id)),'No affordable household event');}}
 function next(s){settle(s);if(s.campaign.ended&&s.campaign.won)E.continueCampaign(s);assert.equal(E.endYear(s),true,s.last);}
-function complete(s,id){s.gold=500;s.court=10;assert.equal(E.buildProject(s,home(s).id,id),true);next(s);next(s);assert.ok(town(s).built.includes(id));}
-function withBuildings(s,ids){town(s).built=[...ids];town(s).project=null;return s;}
+function complete(s,id){s.gold=500;assert.equal(E.buildProject(s,home(s).id,id),true);assert.ok(town(s).built.includes(id));}
+function withBuildings(s,ids){s.realm.towns[home(s).id]={built:[...ids],project:null};return s;}
 function storyChoice(s){const view=E.storyView(s);assert.ok(view?.ready,'Expected a ready story');return view.choices.find(c=>c.allowed&&(!c.cost||c.cost===0))||view.choices.find(c=>c.allowed);}
 
 test('realm and story facade exports match the playable contract',()=>{
-  for(const name of ['ensureRealm','normalizeRealm','buildProject','projectInfo','enactEdict','edictInfo','realmOutlook','realmTownEffects','applyRealmYear','ensureStories','normalizeStories','yearStories','storyView','resolveStory'])assert.equal(typeof E[name],'function',`${name} missing`);
-  assert.deepEqual(new Set(E.BUILDINGS.map(b=>b.id)),new Set(['market','granary','infirmary','watchpost']));
+  for(const name of ['ensureRealm','normalizeRealm','placeBuilding','removeBuilding','townView','townLevel','buildProject','projectInfo','enactEdict','edictInfo','realmOutlook','realmTownEffects','applyRealmYear','ensureStories','normalizeStories','yearStories','storyView','resolveStory'])assert.equal(typeof E[name],'function',`${name} missing`);
+  assert.deepEqual(new Set(E.BUILDINGS.map(b=>b.id)),new Set(['house','field','garden','market','workshop','granary','infirmary','watchpost']));
   assert.deepEqual(new Set(E.EDICTS.map(e=>e.id)),new Set(['prosperity','defence','care']));
   assert.deepEqual(new Set(E.CONDITIONS.map(c=>c.id)),new Set(['fair','harvest','drought','winter']));
-  for(const b of E.BUILDINGS){assert.equal(b.years,2);assert.ok(b.cost>=20&&b.cost<=35);assert.ok(b.description.length>10);}
+  for(const b of E.BUILDINGS){assert.ok(b.cost>=10&&b.cost<=35);assert.ok(b.description.length>10);}
 });
 
 test('project guards reject invalid, unaffordable and non-owned construction without mutation',()=>{
   const s=fresh();const own=home(s),foreign=s.cities.find(c=>c.owner!=='you');
   for(const[city,id]of [['missing','market'],[own.id,'unknown'],[foreign.id,'market']]){const before=clone(s);assert.equal(E.buildProject(s,city,id),false);assert.deepEqual(s,before);}
   s.gold=0;let before=clone(s);assert.equal(E.buildProject(s,own.id,'market'),false);assert.deepEqual(s,before);
-  s.gold=500;s.court=0;before=clone(s);assert.equal(E.buildProject(s,own.id,'market'),false);assert.deepEqual(s,before);
 });
 
-test('construction pays its real cost and takes exactly two year transitions',()=>{
-  const s=fresh(),city=home(s),info=E.projectInfo(s,city.id,'market'),before=resources(s),b=E.BUILDINGS.find(b=>b.id==='market');
-  assert.equal(info.allowed,true);assert.equal(E.buildProject(s,city.id,'market'),true);assert.equal(s.gold,before.gold-b.cost);assert.equal(s.court,before.court-1);assert.equal(s.year,before.year);assert.deepEqual(s.people.map(p=>[p.id,p.age]),before.ages);
-  assert.equal(town(s).project.remaining,2);assert.ok(!town(s).built.includes('market'));
-  next(s);assert.equal(town(s).project.remaining,1);assert.ok(!town(s).built.includes('market'));
-  next(s);assert.equal(town(s).project,null);assert.ok(town(s).built.includes('market'));
-  const completed=clone(s);E.applyRealmYear(s);assert.deepEqual(s,completed,'Repeat annual hook changed completed construction');
+test('buildings outlast occupation and succession, and pay only their owner',()=>{
+  const s=fresh(),city=home(s);assert.equal(E.buildProject(s,city.id,'market'),true);const plots=clone(town(s).plots);
+  city.owner='cedar';assert.equal(E.realmTownEffects(s,city.id).gold,0);next(s);assert.deepEqual(s.realm.towns[city.id].plots,plots);
+  city.owner='you';s.court=3;assert.equal(E.chooseHeir(s,'ren'),true);assert.equal(E.succeed(s),true);assert.equal(s.generation,2);
+  assert.deepEqual(town(s).plots,plots);assert.equal(E.realmTownEffects(s,city.id).gold,4);
 });
 
-test('each town permits one active project and at most two total slots, with no duplicates',()=>{
-  const s=fresh();s.gold=500;s.court=10;const id=home(s).id;
-  E.buildProject(s,id,'market');let before=clone(s);assert.equal(E.buildProject(s,id,'granary'),false);assert.deepEqual(s,before);assert.equal(E.buildProject(s,id,'market'),false);
-  next(s);next(s);s.court=10;before=clone(s);assert.equal(E.buildProject(s,id,'market'),false);assert.deepEqual(s,before);
-  assert.equal(E.buildProject(s,id,'granary'),true);next(s);next(s);s.court=10;before=clone(s);assert.equal(E.buildProject(s,id,'infirmary'),false);assert.deepEqual(s,before);
-});
-
-test('occupied projects pause, resume after recapture and survive succession',()=>{
-  const s=fresh(),city=home(s);E.buildProject(s,city.id,'market');city.owner='cedar';next(s);assert.equal(s.realm.towns[city.id].project.remaining,2);
-  city.owner='you';s.court=3;assert.equal(E.chooseHeir(s,'ren'),true);assert.equal(E.succeed(s),true);assert.equal(s.realm.towns[city.id].project.remaining,2);assert.equal(s.generation,2);
-  next(s);assert.equal(town(s).project.remaining,1);next(s);assert.ok(town(s).built.includes('market'));
+test('a project started by an earlier save pauses under occupation, then finishes on a tile',()=>{
+  const s=fresh(),city=home(s);s.realm.towns[city.id].project={id:'market',remaining:2,started:1};
+  city.owner='cedar';next(s);assert.equal(s.realm.towns[city.id].project.remaining,2);city.owner='you';
+  next(s);assert.equal(town(s).project.remaining,1);next(s);assert.equal(town(s).project,null);assert.deepEqual(town(s).built,['market']);assert.equal(town(s).plots[0].kind,'market');
 });
 
 test('forecasts are pure, deterministic and exactly match the following year',()=>{
@@ -225,7 +215,6 @@ test('strict realm migration rejects impossible buildings, projects, conditions 
     s=>{s.realm=null;},
     s=>{s.realm.version=99;},
     s=>{s.realm.towns[id].built=['market','market'];},
-    s=>{s.realm.towns[id].built=['market','granary','infirmary'];},
     s=>{s.realm.towns[id].built=['unknown'];},
     s=>{s.realm.towns[id].project={id:'market',remaining:-1,started:s.year};},
     s=>{s.realm.towns[id].project={id:'market',remaining:3,started:s.year};},

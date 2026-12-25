@@ -109,6 +109,27 @@ export function makeBuilding(kind='market',{faction='you'}={}){
     box(.65,.08,.65,stone,0,.76,0);for(const x of [-.3,.3])box(.05,.23,.65,cream,x,.92,0);
     box(.65,.23,.05,cream,0,.92,-.3);mesh(roofGeometry(.8,.22,.8),accent,0,1.06,0);
     for(let i=0;i<5;i++)box(.27,.025,.035,wood,0,.15+i*.12,.25);
+  }else if(kind==='house'){
+    box(.62,.06,.56,stone,0,.03,0);box(.5,.32,.42,cream,0,.2,0);mesh(roofGeometry(.68,.28,.6),accent,0,.35,0);
+    box(.13,.22,.02,wood,-.1,.17,.215);box(.11,.1,.02,gold,.12,.23,.215);box(.08,.2,.08,stone,.17,.56,-.08);
+  }else if(kind==='field'){
+    box(.84,.05,.84,mat('soil',palette.dirt),0,.025,0);
+    const rice=mat('rice',0xb9c15c),ripe=mat('ripe',0xd9c566);
+    for(let r=0;r<4;r++)for(let c=0;c<5;c++)mesh(new THREE.ConeGeometry(.065,.2,4),(r+c)%3?rice:ripe,-.32+c*.16,.14,-.3+r*.2);
+  }else if(kind==='garden'){
+    box(.84,.04,.84,mat('lawn',palette.grassLight),0,.02,0);box(.16,.015,.84,mat('path',0xd8c9a0),0,.045,0);
+    const leaf=mat('leaf',palette.forestLight),blossom=mat('blossom',0xe3a7a1);
+    for(const [x,z]of[[-.26,-.24],[.26,.22]]){cylinder(.03,.04,.24,wood,x,.14,z,5);mesh(new THREE.IcosahedronGeometry(.19,0),blossom,x,.36,z);}
+    for(const [x,z]of[[.26,-.24],[-.26,.22]]){mesh(new THREE.IcosahedronGeometry(.12,0),leaf,x,.1,z);mesh(new THREE.IcosahedronGeometry(.05,0),gold,x+.05,.2,z+.04);}
+  }else if(kind==='workshop'){
+    box(.76,.06,.6,stone,0,.03,0);box(.44,.36,.46,wood,-.12,.23,0);mesh(roofGeometry(.58,.22,.6),stone,-.12,.41,0);
+    box(.13,.5,.13,stone,-.27,.36,-.1);box(.12,.2,.02,cream,-.12,.17,.235);
+    for(let i=0;i<3;i++){const log=cylinder(.055,.055,.4,mat('log',0xa9824f),.26,.1+(i===2?.095:0),i===2?0:-.06+i*.12,6);log.rotation.x=Math.PI/2;}
+  }else if(kind==='hall'){
+    box(.86,.1,.8,stone,0,.05,0);box(.66,.34,.56,cream,0,.27,0);mesh(roofGeometry(.9,.2,.8),accent,0,.44,0);
+    box(.4,.22,.34,cream,0,.7,0);mesh(roofGeometry(.6,.24,.54),accent,0,.8,0);
+    box(.18,.26,.02,wood,0,.23,.29);for(const x of[-.24,.24])box(.1,.12,.02,gold,x,.28,.285);
+    cylinder(.012,.012,.5,wood,.36,.6,.32,5);box(.02,.2,.16,accent,.36,.73,.23);
   }else if(kind==='construction'){
     box(.8,.08,.65,stone,0,.04,0);for(const x of [-.33,.33])for(const z of [-.25,.25])box(.045,.8,.045,wood,x,.4,z);
     for(const y of [.3,.65]){box(.78,.04,.07,wood,0,y,.25);box(.78,.04,.07,wood,0,y,-.25);}
@@ -209,6 +230,15 @@ export function makeHero({faction='you',child=false,civilian=false}={}){
   if(child)group.scale.setScalar(.65);
   group.userData.base={bodyY:.48,headY:.745};
   return group;
+}
+// A light townsperson for crowds: two or three draw calls, moved as one piece.
+export function makeVillager(seed=0){
+  const {group,mat,mesh,cylinder}=kit('villager');
+  const robe=mat('robe',[0x2e7065,0xa6513d,0x5f7fa3,0xb98a3c,0x8a5f86][seed%5]),skin=mat('skin',palette.skin);
+  cylinder(.045,.085,.19,robe,0,.095,0,6);mesh(new THREE.IcosahedronGeometry(.06,0),skin,0,.235,.005);
+  if(seed%2)mesh(new THREE.ConeGeometry(.1,.07,7),mat('straw',0xe0c987),0,.3,0);
+  else{const hair=mesh(new THREE.SphereGeometry(.064,6,3,0,Math.PI*2,0,Math.PI*.55),mat('hair',0x4a3829),0,.245,-.005);hair.scale.y=.9;}
+  return bake(group);
 }
 export function animateHero(group,t,{walking=false,attacking=false,learning=false,reducedMotion=false}={}){
   const r=group?.userData?.rig;if(!r)return;

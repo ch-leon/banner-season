@@ -78,7 +78,7 @@ test('legal family and realm journey links promises, armies, governorships, marr
   assert.equal(E.assignRole(s,'aki','Governor','mossfield'),true);assert.equal(E.promise(s,'ren','command'),true);assert.equal(E.recruitArmy(s,'ren','willow-home'),true);
   assert.equal(s.armies.length,2);nextYear(s);assert.equal(person(s,'ren').promise.fulfilled,true);
   assert.equal(E.marry(s,'ren','reed'),true);assert.equal(E.educate(s,'yui','diplomacy'),true);assert.equal(E.buildProject(s,'willow-home','granary'),true);
-  nextYear(s);assert.equal(s.realm.towns['willow-home'].project.remaining,1);nextYear(s);assert.ok(s.realm.towns['willow-home'].built.includes('granary'));
+  assert.ok(s.realm.towns['willow-home'].plots.some(p=>p.kind==='granary'));nextYear(s);nextYear(s);assert.ok(s.realm.towns['willow-home'].built.includes('granary'));
   const prior=clone(s);assert.equal(E.succeed(s),true);assert.equal(s.ruler,'ren');assert.equal(s.generation,2);assert.equal(E.loadoutInfo(s).sealed,false);
   assert.deepEqual(s.realm.towns,prior.realm.towns);assert.ok(person(s,'hana').role==='Mentor');assert.equal(s.armies.filter(a=>a.leaderId==='ren').length,1);
   assert.equal(E.birth(s),true);assert.ok(E.children(s).some(p=>p.age===0&&p.otherParent===person(s,'ren').spouse));checkState(s);

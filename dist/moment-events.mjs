@@ -16,7 +16,7 @@ export function detectMoment(before,after,{logHead=before.log?.[0],learning=null
   if(child)return {kind:'birth',faction:'you',title:`Welcome, ${child.name}`,description:'A child joins the household. Their education, relationships and future place in the dynasty are still unwritten.'};
   for(const c of after.cities.filter(c=>c.owner==='you')){
     const built=after.realm?.towns?.[c.id]?.built||[],old=before.realm?.towns?.[c.id]?.built||[];
-    const id=built.find(x=>!old.includes(x)),building=BUILDINGS.find(b=>b.id===id);
+    const id=built.find(x=>!old.includes(x)&&before.realm?.towns?.[c.id]?.project?.id===x),building=BUILDINGS.find(b=>b.id===id);
     if(building)return {kind:'construction',building:id,faction:'you',title:`${c.name}: ${building.name} completed`,description:building.description};
   }
   const goal=after.personalGoals?.goals?.find(g=>g.claimedYear!=null&&before.personalGoals?.goals?.find(b=>b.personId===g.personId)?.claimedYear==null);

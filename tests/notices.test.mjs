@@ -9,7 +9,7 @@ test('old saves initialize notices while reading a notice view is pure',()=>{
  const before=copy(s);const v=noticesView(s);assert.deepEqual(v,[]);assert.deepEqual(s,before);
 });
 test('birth learning and completed projects produce linked persistent notices',()=>{
- const s=E.fresh(),before=copy(s);assert.equal(E.birth(s),true);s.people.find(p=>p.id==='yui').attrs.leadership++;s.realm.towns[s.cities[0].id].built.push('market');recordNotices(s,before);
+ const s=E.fresh();s.realm.towns[s.cities[0].id].project={id:'market',remaining:1,started:1};const before=copy(s);assert.equal(E.birth(s),true);s.people.find(p=>p.id==='yui').attrs.leadership++;s.realm.towns[s.cities[0].id].project=null;s.realm.towns[s.cities[0].id].built.push('market');recordNotices(s,before);
  assert.ok(s.notices.some(n=>n.kind==='family'&&n.target.type==='person'));
  assert.ok(s.notices.some(n=>n.kind==='learning'&&n.target.id==='yui'));
  assert.ok(s.notices.some(n=>n.kind==='project'&&n.target.id===s.cities[0].id));
