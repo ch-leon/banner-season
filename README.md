@@ -14,7 +14,7 @@ The new campaign saves under `banner-season-dynasties-v2`. The original `banner-
 
 The 3D map fills the screen. Year, gold and court decisions sit above it; Family, Towns, More and End year sit below it. One sheet over the map shows either your banner or the tile you tapped, and **Orders** opens the banner's actions. Tapping a town, landmark or rival that is too far away offers a march towards it. More holds the Journal, Diplomacy and Chronicle. Family lists the ruler, the succession and every relative; responsibilities, adult activity and legacy cards fold away below. The menu contains Continue, New game, Custom game, the permanent card collection, settings, help, and save import/recovery. The Journal gathers annual events, expeditions, stories, nearby landmarks, and objectives.
 
-The 3D map renders the actual saved campaign, including fog of war, visited landmarks and multiple armies. Map movement and rival responses animate without changing the yearly rules. Battle, town-capture and childhood-learning results can show skippable event scenes. Settings offer all moments, captures only (the default), or no automatic moments, plus reduced motion. A 2D map can be selected at any time and also takes over if WebGL fails; it uses the same campaign state. Keyboard tile inspection is available from the map controls.
+The 3D map renders the actual saved campaign, including fog of war, visited landmarks and multiple armies. Map movement and rival responses animate without changing the yearly rules. Fights play out as ranks of spears, bows and horses, with 2× speed and Skip, and end on a card showing losses and rewards. Other events, such as childhood learning, can show skippable scenes. Settings offer all moments, important ones (the default: battles, captures, successions and revolts), or no automatic moments, plus reduced motion. A 2D map can be selected at any time and also takes over if WebGL fails; it uses the same campaign state. Keyboard tile inspection is available from the map controls.
 
 Drag with one finger or a mouse to pan the 3D map, pinch or scroll to zoom, and tap to inspect a tile. A drag or pinch never selects a destination or issues an order. The target button focuses the selected hero; rotation remains on the separate arrow buttons. With the map focused, arrow keys pan, plus/minus zoom, and Home resets the camera.
 
@@ -129,6 +129,9 @@ Balance remains provisional: a terrain-aware test planner can complete standard 
 - `dist/game-shell.mjs` / `game-shell.css`: full-screen game layout, menus, management navigation and presentation settings.
 - `dist/campaign-view.mjs`: campaign-to-3D adapter, movement transitions and automatic SVG fallback.
 - `dist/campaign-moments.mjs`: optional event presentation with no simulation or save ownership.
+- `dist/battle-record.mjs`: in-memory record of fights the player can see; never saved.
+- `dist/battle-plan.mjs`: splits a resolved fight into bow, horse and spear rounds that add up to the rules' result.
+- `dist/battle-scene-3d.mjs` / `battle-stage.mjs` / `battle.css`: the battlefield, and the bars, controls and result card around it.
 - `dist/map-view.mjs` and `dist/style.css`: SVG tabletop map and responsive presentation.
 
 ## Verification

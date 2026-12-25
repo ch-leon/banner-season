@@ -488,12 +488,15 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   }
   function frame(now) {
     frameHandle=0;
-    if(disposed||failed||document.hidden)return;
+    if(disposed||failed||paused||document.hidden)return;
     if(now-lastFrame>=1000/30){lastFrame=now;renderNow(now);}
     schedule();
   }
+  let paused=false;
+  /** Rest the map while something covers it. */
+  function setPaused(value) {paused=Boolean(value);if(paused)stopFrame();else schedule();}
   function schedule() {
-    if(!frameHandle&&!disposed&&!failed&&!document.hidden&&(!reducedMotion||movements.size||intro))frameHandle=requestAnimationFrame(frame);
+    if(!frameHandle&&!paused&&!disposed&&!failed&&!document.hidden&&(!reducedMotion||movements.size||intro))frameHandle=requestAnimationFrame(frame);
   }
   function stopFrame() {if(frameHandle){cancelAnimationFrame(frameHandle);frameHandle=0;}}
   function fail(error) {
@@ -622,5 +625,5 @@ export function createScene(host, {onTileSelect = () => {}, reducedMotion = fals
   canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerCancel);canvas.addEventListener('lostpointercapture',pointerCancel);window.addEventListener('blur',clearPointers);canvas.addEventListener('pointerleave',pointerLeave);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',keyboard);
   document.addEventListener('visibilitychange',onVisibility);
   resize();schedule();
-  return {setState,animateMove,setView,rotate,zoom,resetView,focus,dispose,getDiagnostics};
+  return {setState,setPaused,animateMove,setView,rotate,zoom,resetView,focus,dispose,getDiagnostics};
 }

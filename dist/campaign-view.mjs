@@ -69,6 +69,6 @@ export function createCampaignView({host,svg,notice,onTileSelect=()=>{},onModeCh
   // lift raises the focused place above anything resting on the lower map.
   function focus(x,y,lift=0){if(!Number.isFinite(x)||!Number.isFinite(y))return;if(scene)scene.focus(x,y,lift);else if(current){svgCenter=projectMapPoint(current,x,y);applySVGZoom();}}
   function dispose(){if(disposed)return;disposed=true;request++;scene?.dispose();scene=null;pending=null;}
-  return {update,transition,setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus,dispose,
+  return {update,transition,setPaused:value=>scene?.setPaused(value),setSettings,reset,zoom,rotate:delta=>scene?.rotate(delta),resetView,focus,dispose,
     getDiagnostics:()=>({renderer:scene?'3d':'2d',loading,fallback,transitioning,scene:scene?.getDiagnostics()||null})};
 }
