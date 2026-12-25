@@ -67,6 +67,7 @@ try{
   check('a mission is found on the map, fought and paid');
 
   await start();await press('planExpedition',ruin.id);
+  await page.locator('[data-action=enterDungeon]').first().waitFor();
   assert.equal(await page.locator('.party-picker').count(),0,'The old expedition must not open in a core game');
   await page.locator('[data-action=enterDungeon]').first().waitFor();await shot('ruin');
   await page.locator('[data-action=enterDungeon]').first().tap();

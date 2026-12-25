@@ -1,6 +1,6 @@
 import {missionsView} from './missions.mjs';
 import {knowledgeLabel} from './knowledge.mjs';
-import {movementOverlay} from './movement-overlay.mjs';
+import {holdsGround,movementOverlay} from './movement-overlay.mjs';
 /* Original SVG tabletop art. Rendering has no side effects or game rules. */
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const key = (x, y) => `${x},${y}`;
@@ -134,7 +134,7 @@ export function renderMap(s, options = {}) {
       labels.push(`<g class="map-location-label" pointer-events="none"><text x="${p.x}" y="${p.y+33}" text-anchor="middle">${symbol?`${symbol} `:''}${escape(title)}${poi?.done?' ✓':''}</text>${city?`<text x="${p.x}" y="${p.y+45}" text-anchor="middle" style="font-size:8px;fill:${ownerColor(city.owner)}">${escape(settlementOwnerLabel(s,city.owner))}${s.knowledge?.observed?.[`cities:${city.id}`]?` · Y${s.knowledge.observed[`cities:${city.id}`].year}`:''}</text>`:''}</g>`);
     }
   }
-  const route=movementOverlay({army:(s.armies||[]).find(a=>a.id===s.selectedArmy),selected,route:options.preview?.path||[],preview:options.preview,known:visible,project:point});
+  const route=movementOverlay({army:(s.armies||[]).find(a=>a.id===s.selectedArmy),selected,route:options.preview?.path||[],preview:options.preview,friendly:holdsGround(s,selected),known:visible,project:point});
   const units=[...(s.enemies||[]).filter(a=>a.hp>0&&visible(a.x,a.y)).map(a=>({...a,own:false})),...(s.armies||[]).map(a=>({...a,own:true}))].sort((a,b)=>(a.x+a.y)-(b.x+b.y));
   const armyShapes=units.map(a=>armyArt(a,point(a.x,a.y),a.own,a.id===s.selectedArmy,(s.people||[]).find(p=>p.id===a.leaderId),knowledgeLabel(s,a.own?'armies':'enemies',a.id))).join('');
   let selectedMark='';
