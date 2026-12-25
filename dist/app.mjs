@@ -406,8 +406,8 @@ function renderRoute(preview) {
   }
   if(appointed)$('route-info').innerHTML='<strong>An independent command</strong><p>Revise their direction, request an account or recall this banner from Household. Its commander chooses immediate actions.</p>';
   $('confirm-route').disabled = busy || isEnded() || !hasCampaign() || !preview || Boolean(s.expedition) || Boolean(appointed);
-  $('confirm-route').textContent = preview ? `${!known?'Explore':preview.kind === 'attack' ? 'Attack' : preview.kind === 'march' ? 'March' : 'Travel'} · ${preview.cost} AP` : 'Choose a destination';
-  $('confirm-route').hidden = busy || !preview;
+  $('confirm-route').textContent = preview ? `${!known?'Explore':preview.kind === 'attack' ? 'Attack' : preview.kind === 'march' ? 'March' : 'Travel'} · ${preview.cost} AP` : 'Out of reach';
+  $('confirm-route').hidden = busy || (!preview && known && city?.owner === 'you');
   $('cancel-route').hidden = !busy;
   const actions=[];
   if(known&&city)actions.push(button((city.owner==='you'?'Open ':'Inspect ')+city.name,'cityDialog',city.id,{disabled:busy,primary:!preview&&city.owner==='you'}));
