@@ -1,0 +1,67 @@
+/* The town screen: the plot fills the phone, the tray sits under the thumb. */
+.town-screen{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;color:var(--ink);background:#dfe6cf;overflow:hidden}
+.town-screen[open]{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+.town-head{display:flex;align-items:center;gap:6px;min-height:56px;padding:env(safe-area-inset-top) 14px 0 4px;background:#214b41;color:#fbf8ec}
+.town-head>button{width:44px;height:44px;padding:0;border:0;font-size:30px;line-height:1}
+.town-head>button:hover:not(:disabled){background:#ffffff1c}
+.town-head>div{flex:1;min-width:0}
+.town-head h2{margin:0;font-size:20px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.town-head p{margin:2px 0 0;font-size:13px;line-height:1.2;color:#c5d6c4}
+.town-head dl{display:flex;gap:16px;margin:0;text-align:right}
+.town-head dt{font-size:12px;color:#c5d6c4}
+.town-head dd{margin:0;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.town-stage{position:relative;min-height:0;overflow:hidden}
+.town-canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.town-affairs{position:absolute;right:10px;top:10px;min-height:44px;font-size:14px;background:#fbf9f0f2;border-color:#cdd7bf;border-radius:12px}
+.town-toast{position:absolute;left:50%;bottom:14px;z-index:2;margin:0;max-width:calc(100% - 28px);width:max-content;padding:10px 16px;border-radius:12px;background:#214b41;color:#fbf8ec;font-size:15px;line-height:1.35;opacity:0;transform:translate(-50%,10px);pointer-events:none;transition:opacity .2s,transform .2s}
+.town-toast.is-shown{opacity:1;transform:translate(-50%,0)}
+
+/* Flat plot, used when 3D is off or unavailable. */
+.town-tiles{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,calc(100% - 20px),420px);aspect-ratio:1;max-height:calc(100% - 16px);display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.town-tiles button{position:relative;min-width:0;padding:0;border:1px solid #a9bb8b;border-radius:8px;background:#b9cc93;font-size:26px}
+.town-tiles .is-locked{background:#cfd3b8;border-color:#c0c5a8}
+.town-tiles .is-pond{background:#8fc0c2}
+.town-tiles .is-trees{background:#8fab70;color:#33573f}
+.town-tiles .is-built{background:#f3ead0;border-color:#cbb483}
+.town-tiles .is-selected{outline:3px solid #214b41}
+.town-tiles b,.town-tiles i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:3px 8px;border-radius:20px;font:700 14px/1.1 Arial,Helvetica,sans-serif;white-space:nowrap;color:#4a3c12;background:#f7e6ae}
+.town-tiles b.is-best{color:#fff;background:#3c7a35}
+.town-tiles i{padding:0;font-weight:400;font-size:12px;color:#5e6450;background:none}
+
+/* With the scene, the same buttons become clear diamonds over the drawn tiles. */
+.has-scene .town-tiles{inset:0;transform:none;width:auto;max-height:none;aspect-ratio:auto;display:block;pointer-events:none}
+.has-scene .town-tiles button{position:absolute;border:0;border-radius:0;background:transparent;outline:0;pointer-events:auto;clip-path:polygon(50% 0,100% calc(var(--half) + 0px),100% calc(var(--half) + var(--rise)),50% 100%,0 calc(var(--half) + var(--rise)),0 var(--half))}
+.has-scene .town-tiles button:hover:not(:disabled){background:#ffffff1f}
+.has-scene .town-tiles button:focus-visible{background:#b88c3d88}
+.has-scene .tile-icon{display:none}
+
+.town-pops{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.town-pops span{position:absolute;display:flex;align-items:center;gap:4px;font-size:15px;font-weight:700;color:#5b430c;text-shadow:0 0 3px #fff8dc,0 0 3px #fff8dc,0 0 5px #fff8dc;transform:translate(-50%,-50%);animation:town-pop 1.3s ease-out forwards}
+.town-pops i{width:15px;height:15px;border-radius:50%;background:#f0c24b;border:2px solid #b98a20}
+.town-pops .is-big{font-size:21px}
+.town-pops .is-big i{width:19px;height:19px}
+@keyframes town-pop{0%{opacity:0;transform:translate(-50%,-20%) scale(.6)}18%{opacity:1;transform:translate(-50%,-70%) scale(1.12)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-190%) scale(1)}}
+.reduce-motion .town-pops span{animation:none;transform:translate(-50%,-90%)}
+.reduce-motion .town-toast{transition:none}
+
+.town-sheet{padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:#fbf9f0;border-top:1px solid #cdd7bf}
+.town-detail{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:62px;padding:0 14px 8px}
+.town-detail>div{flex:1;min-width:0}
+.town-detail strong{font-size:16px}
+.town-detail p{margin:2px 0 0;font-size:14px;line-height:1.35;color:#56644d}
+.town-detail>p{flex-basis:100%}
+.town-detail .is-problem{color:#96432e}
+.town-detail button{min-height:48px;padding:0 18px;font-size:16px;white-space:nowrap}
+.town-tray{display:flex;gap:8px;overflow-x:auto;padding:2px 14px 4px;scrollbar-width:none;overscroll-behavior-x:contain}
+.town-tray::-webkit-scrollbar{display:none}
+.town-tray button{flex:0 0 88px;display:grid;justify-items:center;gap:1px;padding:5px 2px 7px;border:2px solid #dcdfd0;border-radius:12px;background:#f1eedd}
+.town-tray button[aria-pressed=true]{border-color:#214b41;background:#e6eddd}
+.town-tray img{width:56px;height:56px;border-radius:8px}
+.town-tray span{height:56px;font-size:34px;line-height:56px}
+.town-tray strong{font-size:13px;line-height:1.2}
+.town-tray small{font-size:13px;line-height:1.2;color:#56644d}
+.town-tray .is-dear small{color:#96432e}
+.town-tray .is-dear img,.town-tray .is-dear span{opacity:.55}
+@media(min-width:900px){.town-tray{justify-content:center}.town-detail{width:min(760px,100%);margin:0 auto}}
+@media(max-width:350px){.town-head dl{gap:10px}.town-head dd{font-size:14px}}
+@media(max-height:480px){.town-tray img,.town-tray span{display:none}.town-detail{min-height:44px}}

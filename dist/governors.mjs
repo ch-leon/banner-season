@@ -4,6 +4,8 @@ import {clamp, distance, person} from './core.mjs';
 import {BUILDINGS} from './realm.mjs';
 import {characterKnowledgeView, observeCharacterKnowledge} from './knowledge.mjs';
 
+// A governor starts a town off, then leaves its layout to the household.
+const GOVERNOR_PROJECTS=2;
 const key=p=>`${p.x},${p.y}`;
 const NEIGHBOURS=[-1,0,1].flatMap(y=>[-1,0,1].map(x=>({x,y}))).filter(p=>p.x||p.y);
 
@@ -168,10 +170,10 @@ export function governorStep(s,a,hooks,services) {
     city.governorId=p.id;p.role='Governor';actor.ap--;return true;
   });
   const town=s.realm?.towns?.[city.id],order=buildOrder(p,a);
-  if(actor.ap>=2&&town&&!town.project&&town.built.length<2) {
+  if(actor.ap>=2&&town&&!town.project&&town.built.length<GOVERNOR_PROJECTS) {
     const building=order.map(id=>BUILDINGS.find(b=>b.id===id)).find(b=>!town.built.includes(b.id)&&a.funds>=b.cost);
     if(building)return perform('build','progress',`Chooses ${building.name}: ${a.priority} priority and ${p.trait||'Thoughtful'} judgement favour this project; stewardship ${stewardship(p)}.`,()=>{
-      if(city.owner!=='you'||city.governorId!==p.id||town.project||town.built.length>=2||town.built.includes(building.id)||actor.ap<2)return false;
+      if(city.owner!=='you'||city.governorId!==p.id||town.project||town.built.length>=GOVERNOR_PROJECTS||town.built.includes(building.id)||actor.ap<2)return false;
       actor.ap-=2;town.project={id:building.id,remaining:building.years,started:s.year};return true;
     },building.cost);
   }

@@ -1,13 +1,10 @@
 import {governorTownReserved} from './appointments.mjs';
 import {beginObservation,endObservation,personLocation} from './knowledge.mjs';
 import {clamp, note, canPlay, ownedCities} from './core.mjs';
+import {BUILDINGS,LEVELS,levelFor,buildingCost,buildableTiles,bestTile,plotEffects,plotYield,placementGain,seatedPlots,validPlots,tileLevel,townNature} from './town-rules.mjs';
 
-export const BUILDINGS=Object.freeze([
-  {id:'market',name:'Market Hall',description:'Adds 4 gold to this town’s annual income.',cost:30,years:2,icon:'▥'},
-  {id:'granary',name:'Granary',description:'Adds 2 gold each year and shields this town from drought and winter income losses.',cost:20,years:2,icon:'◒'},
-  {id:'infirmary',name:'Infirmary',description:'Friendly armies within one tile heal 6 extra strength each year. Nearby infirmaries do not stack.',cost:30,years:2,icon:'✚'},
-  {id:'watchpost',name:'Watchpost',description:'Adds 4 defence to friendly armies in this town, reduces siege damage by 4, and restores 4 extra garrison strength each year.',cost:25,years:2,icon:'⚑'}
-].map(Object.freeze));
+export {BUILDINGS};
+
 export const EDICTS=Object.freeze([
   {id:'prosperity',name:'Encourage Prosperity',description:'At the next year transition, each friendly town earns 3 extra gold. Costs 1 court decision.',cost:0,icon:'◈'},
   {id:'defence',name:'Strengthen Defence',description:'At the next year transition, friendly towns restore 8 extra garrison strength and gain 8 temporary garrison capacity for that incoming year. Costs 1 court decision.',cost:0,icon:'⬡'},
@@ -25,7 +22,8 @@ const edicts=new Map(EDICTS.map(e=>[e.id,e]));
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const integer=(n,min=0,max=10000)=>Number.isInteger(n)&&n>=min&&n<=max;
 const unsafeKey=id=>['__proto__','constructor','prototype'].includes(id);
-const emptyTown=()=>({built:[],project:null});
+const emptyTown=()=>({built:[],plots:[],project:null});
+const distinctKinds=plots=>[...new Set(plots.map(p=>p.kind))];
 function conditionFor(seed,year){
   // Opening years are calm. Later forecasts depend only on the saved seed and
   // calendar: inspecting, loading or changing unrelated RNG cannot reroll them.
@@ -44,9 +42,11 @@ export function normalizeRealm(s){
   const cityIds=new Set(s.cities.map(c=>c.id)),towns={};
   if(Object.keys(raw.towns).length>s.cities.length)throw new Error('Saved realm contains unknown towns.');
   for(const [id,t]of Object.entries(raw.towns)){
-    if(!cityIds.has(id)||unsafeKey(id)||!object(t)||!Array.isArray(t.built)||t.built.length>2||new Set(t.built).size!==t.built.length||t.built.some(id=>!buildings.has(id)))throw new Error('A saved town’s completed projects are invalid.');
-    if(t.project!==null&&t.project!==undefined){const p=t.project;if(!object(p)||!buildings.has(p.id)||t.built.includes(p.id)||t.built.length>=2||!integer(p.remaining,1,2)||!integer(p.started,1,s.year))throw new Error('A saved construction project is invalid.');}
-    towns[id]={built:[...t.built],project:t.project?{id:t.project.id,remaining:t.project.remaining,started:t.project.started}:null};
+    if(!cityIds.has(id)||unsafeKey(id)||!object(t)||!Array.isArray(t.built)||new Set(t.built).size!==t.built.length||t.built.some(id=>!buildings.has(id)))throw new Error('A saved town’s completed projects are invalid.');
+    if(t.project!==null&&t.project!==undefined){const p=t.project;if(!object(p)||!buildings.has(p.id)||t.built.includes(p.id)||!integer(p.remaining,1,2)||!integer(p.started,1,s.year))throw new Error('A saved construction project is invalid.');}
+    if(t.plots!==undefined&&!validPlots(id,t.plots,s.year))throw new Error('A saved town’s buildings are not on valid tiles.');
+    const plots=seatedPlots(id,t).map(({tile,kind,year})=>({tile,kind,year}));
+    towns[id]={built:distinctKinds(plots),plots,project:t.project?{id:t.project.id,remaining:t.project.remaining,started:t.project.started}:null};
   }
   for(const id of cityIds){if(unsafeKey(id))throw new Error('A town identifier is invalid.');if(!Object.hasOwn(towns,id))towns[id]=emptyTown();}
   const validateEdict=(value,active)=>{
@@ -61,26 +61,61 @@ export function normalizeRealm(s){
 }
 export function ensureRealm(s){return normalizeRealm(s);}
 function townState(s,cityId){return Object.hasOwn(s.realm?.towns||{},cityId)?s.realm.towns[cityId]:null;}
-export function projectInfo(s,cityId,buildingId){
-  const c=s.cities.find(c=>c.id===cityId),b=buildings.get(buildingId),t=townState(s,cityId)||emptyTown();
+/** Everything the town screen needs, read without changing the campaign. */
+export function townView(s,cityId){
+  const city=s.cities.find(c=>c.id===cityId);if(!city)return null;
+  const town=townState(s,cityId)||emptyTown(),plots=seatedPlots(cityId,town),level=levelFor(plots.length);
+  return {id:cityId,name:city.name,owner:city.owner,level,nextLevel:LEVELS.find(l=>l.level===level+1)||null,nature:townNature(cityId),open:buildableTiles(cityId,level),
+    buildings:plots.map(p=>({...p,...plotYield(cityId,plots,p)})),effects:plotEffects(cityId,plots),project:town.project};
+}
+export const townLevel=(s,cityId)=>townView(s,cityId)?.level||0;
+/** Can this building go here, what does it cost, and what would the town gain? */
+export function placementInfo(s,cityId,kind,tile){
+  const c=s.cities.find(c=>c.id===cityId),b=buildings.get(kind),plots=c?seatedPlots(cityId,townState(s,cityId)):[];
+  const cost=buildingCost(plots,kind),level=levelFor(plots.length);let reason='';
+  if(!b)reason='Choose a building.';
+  else if(!canPlay(s))reason='Continue or start a campaign before building.';
+  else if(!c||c.owner!=='you')reason='You can only build in your own towns.';
+  else if(governorTownReserved(s,cityId))reason='A governor is running this town. Recall them to build here yourself.';
+  else if(!tile)reason='This town has no open land left.';
+  else if(plots.some(p=>p.tile===tile))reason='Something already stands here.';
+  else if(!buildableTiles(cityId).includes(tile))reason='Nothing can be built on this tile.';
+  else if(tileLevel(tile)>level)reason=`This land opens at town level ${tileLevel(tile)}.`;
+  else if(s.gold<cost)reason=`Needs ${cost} gold.`;
+  const placeable=Boolean(b)&&buildableTiles(cityId).includes(tile)&&!plots.some(p=>p.tile===tile);
+  return {allowed:!reason,reason,cost,tile:tile||null,gain:placeable?placementGain(cityId,plots,kind,tile):null};
+}
+function setPlots(town,plots){town.plots=plots;town.built=distinctKinds(plots);}
+export function placeBuilding(s,cityId,kind,tile){
+  const info=placementInfo(s,cityId,kind,tile);if(!info.allowed)return false;
+  ensureRealm(s);const town=s.realm.towns[cityId],c=s.cities.find(c=>c.id===cityId),level=levelFor(town.plots.length);
+  s.gold-=info.cost;setPlots(town,[...town.plots,{tile,kind,year:s.year}]);
+  note(s,`${c.name} opens a ${buildings.get(kind).name.toLowerCase()}.`,'project');
+  const grown=LEVELS.find(l=>l.level===levelFor(town.plots.length));
+  if(grown.level>level){c.history.push(`Grew to level ${grown.level} in Year ${s.year}.`);note(s,`${c.name} grows to level ${grown.level}${grown.opens?`, opening ${grown.opens}`:''}.`,'milestone');}
+  return true;
+}
+export function removalInfo(s,cityId,tile){
+  const c=s.cities.find(c=>c.id===cityId),plot=c&&seatedPlots(cityId,townState(s,cityId)).find(p=>p.tile===tile);
   let reason='';
-  if(!b)reason='Choose a known town project.';
-  else if(!canPlay(s))reason='Continue or start a campaign before ordering construction.';
-  else if(!c||c.owner!=='you')reason='Construction requires a town under your banner.';
-  else if(governorTownReserved(s,cityId))reason='Revise the governor’s budget and priorities; construction uses their personal actions and reserved funds.';
-  else if(t.built.includes(buildingId))reason='This project is already complete.';
-  else if(t.project)reason=t.project.id===buildingId?'This project is already under construction.':'Finish the current project before starting another.';
-  else if(t.built.length>=2)reason='Both town project slots are occupied.';
-  else if(s.court<1)reason='Requires 1 court decision.';
-  else if(s.gold<b.cost)reason=`Requires ${b.cost} gold.`;
-  return {allowed:!reason,reason,cost:b?.cost||0,years:b?.years||2,court:1};
+  if(!canPlay(s))reason='Continue or start a campaign before changing a town.';
+  else if(!c||c.owner!=='you')reason='You can only change your own towns.';
+  else if(governorTownReserved(s,cityId))reason='A governor is running this town. Recall them to change it yourself.';
+  else if(!plot)reason='Nothing stands here.';
+  return {allowed:!reason,reason,refund:plot?Math.floor(buildings.get(plot.kind).cost/2):0};
 }
-export function buildProject(s,cityId,buildingId){
-  if(!projectInfo(s,cityId,buildingId).allowed)return false;
-  ensureRealm(s);const b=buildings.get(buildingId),c=s.cities.find(c=>c.id===cityId);
-  s.gold-=b.cost;s.court--;s.realm.towns[cityId].project={id:buildingId,remaining:b.years,started:s.year};
-  note(s,`${c.name} begins its ${b.name}. It will complete after two yearly transitions under your banner; the project passes to your heirs.`,'project');return true;
+export function removeBuilding(s,cityId,tile){
+  const info=removalInfo(s,cityId,tile);if(!info.allowed)return false;
+  ensureRealm(s);const town=s.realm.towns[cityId],plot=town.plots.find(p=>p.tile===tile);
+  s.gold+=info.refund;setPlots(town,town.plots.filter(p=>p!==plot));
+  note(s,`${s.cities.find(c=>c.id===cityId).name} clears a ${buildings.get(plot.kind).name.toLowerCase()}, recovering ${info.refund} gold.`,'project');return true;
 }
+/** Build without choosing a tile: the best open one is used. */
+export function projectInfo(s,cityId,kind){
+  const plots=seatedPlots(cityId,townState(s,cityId));
+  return placementInfo(s,cityId,kind,buildings.has(kind)?bestTile(cityId,plots,kind):null);
+}
+export function buildProject(s,cityId,kind){return placeBuilding(s,cityId,kind,projectInfo(s,cityId,kind).tile);}
 export function edictInfo(s,id){
   const e=edicts.get(id);let reason='';
   if(!e)reason='Choose a known council edict.';
@@ -102,13 +137,7 @@ export function realmOutlook(s){
 export function realmTownEffects(s,cityId){
   const effects={gold:0,climateShield:false,healing:0,defense:0,garrison:0};
   if(!s.cities.some(c=>c.id===cityId&&c.owner==='you'))return effects;
-  for(const id of townState(s,cityId)?.built||[])switch(id){
-    case 'market':effects.gold+=4;break;
-    case 'granary':effects.gold+=2;effects.climateShield=true;break;
-    case 'infirmary':effects.healing+=6;break;
-    case 'watchpost':effects.defense+=4;effects.garrison+=4;break;
-  }
-  return effects;
+  return plotEffects(cityId,seatedPlots(cityId,townState(s,cityId)));
 }
 export function realmYearEffects(s,cityId=null){
   const active=s.realm?.activeEdict?.year===s.year?s.realm.activeEdict.id:null;
@@ -133,7 +162,7 @@ export function applyRealmYear(s){
     const t=r.towns[city.id],project=t?.project;if(!project||project.started>=s.year)continue;
     const observation=beginObservation(s,{source:city.name,location:city});
     project.remaining--;
-    if(project.remaining<=0){t.built.push(project.id);t.project=null;city.history.push(`Completed ${buildings.get(project.id).name} in Year ${s.year}.`);note(s,`${city.name} completes its ${buildings.get(project.id).name}. Its benefits begin this year.`,'project');}
+    if(project.remaining<=0){const plots=seatedPlots(city.id,t),tile=bestTile(city.id,plots,project.id)||bestTile(city.id,plots,project.id,3);if(tile)plots.push({tile,kind:project.id,year:s.year});setPlots(t,plots);t.project=null;city.history.push(`Completed ${buildings.get(project.id).name} in Year ${s.year}.`);note(s,`${city.name} completes its ${buildings.get(project.id).name}. Its benefits begin this year.`,'project');}
     endObservation(s,observation,`${city.name} reports on its building project.`);
   }
   if(r.activeEdict?.id==='care')for(const p of s.people)if(!p.exiled&&!['Deceased','Rebel','Exiled'].includes(p.role)){const observation=beginObservation(s,{source:p.id,location:personLocation(s,p.id)});p.stress=clamp(p.stress-8);endObservation(s,observation);}
