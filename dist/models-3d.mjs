@@ -45,6 +45,8 @@ function roofGeometry(w,h,d){
     x,0,-z, x,0,z, 0,h,z, x,0,-z, 0,h,z, 0,h,-z,
     -x,0,z, x,0,z, x,0,-z, -x,0,z, x,0,-z, -x,0,-z
   ];
+  // Listed clockwise from outside; flip each triangle so the roof faces outward.
+  for(let i=0;i<vertices.length;i+=9)for(let j=0;j<3;j++)[vertices[i+j],vertices[i+j+3]]=[vertices[i+j+3],vertices[i+j]];
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.computeVertexNormals();return g;
 }
 export function makeTile(terrain,{road=false,seed=0}={}){
