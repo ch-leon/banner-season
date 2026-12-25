@@ -22,6 +22,8 @@ export const VALLEY=Object.freeze({
   giftStrike:9,      // extra damage from an army made only of the taught troops
   tolls:4, healing:8, garrison:15, garrisonRepair:4, storesDiscount:5,
   reedPeace:6,       // the year House Reed's opening peace ends
+  alarmAt:4,         // holding this many towns turns every house against you
+  alarmMuster:2,     // years between new banners for an alarmed house
   truceStep:20,      // each treaty makes the next one dearer
   maxBanners:{gentle:3,standard:5,hard:5},
   garrisonLeft:25,   // strength an army leaves behind to hold a captured town
@@ -86,6 +88,16 @@ export const treatyPremium=(s,rival)=>isCore(s)?VALLEY.truceStep*(rival.treaties
 export const signTreaty=(s,rival)=>{if(isCore(s))rival.treaties=(rival.treaties||0)+1;};
 export const siegeDamage=s=>isCore(s)?byDifficulty(s,VALLEY.siege):20;
 
+/** Set at the turn of a year, so taking a town never brings an instant reply. */
+export const isAlarmed=s=>isCore(s)&&Number.isInteger(s.campaign.alarmYear);
+function raiseAlarm(s){
+  const enough=held(s,'you').length>=VALLEY.alarmAt;
+  if(!enough){delete s.campaign.alarmYear;return;}
+  if(isAlarmed(s))return;
+  s.campaign.alarmYear=s.year;
+  note(s,`You hold ${held(s,'you').length} towns, and the other houses are alarmed. They will raise banners faster and march on your realm. A truce still holds them back.`,'warning');
+}
+
 /** Where a house banner in a core game marches next, or null to hold. */
 export function houseTarget(s,e,{peace,trait,homes,nearest}){
   const enemyNear=!peace&&nearest?distance(nearest,e):Infinity,home=[...homes].sort((a,b)=>distance(a,e)-distance(b,e))[0]||null;
@@ -94,11 +106,13 @@ export function houseTarget(s,e,{peace,trait,homes,nearest}){
   if(e.hp<30&&home)return holdHome();
   if(enemyNear<=2&&e.hp>=nearest.hp*.7)return nearest;
   if(!peace&&homes.some(c=>distance(c,nearest||{x:99,y:99})<=2)&&enemyNear<=5)return nearest;
-  if(trait==='Thoughtful')return holdHome();
+  if(trait==='Thoughtful'&&(peace||!isAlarmed(s)))return holdHome();
   const lost=s.cities.filter(c=>c.founder===e.faction&&c.owner!==e.faction&&(c.owner!=='you'||!peace));
-  const open=trait==='Steadfast'?lost:s.cities.filter(c=>c.owner==='neutral'||c.owner==='you'&&!peace);
+  const open=trait==='Steadfast'&&(peace||!isAlarmed(s))?lost:s.cities.filter(c=>c.owner==='neutral'||c.owner==='you'&&!peace);
   const crowd=c=>s.enemies.some(o=>o!==e&&o.faction===e.faction&&o.hp>0&&distance(o,c)<=1)?4:0;
-  return [...open].sort((a,b)=>distance(a,e)+crowd(a)-distance(b,e)-crowd(b)||a.id.localeCompare(b.id))[0]||holdHome();
+  // Only one banner fits on a town, so waiting for a taken one would stall for good.
+  const free=c=>!s.enemies.some(o=>o!==e&&o.hp>0&&distance(o,c)===0);
+  return open.filter(free).sort((a,b)=>distance(a,e)+crowd(a)-distance(b,e)-crowd(b)||a.id.localeCompare(b.id))[0]||holdHome();
 }
 
 /** Yearly growth of walls and rival banners. Runs after banners refresh. */
@@ -111,11 +125,13 @@ export function yearValley(s,mix){
     c.guard=Math.max(c.guard,Math.min(c.owner==='neutral'?VALLEY.villageCap:VALLEY.holdCap,c.guard+VALLEY.wallRepair));
   }
   if(quiet)return;
+  raiseAlarm(s);
+  const musterGap=isAlarmed(s)?VALLEY.alarmMuster:byDifficulty(s,VALLEY.musterEvery);
   for(const r of s.rivals){
     const towns=held(s,r.id),banners=s.enemies.filter(e=>e.faction===r.id&&e.hp>0);
     for(const e of banners)e.hp=clamp(e.hp+2*towns.length);
     const room=Math.min(byDifficulty(s,VALLEY.maxBanners),towns.length+(s.settings.difficulty==='gentle'?0:1));
-    if(!towns.length||banners.length>=room||s.year-(r.musteredYear||0)<byDifficulty(s,VALLEY.musterEvery))continue;
+    if(!towns.length||banners.length>=room||s.year-(r.musteredYear||0)<musterGap)continue;
     const occupied=[...s.armies,...s.enemies];
     const seat=towns.find(c=>c.founder===r.id)||towns[0];
     const spots=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const p={x:seat.x+dx,y:seat.y+dy};if(!isBlocked(s,p.x,p.y)&&occupied.every(a=>a.x!==p.x||a.y!==p.y)&&!s.cities.some(c=>c!==seat&&c.x===p.x&&c.y===p.y))spots.push(p);}
@@ -151,6 +167,7 @@ export function validateValley(s){
   const year=n=>n===undefined||Number.isInteger(n)&&n>=0&&n<=s.year,race=s.campaign.race;
   const ok=s.rivals.every(r=>year(r.musteredYear)&&(r.treaties===undefined||Number.isInteger(r.treaties)&&r.treaties>=0&&r.treaties<=10000))
     &&s.enemies.every(e=>year(e.siegedYear)&&year(e.struckYear)&&(e.strikes===undefined||Number.isInteger(e.strikes)&&e.strikes>=0&&e.strikes<=100))
+    &&(s.campaign.alarmYear===undefined||Number.isInteger(s.campaign.alarmYear)&&year(s.campaign.alarmYear))
     &&(race===undefined||race!==null&&typeof race==='object'&&isHouse(s,race.houseId)&&Number.isInteger(race.warnedYear)&&year(race.warnedYear));
   if(!ok)throw new Error('Saved valley race is invalid.');
 }

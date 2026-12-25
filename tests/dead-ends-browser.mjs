@@ -50,6 +50,22 @@ await test('a second banner can be raised while the ruler stands in the town',as
   await raise.tap();await idle();
   const s=await state();assert.equal(s.armies.length,2);assert.equal(s.gold,20);
 });
+await test('a journey stops when another of your banners is attacked',async()=>{
+  await edit(s=>{
+    delete s.knowledge;delete s.characterKnowledge;s.settings.graceYears=0;s.explored=s.map.map(t=>`${t.x},${t.y}`);
+    const [walker,guard]=s.armies,home=s.cities.find(c=>c.id==='willow-home'),far=s.cities.find(c=>c.owner==='cedar');s.selectedArmy=walker.id;
+    const open=c=>s.map.filter(t=>(t.terrain==='plain'||t.road)&&Math.max(Math.abs(t.x-c.x),Math.abs(t.y-c.y))===1&&!s.cities.some(o=>o.x===t.x&&o.y===t.y));
+    Object.assign(walker,{x:home.x,y:home.y,ap:8,hp:100});
+    const [mine,theirs]=open(far);Object.assign(guard,{x:mine.x,y:mine.y,hp:100,ap:8});
+    s.enemies=s.enemies.filter(e=>e.faction==='cedar').slice(0,1);Object.assign(s.enemies[0],{x:theirs.x,y:theirs.y,hp:100,ap:8});
+  });
+  const before=await state(),walker=before.armies[0];
+  const target=await page.evaluate(async()=>{const E=await import('./engine.mjs'),s=window.__bannerCampaign.getState();return s.map.map(t=>({x:t.x,y:t.y,p:E.preview(s,t.x,t.y,s.armies[0].id)})).filter(t=>t.p?.kind==='move'&&t.p.path?.length>=3)[0];});
+  await page.locator(`.map-tile[data-x="${target.x}"][data-y="${target.y}"]`).first().dispatchEvent('click');
+  await page.locator('#confirm-route').tap();await idle();
+  const after=await state();assert.ok(after.armies[1].hp<100);assert.match(await page.locator('#status').innerText(),/Journey paused: Ren’s banner is under attack/);
+  assert.notDeepEqual([after.armies[0].x,after.armies[0].y],[target.x,target.y]);assert.notEqual(after.armies[0].x*100+after.armies[0].y,walker.x*100+walker.y);
+});
 await test('raising a banner away from every town explains what to do',async()=>{
   await edit(s=>{place(s,s.pois.find(p=>p.type!=='ruin'&&s.cities.every(c=>c.owner!=='you'||Math.max(Math.abs(c.x-p.x),Math.abs(c.y-p.y))>1)));s.gold=60;s.people.find(p=>p.id==='aki').age=18;});
   await openRecruit();
