@@ -109,7 +109,7 @@ await test('desktop and mobile realm controls fit and remain keyboard operable',
   await fixture();await advance();await realm();await page.screenshot({path:'/tmp/banner-realm-qa-desktop.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/tmp/banner-realm-qa-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   const enter=page.locator('[data-action="openTown"]').filter({visible:true}).first();await enter.focus();await page.keyboard.press('Enter');assert.equal(await page.locator('#town-screen').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#town-screen').isVisible(),false);await realm();
-  const edict=page.locator('[data-action="enactEdict"][data-id="care"]');await edict.focus();await page.keyboard.press('Enter');assert.equal((await state()).realm.edict.id,'care');
+  const edict=page.locator('[data-action="enactEdict"][data-id="care"]');if(!await edict.isVisible()){await page.locator('[data-fold="council"] > summary').focus();await page.keyboard.press('Enter');}await edict.focus();await page.keyboard.press('Enter');assert.equal((await state()).realm.edict.id,'care');
   await openPanel(page,'journal');const story=page.locator('[data-action="resolveStory"]:not(:disabled)').first();await story.focus();await page.keyboard.press('Enter');assert.equal((await view()).story.ready,false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
