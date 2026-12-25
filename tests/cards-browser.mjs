@@ -162,7 +162,7 @@ await test('a current unsealed ruler can choose a card earned during this campai
     await p.goto(BASE,{waitUntil:'networkidle'});await newCampaign(p);await p.locator('[data-action="startCampaign"]').click();await p.locator('[data-action="skipCards"]').click();
     await p.evaluate(async key=>{const E=await import('./engine.mjs');const s=E.fresh({difficulty:'gentle',fog:false});const shrine=s.pois.find(p=>p.type==='shrine');s.enemies=[];s.armies[0].x=shrine.x;s.armies[0].y=shrine.y;localStorage.setItem(key,JSON.stringify(s))},GAME);await p.reload();await afterReload(p);await openPanel(p,'journal');
     const shrineId=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).pois.find(p=>p.type==='shrine').id,GAME);
-    await p.locator(`[data-action="visit"][data-id="${shrineId}"]`).click();await p.waitForFunction(()=>!document.querySelector('#phase').textContent.includes('moving'));
+    await p.locator(`#nearby [data-action="visit"][data-id="${shrineId}"]`).click();await p.waitForFunction(()=>!document.querySelector('#phase').textContent.includes('moving'));
     await collection(p);await p.locator(`[data-action="toggleCard"][data-id="${earnedId}"]`).click();
     await p.setViewportSize({width:390,height:844});await p.locator('.legacy-card').last().scrollIntoViewIfNeeded();
     const panel=await p.locator('.legacy-seal-panel').boundingBox(),dialog=await p.locator('#game-dialog').boundingBox();
